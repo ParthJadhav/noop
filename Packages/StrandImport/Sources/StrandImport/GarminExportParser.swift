@@ -45,16 +45,29 @@ enum GarminExportParser {
                     byDay[key] = row
                 }
             } else {
-                // A daily-summary file: fold RHR / steps / stress / distance per calendarDate.
+                // A daily-summary file: fold RHR / steps / stress / distance / VO₂max per calendarDate.
+                //
+                // Only store a row once a field actually mapped. The GDPR export carries several
+                // dated files whose payload NOOP has no column for — `TrainingReadinessDTO_*` is the
+                // common one — and writing a row for each of those days produced hundreds of empty
+                // rows that displaced nothing but looked like a successful import.
                 for d in records {
                     guard let key = WearableJSON.str(d, "calendarDate") ?? WearableJSON.str(d, "calendar_date") else { continue }
                     var row = day(key)
-                    row.restingHr = WearableJSON.posInt(d, "restingHeartRate") ?? WearableJSON.posInt(d, "restingHeartRateInBeatsPerMinute") ?? row.restingHr
-                    row.steps = WearableJSON.posInt(d, "totalSteps") ?? WearableJSON.posInt(d, "steps") ?? row.steps
-                    row.distanceM = WearableJSON.posDbl(d, "totalDistanceMeters") ?? WearableJSON.posDbl(d, "totalDistanceInMeters") ?? row.distanceM
-                    row.activeKcal = WearableJSON.posDbl(d, "activeKilocalories") ?? WearableJSON.posDbl(d, "activeCalories") ?? row.activeKcal
-                    row.avgStress = WearableJSON.posInt(d, "averageStressLevel") ?? WearableJSON.posInt(d, "avgStressLevel") ?? row.avgStress
-                    byDay[key] = row
+                    var mapped = false
+                    func set<T>(_ path: WritableKeyPath<WearableDailyRow, T?>, _ value: T?) {
+                        guard let value else { return }
+                        row[keyPath: path] = value
+                        mapped = true
+                    }
+                    set(\.restingHr, WearableJSON.posInt(d, "restingHeartRate") ?? WearableJSON.posInt(d, "restingHeartRateInBeatsPerMinute"))
+                    set(\.steps, WearableJSON.posInt(d, "totalSteps") ?? WearableJSON.posInt(d, "steps"))
+                    set(\.distanceM, WearableJSON.posDbl(d, "totalDistanceMeters") ?? WearableJSON.posDbl(d, "totalDistanceInMeters"))
+                    set(\.activeKcal, WearableJSON.posDbl(d, "activeKilocalories") ?? WearableJSON.posDbl(d, "activeCalories"))
+                    set(\.avgStress, WearableJSON.posInt(d, "averageStressLevel") ?? WearableJSON.posInt(d, "avgStressLevel"))
+                    // `MetricsMaxMetData_*` carries the VO₂max estimate that feeds Fitness Age.
+                    set(\.vo2max, WearableJSON.posDbl(d, "vo2MaxValue"))
+                    if mapped { byDay[key] = row }
                 }
             }
         }
@@ -125,8 +138,25 @@ enum GarminExportParser {
             // Heuristic: a value ≥ 1e11 is epoch-millis (≈ year 2001+); smaller is epoch-seconds.
             return Date(timeIntervalSince1970: ms >= 1e11 ? ms / 1000.0 : ms)
         }
-        if let s = WearableJSON.str(v, msKey), let d = WhoopTime.parse(s, offsetMinutes: 0) { return d }
+        if let s = WearableJSON.str(v, msKey), let d = WhoopTime.parse(normalizeISO(s), offsetMinutes: 0) {
+            return d
+        }
         if let secs = WearableJSON.dbl(v, secKey) { return Date(timeIntervalSince1970: secs) }
         return nil
+    }
+
+    /// Drop fractional seconds from a zone-less ISO timestamp.
+    ///
+    /// Garmin's GDPR export writes `2026-02-18T23:20:40.0` — fractional seconds with no zone
+    /// suffix — which `WhoopTime.parse` does not accept, so every night was silently discarded.
+    /// A timestamp that carries a zone (`…Z`, `…+02:00`) is left alone: those already parse, and
+    /// rewriting them would risk changing the instant.
+    static func normalizeISO(_ s: String) -> String {
+        guard let dot = s.firstIndex(of: ".") else { return s }
+        let tail = s[s.index(after: dot)...]
+        // Only strip when what follows the dot is purely digits — i.e. a fractional second and
+        // nothing else. `…40.0Z` or `…40.0+02:00` keep their zone and parse as they are.
+        guard !tail.isEmpty, tail.allSatisfy(\.isNumber) else { return s }
+        return String(s[s.startIndex..<dot])
     }
 }

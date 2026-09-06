@@ -389,6 +389,76 @@ final class WearableExportImporterTests: XCTestCase {
         XCTAssertEqual(d.avgStress, 31)
     }
 
+    func testGarminGDPRFractionalSecondTimestampsParse() throws {
+        // The real GDPR export writes zone-less ISO timestamps with a fractional second
+        // (`2026-06-01T00:00:00.0`). Before the fix these failed to parse, `sleepSession` returned
+        // nil for every record, and a whole export imported ZERO nights while still reporting
+        // success. Every night in the file must survive.
+        let sleepData = """
+        [ { "calendarDate": "2026-06-01",
+            "sleepStartTimestampGMT": "2026-05-31T23:20:40.0",
+            "sleepEndTimestampGMT": "2026-06-01T05:32:40.0",
+            "deepSleepSeconds": 6060, "lightSleepSeconds": 12000, "remSleepSeconds": 3240,
+            "awakeSleepSeconds": 1020, "averageRespiration": 17.37 } ]
+        """
+        let files = ["di_connect/di-connect-wellness/2026_sleepdata.json": bytes(sleepData)]
+        let r = WearableExportImporter.parse(brand: .garmin, files: files)
+
+        XCTAssertEqual(r.sleeps.count, 1, "a fractional-second GDPR timestamp must not drop the night")
+        XCTAssertEqual(r.sleeps[0].totalSleepMin!, 355, accuracy: 1e-6)   // (6060+12000+3240)/60
+        XCTAssertEqual(try XCTUnwrap(r.days.first?.respRateBpm), 17.37, accuracy: 1e-6)
+    }
+
+    func testNormalizeISOKeepsZonedTimestampsIntact() {
+        // Only a bare fractional second is stripped. Anything carrying a zone already parsed and
+        // must be handed through untouched, or the instant would shift.
+        XCTAssertEqual(GarminExportParser.normalizeISO("2026-06-01T05:32:40.0"), "2026-06-01T05:32:40")
+        XCTAssertEqual(GarminExportParser.normalizeISO("2026-06-01T05:32:40.000"), "2026-06-01T05:32:40")
+        XCTAssertEqual(GarminExportParser.normalizeISO("2026-06-01T05:32:40.5Z"), "2026-06-01T05:32:40.5Z")
+        XCTAssertEqual(GarminExportParser.normalizeISO("2026-06-01T05:32:40+02:00"), "2026-06-01T05:32:40+02:00")
+        XCTAssertEqual(GarminExportParser.normalizeISO("2026-06-01T05:32:40"), "2026-06-01T05:32:40")
+    }
+
+    func testGarminDatedFileWithoutMappableFieldsWritesNoRow() {
+        // `TrainingReadinessDTO_*.json` is dated but carries nothing NOOP has a column for. It used
+        // to produce one EMPTY day row per date — hundreds of rows that made a broken import look
+        // like a successful one.
+        let readiness = """
+        [ { "calendarDate": "2026-06-01", "level": "LOW", "score": 25,
+            "feedbackShort": "SLEEP_LOW", "sleepScoreFactorPercent": 82 } ]
+        """
+        let files = ["di_connect/di-connect-metrics/trainingreadinessdto_2026.json": bytes(readiness)]
+        let r = WearableExportImporter.parse(brand: .garmin, files: files)
+        XCTAssertTrue(r.days.isEmpty, "a file with no mappable field must not create an empty day row")
+    }
+
+    func testGarminVO2MaxFoldsOntoDayRow() {
+        // `MetricsMaxMetData_*.json` holds the VO₂max estimate that feeds Fitness Age. `vo2max`
+        // already existed on the row; nothing populated it from a Garmin export.
+        let maxMet = """
+        [ { "calendarDate": "2026-06-01", "sport": "WALKING", "vo2MaxValue": 34.0, "maxMet": 9.7 } ]
+        """
+        let files = ["di_connect/di-connect-metrics/metricsmaxmetdata_2026.json": bytes(maxMet)]
+        let r = WearableExportImporter.parse(brand: .garmin, files: files)
+        XCTAssertEqual(r.days.count, 1)
+        XCTAssertEqual(r.days[0].vo2max!, 34.0, accuracy: 1e-6)
+    }
+
+    func testWellnessFilterMatchesOnPathNotOnlyBasename() {
+        // Several Garmin wellness files are identifiable only by the folder they sit in. Filtering
+        // on the bare filename dropped whole categories — daily summaries and VO₂max among them —
+        // while brand detection (which reads the full path) still said "garmin".
+        let blob = bytes("[]")
+        XCTAssertTrue(WearableExportImporter.isWellnessFile(
+            "di_connect/di-connect-aggregator/udsfile_2026-01-01_2026-04-10.json", data: blob),
+            "a daily-summary file must pass the filter via its folder")
+        XCTAssertTrue(WearableExportImporter.isWellnessFile(
+            "di_connect/di-connect-metrics/metricsmaxmetdata_2026.json", data: blob))
+        XCTAssertFalse(WearableExportImporter.isWellnessFile(
+            "udsfile_2026-01-01_2026-04-10.json", data: blob),
+            "the bare filename alone still carries no wellness hint — that was the bug")
+    }
+
     // MARK: - Safety / honesty
 
     func testJunkAndZeroValuesAreRejectedSafely() {
