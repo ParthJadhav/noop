@@ -208,10 +208,14 @@ public struct WearableExportImporter {
             let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             if size > Self.maxEntryBytes { continue }
             guard let data = try? Data(contentsOf: u) else { continue }
-            guard Self.isWellnessFile(name, data: data) else { continue }
             // Key on the path RELATIVE to the folder so brand detection can see "di_connect/..." etc.
             let rel = u.path.hasPrefix(base) ? String(u.path.dropFirst(base.count)).lowercased() : name
-            result[rel.hasPrefix("/") ? String(rel.dropFirst()) : rel] = data
+            let key = rel.hasPrefix("/") ? String(rel.dropFirst()) : rel
+            // Filter on the relative PATH, not the bare filename: several Garmin wellness files are
+            // identified only by the folder they sit in (`di_connect/…`), so matching the basename
+            // alone dropped whole categories — daily summaries and VO₂max among them.
+            guard Self.isWellnessFile(key, data: data) else { continue }
+            result[key] = data
         }
         return result
     }
@@ -239,7 +243,9 @@ public struct WearableExportImporter {
                     buffer.append(chunk)
                 }
             } catch { continue }   // corrupt / truncated / oversized → skip, never import partial
-            guard !buffer.isEmpty, Self.isWellnessFile(base, data: buffer) else { continue }
+            // Match on the full entry PATH for the same reason as the folder loader: a Garmin
+            // wellness file is often recognisable only by its folder.
+            guard !buffer.isEmpty, Self.isWellnessFile(path, data: buffer) else { continue }
             if result[path] == nil { result[path] = buffer }
         }
         return result
