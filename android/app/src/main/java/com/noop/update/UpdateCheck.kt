@@ -15,11 +15,24 @@ import java.net.URL
  */
 object UpdateCheck {
 
-    private const val ENDPOINT = "https://api.github.com/repos/ParthJadhav/noop/releases/latest"
+    private const val ENDPOINT = "https://api.github.com/repos/MatB57/noop/releases/latest"
 
     sealed interface Result {
         data class UpToDate(val version: String) : Result
-        data class Available(val version: String, val url: String, val notes: String) : Result
+
+        /**
+         * A newer release is available. [url] is the release page (browser fallback); [apkUrl] is the
+         * direct `.apk` asset for an in-app download+install, or null when the release has no APK
+         * attached. [apkSize] is bytes, 0 if unknown.
+         */
+        data class Available(
+            val version: String,
+            val url: String,
+            val notes: String,
+            val apkUrl: String? = null,
+            val apkSize: Long = 0L,
+        ) : Result
+
         object Failed : Result
     }
 
@@ -39,8 +52,22 @@ object UpdateCheck {
                 val latest = json.getString("tag_name").removePrefix("v")
                 val url = json.getString("html_url")
                 val notes = cleanNotes(json.optString("body", ""))
-                if (isNewer(latest, currentVersion)) Result.Available(latest, url, notes)
-                else Result.UpToDate(latest)
+                if (!isNewer(latest, currentVersion)) return@runCatching Result.UpToDate(latest)
+
+                // First `.apk` asset on the release → the in-app download target.
+                var apkUrl: String? = null
+                var apkSize = 0L
+                json.optJSONArray("assets")?.let { assets ->
+                    for (i in 0 until assets.length()) {
+                        val a = assets.optJSONObject(i) ?: continue
+                        if (a.optString("name").endsWith(".apk", ignoreCase = true)) {
+                            apkUrl = a.optString("browser_download_url").ifBlank { null }
+                            apkSize = a.optLong("size", 0L)
+                            break
+                        }
+                    }
+                }
+                Result.Available(latest, url, notes, apkUrl, apkSize)
             } finally {
                 conn.disconnect()
             }
