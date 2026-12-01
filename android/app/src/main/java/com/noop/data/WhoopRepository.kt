@@ -1112,7 +1112,7 @@ class WhoopRepository(private val dao: WhoopDao) {
         preferredSource: String,
         from: String,
         to: String,
-        strapDeviceId: String = "my-whoop",
+        strapDeviceId: String,
     ): MetricSeriesResolution {
         val candidates = sourceCandidates(key, preferredSource, strapDeviceId)
         // First candidate wins per day; later candidates only fill days no earlier one covered.

@@ -582,21 +582,21 @@ private fun ContributorBar(
 
 /** The computed ("-noop") source the IntelligenceEngine persists fitness_age + vo2max_est under, the
  *  same convention every screen uses for on-device-computed series (imported is plain "my-whoop"). */
-private const val COMPUTED_SOURCE = "my-whoop-noop"
-
 @Composable
 private fun FitnessAgeSection(vm: AppViewModel, days: List<DailyMetric>, profile: ProfileStore) {
     // Latest weekly value + its optional VO₂max companion, read once (metricSeries has no Flow, so we
     // re-read whenever the merged history changes — a fresh sync/import is what moves these).
     var fitnessAge by remember { mutableStateOf<Double?>(null) }
     var vo2max by remember { mutableStateOf<Double?>(null) }
-    LaunchedEffect(days) {
+    LaunchedEffect(days, vm.activeStrapId) {
         val fa = runCatching {
-            vm.repo.metricSeries(COMPUTED_SOURCE, "fitness_age", "0000-01-01", "9999-12-31")
-        }.getOrDefault(emptyList()).lastOrNull()?.value
+            vm.repo.resolvedSeries("fitness_age", "my-whoop", "0000-01-01", "9999-12-31", vm.activeStrapId)
+                .points.lastOrNull()?.value
+        }.getOrNull()
         val vo2 = runCatching {
-            vm.repo.metricSeries(COMPUTED_SOURCE, "vo2max_est", "0000-01-01", "9999-12-31")
-        }.getOrDefault(emptyList()).lastOrNull()?.value
+            vm.repo.resolvedSeries("vo2max_est", "my-whoop", "0000-01-01", "9999-12-31", vm.activeStrapId)
+                .points.lastOrNull()?.value
+        }.getOrNull()
         fitnessAge = fa
         vo2max = vo2
     }
@@ -649,13 +649,15 @@ private fun FitnessAgeSection(vm: AppViewModel, days: List<DailyMetric>, profile
 private fun VitalitySection(vm: AppViewModel, days: List<DailyMetric>, profile: ProfileStore) {
     var vitality by remember { mutableStateOf<Double?>(null) }
     var bodyAge by remember { mutableStateOf<Double?>(null) }
-    LaunchedEffect(days) {
+    LaunchedEffect(days, vm.activeStrapId) {
         vitality = runCatching {
-            vm.repo.metricSeries(COMPUTED_SOURCE, "vitality", "0000-01-01", "9999-12-31")
-        }.getOrDefault(emptyList()).lastOrNull()?.value
+            vm.repo.resolvedSeries("vitality", "my-whoop", "0000-01-01", "9999-12-31", vm.activeStrapId)
+                .points.lastOrNull()?.value
+        }.getOrNull()
         bodyAge = runCatching {
-            vm.repo.metricSeries(COMPUTED_SOURCE, "body_age", "0000-01-01", "9999-12-31")
-        }.getOrDefault(emptyList()).lastOrNull()?.value
+            vm.repo.resolvedSeries("body_age", "my-whoop", "0000-01-01", "9999-12-31", vm.activeStrapId)
+                .points.lastOrNull()?.value
+        }.getOrNull()
     }
     val contributions = remember(days, profile.age) {
         val last7 = days.takeLast(7)
@@ -1855,10 +1857,10 @@ fun VitalDetailScreen(vm: AppViewModel, key: String, onClose: () -> Unit = {}) {
     // Series-backed metrics are loaded async from metricSeries; the plain daily vitals build synchronously
     // off the cached `days`. `seriesLoaded` guards the empty-state so a still-loading trend doesn't flash
     // "not enough history" before its rows arrive.
-    var seriesDetail by remember(key) { mutableStateOf<VitalDetailModel?>(null) }
-    var seriesLoaded by remember(key) { mutableStateOf(false) }
+    var seriesDetail by remember(key, vm.activeStrapId) { mutableStateOf<VitalDetailModel?>(null) }
+    var seriesLoaded by remember(key, vm.activeStrapId) { mutableStateOf(false) }
     if (isSeriesBacked) {
-        LaunchedEffect(key) {
+        LaunchedEffect(key, vm.activeStrapId) {
             seriesDetail = buildSeriesVitalDetail(vm, key)
             seriesLoaded = true
         }
@@ -2175,8 +2177,8 @@ private suspend fun buildSeriesVitalDetail(vm: AppViewModel, key: String): Vital
         title = tr("Fitness Age"),
         unit = "yrs",
         color = Palette.chargeColor,
-        points = vm.repo.metricSeries(COMPUTED_SOURCE, "fitness_age", "0000-01-01", "9999-12-31")
-            .map { it.day to it.value },
+        points = vm.repo.resolvedSeries("fitness_age", "my-whoop", "0000-01-01", "9999-12-31", vm.activeStrapId)
+            .values,
         format = { it.roundToInt().toString() },
     )
     "vitality" -> VitalDetailModel(
@@ -2184,8 +2186,8 @@ private suspend fun buildSeriesVitalDetail(vm: AppViewModel, key: String): Vital
         title = tr("Vitality"),
         unit = "",
         color = Palette.metricPurple,
-        points = vm.repo.metricSeries(COMPUTED_SOURCE, "vitality", "0000-01-01", "9999-12-31")
-            .map { it.day to it.value },
+        points = vm.repo.resolvedSeries("vitality", "my-whoop", "0000-01-01", "9999-12-31", vm.activeStrapId)
+            .values,
         format = { it.roundToInt().toString() },
     )
     "steps_est" -> VitalDetailModel(
@@ -2193,7 +2195,7 @@ private suspend fun buildSeriesVitalDetail(vm: AppViewModel, key: String): Vital
         title = tr("Steps"),
         unit = "steps",
         color = Palette.metricCyan,
-        points = vm.repo.resolvedSeries("steps_est", "my-whoop", "0000-00-00", "9999-99-99").values,
+        points = vm.repo.resolvedSeries("steps_est", "my-whoop", "0000-00-00", "9999-99-99", vm.activeStrapId).values,
         format = { it.roundToInt().toString() },
     )
     "active_kcal" -> {

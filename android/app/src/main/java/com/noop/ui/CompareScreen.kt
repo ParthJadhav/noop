@@ -345,13 +345,13 @@ fun CompareScreen(vm: AppViewModel) {
         mutableStateListOf<CompareMetric>().apply { addAll(seed) }
     }
     // Full-history series per selected metric id (ascending by day).
-    val fullSeries = remember { mutableStateMapOf<String, List<Pair<String, Double>>>() }
-    var loadedOnce by remember { mutableStateOf(false) }
+    val fullSeries = remember(vm.activeStrapId) { mutableStateMapOf<String, List<Pair<String, Double>>>() }
+    var loadedOnce by remember(vm.activeStrapId) { mutableStateOf(false) }
 
     // Load the full history for any selected metric not yet fetched, whenever the
     // selection set or the daily cache changes. Mirrors macOS `.task(id: selectionKey)`.
     val selectionKey = selected.joinToString("|") { it.id }
-    LaunchedEffect(selectionKey, days) {
+    LaunchedEffect(selectionKey, days, vm.activeStrapId) {
         for (metric in selected) {
             // Always (re)load derived-from-daily my-whoop series when the cache grew;
             // metricSeries-only metrics are loaded once.
@@ -517,7 +517,7 @@ private suspend fun loadFullSeries(
     // Wide window covering all of history (the macOS days = 4000 default).
     val to = todayDay(1)
     val from = todayDay(-4000)
-    return vm.repo.resolvedSeries(metric.key, metric.source, from, to).values
+    return vm.repo.resolvedSeries(metric.key, metric.source, from, to, vm.activeStrapId).values
 }
 
 /** "yyyy-MM-dd" for today offset by [deltaDays], fixed UTC. */
