@@ -18,8 +18,9 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 - [x] La protection de la sauvegarde SQLite/WAL a été revue et modifiée localement.
 - [ ] Aucun rendu de la version courante n'a encore ?t? valid? sur un t?l?phone ou ?mulateur.
 - **Release de retour utilisateur :** `v8.2.14` est publiée. Les tests, le build signé, la progression du `versionCode` et la continuité du certificat ont réussi. L'installation et la revue visuelle sur téléphone restent à confirmer.
+- **Release en préparation :** `v8.2.15` corrige la résolution des séries après réappairage en privilégiant la sangle active, avec l'historique canonique en repli. PR #10 est fusionnée et sa compilation/tests JVM sont verts; la release doit encore passer les contrôles de publication.
 - **Correction incluse en v8.2.14 :** l'accueil traduit « Aujourd'hui / Hier » et formate la date selon la langue du téléphone.
-- **Rest vide après réappairage :** un défaut de résolution des séries a été repéré; l'API et ses lecteurs sont corrigés dans une branche en attente des checks Android. La validation avec les vraies données de la sangle reste à faire.
+- **Rest vide après réappairage :** PR #10 est fusionnée sur `main`; la compilation debug et les tests JVM GitHub ont réussi. La validation avec les vraies données de la sangle reste à faire.
 - **Dernière vérification locale :** après l'intégration des changements Workouts, Stress, WAL et version, 2 397 tests JVM passent, `:app:assembleFullDebug` passe et `:app:compileFullDebugAndroidTestKotlin` compile le test instrumenté. Le test instrumenté ne s'est pas exécuté faute d'appareil connecté.
 - **Revue visuelle statique finale :** halo FC recalé sur le dernier timestamp, marqueur Stress visible même à zéro, barre de navigation centrée et accessible, état Plus réservé à sa page, scores annoncés par TalkBack, teinte de sommeil harmonisée, statut de connexion neutre et libellés de période traduits. Les corrections compilent; le rendu réel reste à confirmer sur appareil.
 
