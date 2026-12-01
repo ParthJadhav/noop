@@ -135,6 +135,7 @@ import kotlin.math.roundToInt
 fun SleepScreen(
     vm: AppViewModel,
     onOpenJournal: () -> Unit = {},
+    onOpenSleepPlanner: () -> Unit = {},
 ) {
     val days by vm.recentDays.collectAsStateWithLifecycle()
 
@@ -405,6 +406,7 @@ fun SleepScreen(
                 if (backfillNote != null) SyncingHistoryNote(chunks = backfillNote!!)
                 SleepEmptyState()
             }
+            if (nightOffset == 0) item { TonightPlanCard(vm, onManageWake = onOpenSleepPlanner) }
         } else {
             item {
             Hero(
@@ -487,16 +489,17 @@ fun SleepScreen(
                 napBlocks = night?.napBlocks ?: emptyList(),
                 habitualMidsleepSec = habitualMidsleep,
                 motionEpochs = night?.groupMotion ?: emptyList(),
+                // Score/source summary leads the content, right after the night/date controls and
+                // before the stage chart + naps.
+                summary = {
+                    RestHero(
+                        score = (model ?: tilesModel)?.performance?.latest,
+                        asleepMin = model?.stages?.asleep,
+                        source = restHeroSource(imported, days),
+                    )
+                    if (nightOffset == 0) TonightPlanCard(vm, onManageWake = onOpenSleepPlanner)
+                },
             )
-            }
-            // Put the selected night's timeline and stage breakdown first. The summary score follows
-            // the night detail, matching the user's main Sleep task: inspect last night's sleep.
-            item {
-                RestHero(
-                    score = (model ?: tilesModel)?.performance?.latest,
-                    asleepMin = model?.stages?.asleep,
-                    source = restHeroSource(imported, days),
-                )
             }
             // Tiles / ledger / trends read the FULL-history model (#940): they stay up when only the
             // selected day's model failed to build, exactly as iOS keeps them while browsing.
@@ -742,9 +745,12 @@ private fun Hero(
     // Per-epoch MOTION for the main-night GROUP (#407), laid in group order by `selectNight`. Empty → honest
     // empty state. Drawn UNDER the hypnogram on the same timeline. Mirrors iOS SleepView.Night.motionEpochs.
     motionEpochs: List<Double> = emptyList(),
+    // Score/source hero slot, rendered first after the night/date controls (before the stage chart).
+    summary: @Composable () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Metrics.gap)) {
         NightNavHeader(nightOffset, lastIndex, clock, onNavigate, session, onUpdateTimes, onDeleteSession, onAddNap, onPickNightDate)
+        summary()
         // The night's clock window — when you fell asleep and when you woke — as its own clearly
         // labelled row. These were only ever in the nav-header's trailing caption, which truncates
         // between the two chevrons on a phone, so in practice the two times people look for first

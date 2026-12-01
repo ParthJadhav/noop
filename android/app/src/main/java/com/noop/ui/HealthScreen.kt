@@ -115,14 +115,6 @@ fun HealthScreen(
     val cycleEnabled by vm.cycleTrackingEnabled.collectAsStateWithLifecycle()
     val hrMax = profile.hrMax
 
-    // Health Monitor shows live HR too, so it must keep the realtime stream on while it's visible —
-    // otherwise leaving the Live page stopped the stream and this page froze (issue #18). Ref-counted
-    // in the ViewModel, so handing off between Live and here never drops the stream.
-    DisposableEffect(Unit) {
-        vm.requestRealtimeHr()
-        onDispose { vm.releaseRealtimeHr() }
-    }
-
     // PERF (#scroll-jank): the BLE live state + smoothed bpm tick ~1Hz. Reading them in this body to
     // compute the empty-state gate recomposed the WHOLE Health screen on every HR tick. The body only
     // needs "is a live HR present" (null↔non-null), never the bpm number — so collapse the ticking
@@ -157,7 +149,8 @@ fun HealthScreen(
             // manual "Sync now" + honest status sits above the empty state so it's always reachable.
             item { SyncStatusSection(vm = vm, onSyncNow = { vm.syncNow() }) }
             item { Spacer(Modifier.height(Metrics.selectorTopUp)) }
-            item { HealthEmptyState() }
+            // The empty gate needs the live stream to detect a first HR, so it holds the stream itself.
+            item { RealtimeHrWhileVisible(vm); HealthEmptyState() }
         } else {
             // Manual "Sync now" + honest sync status (#364) — the first section so the strap-history
             // control is reachable above the live hero. Mirrors HealthView.swift's top Sync section.
@@ -165,8 +158,8 @@ fun HealthScreen(
             item { Spacer(Modifier.height(Metrics.selectorTopUp)) }
             // ScreenScaffold applies a 20dp arrangement gap between its direct children;
             // a small top-up reaches the section gap (28dp) used between macOS sections.
-            item { HeartRateSection(vm = vm, hrMax = hrMax) }
-            item { Spacer(Modifier.height(Metrics.selectorTopUp)) }
+            // Personal-range vital signs come first; the live HR hero follows and owns the realtime stream
+            // only while its item is composed (lazy), so scrolling past it releases the stream.
             item {
                 VitalsSection(
                     title = tr("Vital Signs"),
@@ -177,6 +170,8 @@ fun HealthScreen(
                     captionMode = VitalCaptionMode.AS_OF,
                 )
             }
+            item { Spacer(Modifier.height(Metrics.selectorTopUp)) }
+            item { HeartRateSection(vm = vm, hrMax = hrMax) }
             // FITNESS AGE — the weekly Saturday number from the engine (resting HR + activity vs your
             // age), with an honest readiness checklist behind a tap. Authoritative value comes from the
             // metricSeries the IntelligenceEngine writes; readiness is derived from what this screen sees.
@@ -260,7 +255,9 @@ private fun SyncStatusSection(vm: AppViewModel, onSyncNow: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Metrics.space8),
                     ) {
-                        StatePill(title = tr("History synced"), tone = StrandTone.Positive)
+                        // Neutral on purpose: lastSyncAt only says a sync pass finished, not that new samples
+                        // arrived, so it must not read as a green "History synced" success.
+                        StatePill(title = tr("Last synced"), tone = StrandTone.Neutral, showsDot = false)
                         Text(
                             relativeAgo(live.lastSyncAt!!),
                             style = NoopType.footnote,
@@ -1126,8 +1123,19 @@ internal fun appendLiveHrSample(
 
 // MARK: - Heart rate hero (live)
 
+/** Keeps the realtime HR stream on while this composable is in composition (issue #18: leaving the Live
+ *  page must not freeze Health). Ref-counted in the ViewModel, so handing off never drops the stream. */
+@Composable
+private fun RealtimeHrWhileVisible(vm: AppViewModel) {
+    DisposableEffect(vm) {
+        vm.requestRealtimeHr()
+        onDispose { vm.releaseRealtimeHr() }
+    }
+}
+
 @Composable
 private fun HeartRateSection(vm: AppViewModel, hrMax: Int) {
+    RealtimeHrWhileVisible(vm)
     // PERF (#scroll-jank): collect the BLE live state + smoothed bpm HERE, in the HR hero leaf, instead
     // of receiving them from the screen body. Both tick ~1Hz; reading them at body scope recomposed the
     // whole Health screen on every heartbeat. Scoping the collection to this section confines the ~1Hz

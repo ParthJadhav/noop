@@ -2,6 +2,7 @@ package com.noop.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +70,7 @@ import kotlin.math.roundToInt
 // bar strip over the same window, with a short note pointing at the macOS calendar view.
 
 @Composable
-fun TrendsScreen(vm: AppViewModel) {
+fun TrendsScreen(vm: AppViewModel, onOpenSleep: () -> Unit = {}) {
     // Reactive cache (oldest → newest) as the immediate backing.
     val reactiveDays by vm.recentDays.collectAsStateWithLifecycle()
 
@@ -92,7 +94,13 @@ fun TrendsScreen(vm: AppViewModel) {
     val trendsCtx = LocalContext.current
     val showDayCycleBackground = remember { NoopPrefs.showDayCycleBackground(trendsCtx) }
 
-    var range by remember { mutableStateOf(TrendsRange.Quarter) }
+    // Persisted across recomposition / rotation / process-restore (stored by enum name; unknown -> Quarter).
+    var range by rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.Saver<TrendsRange, String>(
+            save = { it.name },
+            restore = { n -> TrendsRange.entries.firstOrNull { it.name == n } ?: TrendsRange.Quarter },
+        ),
+    ) { mutableStateOf(TrendsRange.Quarter) }
 
     // #710 , browse previous weeks in the Week-in-review digest. 0 = the week containing today; each step
     // back is one Mon–Sun week earlier, clamped so it never runs past the earliest day we hold. The Trends
@@ -125,6 +133,14 @@ fun TrendsScreen(vm: AppViewModel) {
                 .values.associate { it.first to it.second }
         }.getOrDefault(emptyMap())
     }
+    // Personal sleep need per day, only where a source actually recorded one (never defaulted to 8 h).
+    var sleepNeedByDay by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
+    LaunchedEffect(days, vm.activeStrapId) {
+        sleepNeedByDay = runCatching {
+            vm.repo.resolvedSeries("sleep_need_min", "my-whoop", "0000-00-00", "9999-99-99", vm.activeStrapId)
+                .values.associate { it.first to it.second }
+        }.getOrDefault(emptyMap())
+    }
     val rest = remember(days, range, sleepPerfByDay) {
         resolveMetric(days, range) { d -> sleepPerfByDay[d.day] }
     }
@@ -147,36 +163,10 @@ fun TrendsScreen(vm: AppViewModel) {
         // The main card list ripples in once on appear (Reduce-Motion safe), mirroring the iOS
         // staggeredAppear sequence , each top-level section is one staggered child.
 
-        // --- Week-in-review digest (#208) with prev/next week browsing (#710). Past weeks render in the
-        // same format; the chevrons stay visible on an empty PAST week so the user can step on. ---
-        item {
-            Column(modifier = Modifier.staggeredAppear(index = 0)) {
-                WeeklyDigestNav(
-                    days = days,
-                    weekOffset = weekOffset,
-                    minWeekOffset = minWeekOffset,
-                    onStep = { delta -> weekOffset = (weekOffset + delta).coerceIn(minWeekOffset, 0) },
-                )
-            }
-        }
-
-        // --- Week in review , the Charge / Effort / Rest trio in NOOP's pip language (PipBar +
-        // CountUpText), mirroring the iOS TrendsView.weekInReview card. White count-up numbers over
-        // segmented count-up bars; self-hides when none of the three carry a window mean. ---
-        item {
-            WeekInReviewCard(
-                charge = recovery,
-                effort = strain,
-                rest = rest,
-                effortScale = effortScale,
-                modifier = Modifier.staggeredAppear(index = 1),
-            )
-        }
-
         // --- Range control ---
         item {
             Column(
-                modifier = Modifier.staggeredAppear(index = 2),
+                modifier = Modifier.staggeredAppear(index = 0),
                 verticalArrangement = Arrangement.spacedBy(Metrics.space8),
             ) {
                 Row(
@@ -200,11 +190,48 @@ fun TrendsScreen(vm: AppViewModel) {
             }
         }
 
+        // --- Week-in-review digest (#208) with prev/next week browsing (#710). Past weeks render in the
+        // same format; the chevrons stay visible on an empty PAST week so the user can step on. ---
+        item {
+            Column(modifier = Modifier.staggeredAppear(index = 1)) {
+                WeeklyDigestNav(
+                    days = days,
+                    weekOffset = weekOffset,
+                    minWeekOffset = minWeekOffset,
+                    onStep = { delta -> weekOffset = (weekOffset + delta).coerceIn(minWeekOffset, 0) },
+                )
+            }
+        }
+
+        // --- Week in review , the Charge / Effort / Rest trio in NOOP's pip language (PipBar +
+        // CountUpText), mirroring the iOS TrendsView.weekInReview card. White count-up numbers over
+        // segmented count-up bars; self-hides when none of the three carry a window mean. ---
+        item {
+            WeekInReviewCard(
+                charge = recovery,
+                effort = strain,
+                rest = rest,
+                effortScale = effortScale,
+                modifier = Modifier.staggeredAppear(index = 2),
+            )
+        }
+
+        // --- Sleep summary: latest night with real data; absent fields stay blank, nothing is invented. ---
+        item {
+            SleepSummaryCard(
+                days = days,
+                perfByDay = sleepPerfByDay,
+                needByDay = sleepNeedByDay,
+                modifier = Modifier.staggeredAppear(index = 3),
+                onClick = onOpenSleep,
+            )
+        }
+
         // --- Hero , charge over time. Charge (green) world: domain card wash, a crisp flat line with a
         // bright "now" end-cap, and a TrendChip for the window's move. ---
         item {
             ChartCard(
-                modifier = Modifier.staggeredAppear(index = 3),
+                modifier = Modifier.staggeredAppear(index = 4),
                 title = tr("Charge"),
                 // The range bar above already prints the authoritative reading-count caption;
                 // the hero only names its window so the count isn't doubled in one card height.
@@ -237,7 +264,7 @@ fun TrendsScreen(vm: AppViewModel) {
         // No trailing window label , the range bar's overline already states it.
         item {
             Column(
-                modifier = Modifier.staggeredAppear(index = 4),
+                modifier = Modifier.staggeredAppear(index = 5),
                 verticalArrangement = Arrangement.spacedBy(Metrics.gap),
             ) {
                 SectionHeader(tr("Daily signals"), overline = tr("Trends"))
@@ -274,7 +301,7 @@ fun TrendsScreen(vm: AppViewModel) {
 
         // --- Recovery history strip (stands in for the macOS YearHeatStrip) ---
         item {
-            Column(modifier = Modifier.staggeredAppear(index = 5)) {
+            Column(modifier = Modifier.staggeredAppear(index = 6)) {
                 RecoveryHistoryCard(days = days, range = range)
             }
         }
@@ -283,7 +310,7 @@ fun TrendsScreen(vm: AppViewModel) {
         // TrendsView.exportReportRow footer; the same composable Settings hosts, so both surfaces
         // offer it. Routed through NoopButton like every other CTA (no gold). ---
         item {
-            Column(modifier = Modifier.staggeredAppear(index = 6)) {
+            Column(modifier = Modifier.staggeredAppear(index = 7)) {
                 TrendsReportExportSection(vm)
             }
         }
@@ -485,6 +512,61 @@ private fun PipScoreRow(
             color = Palette.textPrimary,
         )
         PipBar(value = value.toFloat(), range = range, tint = tint)
+    }
+}
+
+// MARK: - Sleep summary
+
+/** Latest night's resolved sleep facts; every field nullable, nothing defaulted. */
+internal data class SleepSummary(val day: String, val perf: Double?, val sleepMin: Double?, val needMin: Double?)
+
+/** Newest day holding a sleep-performance score or a sleep duration; null when neither exists anywhere. */
+internal fun latestSleepSummary(
+    days: List<DailyMetric>,
+    perfByDay: Map<String, Double>,
+    needByDay: Map<String, Double>,
+): SleepSummary? {
+    val d = days.lastOrNull { perfByDay[it.day] != null || (it.totalSleepMin ?: 0.0) > 0.0 } ?: return null
+    val sleep = d.totalSleepMin?.takeIf { it > 0.0 }
+    return SleepSummary(d.day, perfByDay[d.day], sleep, needByDay[d.day]?.takeIf { it > 0.0 && sleep != null })
+}
+
+internal fun formatHm(min: Double): String {
+    val t = min.roundToInt().coerceAtLeast(0)
+    return "${t / 60}h ${"%02d".format(Locale.US, t % 60)}"
+}
+
+@Composable
+private fun SleepSummaryCard(
+    days: List<DailyMetric>,
+    perfByDay: Map<String, Double>,
+    needByDay: Map<String, Double>,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val s = remember(days, perfByDay, needByDay) { latestSleepSummary(days, perfByDay, needByDay) } ?: return
+    NoopCard(modifier = modifier.clickable(onClick = onClick), tint = Palette.restColor) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionHeader(tr("Sleep"), overline = tr("Latest night with data"), trailing = prettyAxisDate(s.day))
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Overline(tr("Sleep Performance"), color = Palette.textTertiary)
+                    Text(
+                        s.perf?.let { "${it.roundToInt()}" } ?: EM_DASH,
+                        style = NoopType.number(28f, weight = FontWeight.Bold),
+                        color = Palette.textPrimary,
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Overline(tr("Duration"), color = Palette.textTertiary)
+                    Text(
+                        s.sleepMin?.let { m -> formatHm(m) + (s.needMin?.let { " / ${formatHm(it)}" } ?: "") } ?: EM_DASH,
+                        style = NoopType.number(22f, weight = FontWeight.SemiBold),
+                        color = Palette.textPrimary,
+                    )
+                }
+            }
+        }
     }
 }
 

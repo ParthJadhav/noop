@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
-import com.noop.data.DataBackup
 import com.noop.data.ImportSummary
 import com.noop.ingest.AppleHealthImporter
 import com.noop.ingest.HealthConnectImporter
@@ -78,7 +77,7 @@ import kotlinx.coroutines.withContext
  * The macOS screen is built around "bring your history in once, then it's yours": three
  * source cards (WHOOP Export, Apple Health, Live BLE) plus on-device file import. On
  * Android the on-device store is a single Room/SQLite file, and the real, working
- * migration path is whole-store export/import via [DataBackup] (a SAF document the user
+ * migration path is whole-store export/import via Backup & Sync (a SAF document the user
  * picks). So this screen keeps the macOS structure but maps each card to what Android
  * actually has:
  *
@@ -95,11 +94,10 @@ import kotlinx.coroutines.withContext
  *                     [com.noop.ingest.NutritionCsvImporter], stored as metricSeries rows
  *                     under source "nutrition-csv".
  *   - WHOOP Strap   — the live BLE bond/stream status, straight from the LiveState flow.
- *   - Backup        — Export / Import the whole on-device database through [DataBackup],
- *                     wired to ActivityResult document launchers.
+ *   - Backup        — A shortcut to Backup & Sync, the single owner of whole-store export/restore.
  */
 @Composable
-fun DataSourcesScreen(vm: AppViewModel) {
+fun DataSourcesScreen(vm: AppViewModel, onOpenBackupSync: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val live by vm.live.collectAsStateWithLifecycle()
@@ -158,36 +156,6 @@ fun DataSourcesScreen(vm: AppViewModel) {
     var busy by remember { mutableStateOf(false) }
     // ah-delete (#616): drives the "Remove Apple Health imported data" confirm dialog.
     var confirmDeleteApple by remember { mutableStateOf(false) }
-
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream"),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        busy = true
-        scope.launch {
-            val message = withContext(Dispatchers.IO) {
-                runCatching { DataBackup.exportTo(context, uri) }
-                    .fold({ tr("Backup saved.") }, { "Backup failed: ${it.message}" })
-            }
-            busy = false
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-        }
-    }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        busy = true
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { DataBackup.importFrom(context, uri) }
-            busy = false
-            when (result) {
-                is DataBackup.ImportResult.NeedsRestart -> Unit // DataBackup owns process-level relaunch.
-                is DataBackup.ImportResult.Failed -> if (!result.restartRequired) Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
-            }
-        }
-    }
 
     suspend fun refreshCounts() {
         val nowS = System.currentTimeMillis() / 1000
@@ -817,26 +785,12 @@ fun DataSourcesScreen(vm: AppViewModel) {
                 tr("or move to a new phone, then import it there. Nothing leaves the device ") +
                 tr("except through the file you choose."),
         ) {
-            Row(
+            BackupButton(
+                label = tr("Open backup and restore"),
+                icon = Icons.Filled.FileUpload,
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                BackupButton(
-                    label = tr("Export…"),
-                    icon = Icons.Filled.FileDownload,
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                ) { exportLauncher.launch("noop-backup-${java.time.LocalDate.now()}.noopbak") }
-                BackupButton(
-                    label = tr("Import…"),
-                    icon = Icons.Filled.FileUpload,
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
-                ) { importLauncher.launch(arrayOf("*/*")) }
-            }
-            if (busy) {
-                Text(tr("Working…"), style = NoopType.footnote, color = Palette.textTertiary)
-            }
+            ) { onOpenBackupSync() }
         }
     }
     }

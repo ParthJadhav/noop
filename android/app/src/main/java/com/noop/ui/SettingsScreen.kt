@@ -36,11 +36,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -101,7 +103,6 @@ import com.noop.analytics.Zones
 import com.noop.ble.BatteryOptimization
 import com.noop.ble.PuffinExperiment
 import com.noop.ble.WhoopModel
-import com.noop.data.DataBackup
 import com.noop.ingest.RawSensorExport
 import com.noop.ingest.WhoopCsvExporter
 import com.noop.update.AutoBackup
@@ -115,8 +116,8 @@ import kotlin.math.roundToInt
 // MARK: - Settings (ported from Strand/Screens/SettingsView.swift)
 //
 // Profile (the numbers that power HR zones / calories / recovery baselines), a
-// Backup & restore section wiring DataBackup export/import through the Storage
-// Access Framework, and an About section with version + attribution + a Support
+// Settings categories link to the dedicated Backup & Sync owner for whole-store export/restore,
+// and an About section with version + attribution + a Support
 // link. Re-skinned to the locked NOOP component system: every surface is a
 // NoopCard, every status uses StatePill, the two-column form feel is preserved.
 //
@@ -129,9 +130,7 @@ import kotlin.math.roundToInt
 //    is a tabular value flanked by round −/+ buttons (same intent, same ranges).
 //  - The strap "Re-scan / Disconnect" controls map to the ViewModel's connect() /
 //    disconnect() pass-throughs.
-//  - Backup export/import run through SAF (CreateDocument / OpenDocument); the macOS
-//    alert is mirrored by a Toast. DataBackup.exportTo already checkpoints the WAL,
-//    so no separate repo checkpoint call is needed.
+//  - Whole-store export/restore and its explicit restore confirmation live in BackupSyncScreen.
 
 // MARK: - Profile store (SharedPreferences-backed; the macOS ProfileStore equivalent)
 
@@ -338,6 +337,10 @@ fun SettingsScreen(
     vm: AppViewModel,
     coachViewModel: CoachViewModel,
     onOpenTestCentre: () -> Unit = {},
+    onOpenBackupSync: () -> Unit = {},
+    onOpenDevices: () -> Unit = {},
+    onOpenAlarms: () -> Unit = {},
+    onClose: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -489,31 +492,6 @@ fun SettingsScreen(
     // isn't reactive, so the Switch mirrors into local state; TodayScreen reads the same pref on entry.
     var showDayCycleBackground by remember { mutableStateOf(NoopPrefs.showDayCycleBackground(context)) }
 
-    // SAF launchers — CreateDocument for export, OpenDocument for import.
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/zip"),
-    ) { uri ->
-        if (uri == null) { backupBusy = false; return@rememberLauncherForActivityResult }
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching { DataBackup.exportTo(context, uri) }
-            }
-            backupBusy = false
-            result.fold(
-                onSuccess = {
-                    Toast.makeText(
-                        context,
-                        tr("Backup exported. Copy this file to your new phone and use Import there to restore everything."),
-                        Toast.LENGTH_LONG,
-                    ).show()
-                },
-                onFailure = { e ->
-                    Toast.makeText(context, "Backup problem: ${e.message}", Toast.LENGTH_LONG).show()
-                },
-            )
-        }
-    }
-
     // CSV export — the 4-CSV WHOOP-format zip NOOP's own importers re-import (Android + Mac).
     val csvExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
@@ -539,24 +517,6 @@ fun SettingsScreen(
         }
     }
 
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri == null) { backupBusy = false; return@rememberLauncherForActivityResult }
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                DataBackup.importFrom(context, uri)
-            }
-            backupBusy = false
-            when (result) {
-                is DataBackup.ImportResult.NeedsRestart -> Unit // DataBackup owns the process-level relaunch.
-                is DataBackup.ImportResult.Failed -> if (!result.restartRequired) {
-                    Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
-
     // Modern Photo Picker for the optional profile photo (no READ_EXTERNAL_STORAGE permission needed).
     // Returns a single image Uri (or null if cancelled); we decode + downscale + persist off the main
     // thread via ProfileAvatarStore, which updates the live avatar everywhere. Stored only on this phone.
@@ -578,15 +538,15 @@ fun SettingsScreen(
         title = tr(selectedArea?.title ?: "Settings"),
         subtitle = selectedArea?.let { tr(it.description) }
             ?: tr("Your health data, organized by what you want to change."),
-        leading = if (selectedArea == null) null else {{
-            IconButton(onClick = { selectedArea = null }) {
+        leading = {
+            IconButton(onClick = { if (selectedArea == null) onClose() else selectedArea = null }) {
                 Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = tr("Back to settings"),
+                    if (selectedArea == null) Icons.Filled.Close else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = tr(if (selectedArea == null) "Close" else "Back to settings"),
                     tint = Palette.textPrimary,
                 )
             }
-        }},
+        },
         // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the static time-of-day sky settles
         // into the theme canvas behind the top of the list, exactly like the liquid Today. This is a long,
         // scroll-heavy list with NO hero gauge, so the liquid finish here is just the sky + liquidPress on
@@ -600,6 +560,8 @@ fun SettingsScreen(
 
         if (selectedArea == null) {
             SettingsHome(
+                onOpenDevices = onOpenDevices,
+                onOpenAlarms = onOpenAlarms,
                 onSelect = { area ->
                     selectedArea = area
                     if (area == SettingsArea.ADVANCED && !advancedOpen) {
@@ -2016,33 +1978,18 @@ fun SettingsScreen(
             blurb = tr("Move all your NOOP data to another phone. Export saves everything (history, sleeps, workouts, settings) to a single file you can copy across; import replaces this phone's data with a backup."),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Three equal-width buttons share the row (each takes a third via weight) — mirrors the
-                // iOS Backup card's three fullWidth NoopButtonStyle buttons. The busy spinner sits BELOW
-                // the row (not inside it) so it never steals a button's share of the width.
+                // The full backup and restore flow has one owner in Backup & Sync, where restore requires
+                // explicit confirmation. CSV export remains available from this data category.
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     NoopButton(
-                        text = tr("Export…"),
+                        text = tr("Open backup and restore"),
                         kind = NoopButtonKind.Primary,
                         enabled = !backupBusy,
                         modifier = Modifier.weight(1f),
-                        onClick = {
-                            backupBusy = true
-                            exportLauncher.launch("noop-backup-${java.time.LocalDate.now()}.noopbak")
-                        },
-                    )
-
-                    NoopButton(
-                        text = tr("Import…"),
-                        kind = NoopButtonKind.Secondary,
-                        enabled = !backupBusy,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            backupBusy = true
-                            importLauncher.launch(arrayOf("*/*"))
-                        },
+                        onClick = onOpenBackupSync,
                     )
 
                     NoopButton(
@@ -2074,7 +2021,7 @@ fun SettingsScreen(
                 NoteRow(
                     icon = Icons.Filled.Info,
                     iconTint = Palette.textTertiary,
-                    text = tr("Importing overwrites everything currently on this phone. Your old data is kept in a side file just in case. NOOP needs a relaunch for an import to take effect. ") +
+                    text = tr("Restore replaces the data on this phone. Backup & Sync asks you to confirm before continuing. Export a backup first if you may want to keep the current data. ") +
                         tr("Export CSV writes a WHOOP-format zip of your days, sleeps, workouts and journal that re-imports into NOOP on Android or Mac. On-device computed rows are marked APPROXIMATE in its Source column; the .noopbak backup stays the lossless restore path."),
                 )
             }
@@ -2673,7 +2620,11 @@ internal object SettingsDisclosurePrefs {
 }
 
 @Composable
-private fun SettingsHome(onSelect: (SettingsArea) -> Unit) {
+private fun SettingsHome(
+    onSelect: (SettingsArea) -> Unit,
+    onOpenDevices: () -> Unit,
+    onOpenAlarms: () -> Unit,
+) {
     NoopCard(tint = Palette.accent) {
         Row(
             modifier = Modifier
@@ -2695,6 +2646,20 @@ private fun SettingsHome(onSelect: (SettingsArea) -> Unit) {
     }
     NoopCard(padding = 0.dp) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            SettingsShortcutRow(
+                title = tr("Devices"),
+                subtitle = tr("Connection and background sync for your WHOOP strap."),
+                icon = Icons.Filled.Sensors,
+                onClick = onOpenDevices,
+            )
+            RowDivider()
+            SettingsShortcutRow(
+                title = tr("Alarms"),
+                subtitle = tr("Your wake window, the strap wake-alarm, and the evening wind-down reminder, in one place."),
+                icon = Icons.Filled.Alarm,
+                onClick = onOpenAlarms,
+            )
+            RowDivider()
             SettingsArea.entries.filter { it != SettingsArea.PROFILE }.forEachIndexed { index, area ->
                 SettingsAreaRow(area = area, onClick = { onSelect(area) })
                 if (index < SettingsArea.entries.count { it != SettingsArea.PROFILE } - 1) {
@@ -2702,6 +2667,41 @@ private fun SettingsHome(onSelect: (SettingsArea) -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsShortcutRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "$title. $subtitle" }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(Palette.accent.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = Palette.accent, modifier = Modifier.size(20.dp))
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = NoopType.headline, color = Palette.textPrimary)
+            Text(subtitle, style = NoopType.footnote, color = Palette.textSecondary)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Palette.textTertiary)
     }
 }
 

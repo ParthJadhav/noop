@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -53,7 +56,7 @@ import kotlinx.coroutines.withContext
  *     the live [DataBackup.importFrom] now also rejects a foreign-but-valid SQLite (Mac/GRDB or other-app DB).
  */
 @Composable
-fun BackupSyncScreen() {
+fun BackupSyncScreen(onClose: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -109,6 +112,11 @@ fun BackupSyncScreen() {
     LazyScreenScaffold(
         title = tr("Backup & Sync"),
         subtitle = tr("Save a full backup to a folder you choose - point it at Google Drive / Dropbox for off-device sync."),
+        leading = {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Filled.Close, contentDescription = tr("Close"), tint = Palette.textPrimary)
+            }
+        },
     ) {
         // 1 · Destination folder
         item {

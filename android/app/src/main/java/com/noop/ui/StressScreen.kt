@@ -180,11 +180,32 @@ private suspend fun loadDaytimeStress(vm: AppViewModel): DaytimeReadout {
     // offset so the bound is back on the wall clock the samples are stored in.
     val localNow = nowSeconds + tzOffsetSeconds
     val from = (localNow - Math.floorMod(localNow, 86_400L)) - tzOffsetSeconds
-    val hr = vm.repo.hrSamples("my-whoop", from, nowSeconds, limit = 200_000)
+    // Read the active strap ∪ canonical "my-whoop" (a re-paired strap banks under its own id while
+    // imported history stays on the canonical one). Single-WHOOP install ⇒ one id ⇒ identical read.
+    val activeId = vm.activeStrapId
+    val hr = vm.repo.hrSamplesUnion(activeId, from, nowSeconds, limit = 200_000)
     if (hr.size < DaytimeStress.minHourHrSamples) {
         return DaytimeReadout(DaytimeStress.Result.EMPTY, null, null)
     }
-    val rr = vm.repo.rrIntervals("my-whoop", from, nowSeconds, limit = 200_000)
+    // No repo RR union exists: merge per source, the active strap (first id) winning any timestamp
+    // both cover; R-R beats may legitimately share a ts within one source, so keep them all there.
+    val rr = run {
+        val lists = vm.repo.importedSourceIds(activeId).map {
+            vm.repo.rrIntervals(it, from, nowSeconds, limit = 200_000)
+        }
+        if (lists.size == 1) {
+            lists[0]
+        } else {
+            val seen = HashSet<Long>()
+            val merged = ArrayList<com.noop.data.RrInterval>()
+            for (list in lists) {
+                val own = list.filter { it.ts !in seen }
+                merged.addAll(own)
+                own.forEach { seen.add(it.ts) }
+            }
+            merged.sortedBy { it.ts }
+        }
+    }
     val daytime = DaytimeStress.analyze(hr, rr, tzOffsetSeconds)
     // ADDITIVE advanced readouts from the SAME `rr`. Each engine self-gates and returns null when
     // its requirement is not met, in which case its row is simply hidden in the UI.
@@ -212,28 +233,28 @@ private fun androidx.compose.foundation.lazy.LazyListScope.StressContent(
     //     PipBar on the 0…3 scale. Flat, crisp, no needle, no gauge, no glow, no scenic).
     item { StressHeroCard(model, onBreathe, modifier = Modifier.staggeredAppear(0)) }
 
-    // 1b · ADVANCED HRV readouts (additive, on-demand). A separate, clearly-labelled card shown
-    //      only when at least one engine returned a value. It sits BELOW the hero and never alters
-    //      the hero, the markers or the timeline.
-    if (hasAdvancedReadouts(stressIndex, freqHrv)) {
-        item { StressAdvancedCard(stressIndex, freqHrv, modifier = Modifier.staggeredAppear(1)) }
+    // 2 · Today's intraday timeline (the day curve) — directly below the hero: when in the day stress
+    //     ran high, + a passive Breathe suggestion when the recent hours stay elevated.
+    if (daytime != null && daytime.scored.isNotEmpty()) {
+        item { StressDaytimeSection(daytime, onBreathe, modifier = Modifier.staggeredAppear(1)) }
     }
 
-    // 2 · Today's markers — uniform fixed-height tiles, two-up.
+    // 2b · ADVANCED HRV readouts (additive, on-demand). A separate, clearly-labelled card shown
+    //      only when at least one engine returned a value. It never alters the hero, the markers
+    //      or the timeline.
+    if (hasAdvancedReadouts(stressIndex, freqHrv)) {
+        item { StressAdvancedCard(stressIndex, freqHrv, modifier = Modifier.staggeredAppear(2)) }
+    }
+
+    // 3 · Today's markers — uniform fixed-height tiles, two-up.
     item {
         Column(
-            modifier = Modifier.staggeredAppear(1),
+            modifier = Modifier.staggeredAppear(2),
             verticalArrangement = Arrangement.spacedBy(Metrics.gap),
         ) {
             SectionHeader(tr("Today"), overline = tr("Markers"), trailing = tr("vs 30-day baseline"))
             StressTiles(model)
         }
-    }
-
-    // 3 · Today's intraday timeline — when in the day stress ran high, + a passive Breathe
-    //     suggestion when the recent hours stay elevated.
-    if (daytime != null && daytime.scored.isNotEmpty()) {
-        item { StressDaytimeSection(daytime, onBreathe, modifier = Modifier.staggeredAppear(2)) }
     }
 
     // 4 · Trend over the chosen window.

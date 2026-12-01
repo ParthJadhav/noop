@@ -184,8 +184,7 @@ private enum class Destination(
     }
 }
 
-/** More-page groups, mirroring the iOS More tab exactly: Insights · Body · Data · App. `defaultExpanded`
- *  mirrors the iOS S2 default: Insights + Body open at rest, Data + App collapsed to just their header. */
+/** More-page groups, mirroring the redesign board: all four groups open at first use. */
 // [header] is the STABLE persistence key (stored in SharedPreferences and kept byte-identical to iOS's
 // `more.expandedSections` CSV — see [MoreSectionPrefs]); it must NEVER be localized. [headerRes] is the
 // localized DISPLAY label the More page shows. Decoupling the two lets the label translate without
@@ -208,20 +207,19 @@ private val drawerGroups: List<DrawerGroup> = listOf(
     DrawerGroup("Body", R.string.more_group_body, listOf(
         Destination.Live, Destination.Workouts, Destination.Health, Destination.VitalSigns,
         Destination.LabBook, Destination.Stress, Destination.Breathe, Destination.Intervals,
-        Destination.Rhythm,
+        Destination.Rhythm, Destination.Hydration,
     ), defaultExpanded = true),
     DrawerGroup("Data", R.string.more_group_data, listOf(
         Destination.FusedRecord, Destination.AppleHealth, Destination.DataSources,
         Destination.BackupSync, Destination.Devices,
-    ), defaultExpanded = false),
+    ), defaultExpanded = true),
     DrawerGroup("App", R.string.more_group_app, listOf(
         Destination.Automations, Destination.SmartAlarm, Destination.Notifications,
         Destination.TestCentre, Destination.Settings, Destination.Support,
-    ), defaultExpanded = false),
+    ), defaultExpanded = true),
 )
 
-/** The headers open by default at first run, derived from [drawerGroups.defaultExpanded] (Insights +
- *  Body), so the seed lives in one place and the persistence default can't drift from the UI default. */
+/** The headers open by default at first run, derived from [drawerGroups.defaultExpanded]. */
 private fun defaultExpandedHeaders(): Set<String> =
     drawerGroups.filter { it.defaultExpanded }.map { it.header }.toSet()
 
@@ -336,6 +334,8 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                         // not the shared Health hub (2026-07-03). Mirrors the iOS liquidCard metricDetail.
                         onOpenMetric = { key -> nav.navigate("vital_detail/$key") },
                         onOpenSleep = { nav.navigateTopLevel(Destination.Sleep.route) },
+                        onOpenWorkouts = { nav.navigateChild(Destination.Workouts.route) },
+                        onOpenSleepPlanner = { nav.navigateChild(Destination.SmartAlarm.route) },
                         // Optional Coupled view card (task #43): a normal push so back returns to Today.
                         onOpenCoupled = { nav.navigate(Destination.CoupledView.route) },
                         // The "workout in progress" indicator: raise the one-shot the Live screen consumes to
@@ -359,6 +359,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                     SleepScreen(
                         vm = viewModel,
                         onOpenJournal = { nav.navigateChild(Destination.Insights.route) },
+                        onOpenSleepPlanner = { nav.navigateChild(Destination.SmartAlarm.route) },
                     )
                 }
                 composable(Destination.CoupledView.route) {
@@ -386,7 +387,9 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                         onBreathe = { nav.navigateChild(Destination.Breathe.route) },
                     )
                 }
-                composable(Destination.Trends.route) { TrendsScreen(viewModel) }
+                composable(Destination.Trends.route) {
+                    TrendsScreen(viewModel, onOpenSleep = { nav.navigateTopLevel(Destination.Sleep.route) })
+                }
                 composable(Destination.Insights.route) { InsightsScreen(viewModel, onOpenInsightsHub = { nav.navigateChild(Destination.InsightsHub.route) }) }
                 composable(Destination.Compare.route) { CompareScreen(viewModel) }
                 composable(Destination.Health.route) {
@@ -429,14 +432,20 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                         onUseFileImport = { nav.navigateChild(Destination.DataSources.route) },
                     )
                 }
-                composable(Destination.DataSources.route) { DataSourcesScreen(viewModel) }
-                composable(Destination.BackupSync.route) { BackupSyncScreen() }
+                composable(Destination.DataSources.route) {
+                    DataSourcesScreen(viewModel, onOpenBackupSync = { nav.navigateChild(Destination.BackupSync.route) })
+                }
+                composable(Destination.BackupSync.route) { BackupSyncScreen(onClose = { nav.popBackStack() }) }
                 composable(Destination.Notifications.route) { NotificationsSettingsScreen(viewModel) }
                 composable(Destination.Settings.route) {
                     SettingsScreen(
                         viewModel,
                         coachViewModel,
                         onOpenTestCentre = { nav.navigate(Destination.TestCentre.route) },
+                        onOpenBackupSync = { nav.navigateChild(Destination.BackupSync.route) },
+                        onOpenDevices = { nav.navigateChild(Destination.Devices.route) },
+                        onOpenAlarms = { nav.navigateChild(Destination.SmartAlarm.route) },
+                        onClose = { nav.popBackStack() },
                     )
                 }
                 composable(Destination.TestCentre.route) { TestCentreScreen(viewModel) }
@@ -568,8 +577,8 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MoreScreen(onNavigate: (String) -> Unit) {
-    // S2 parity: each group's open/closed state, seeded from `defaultExpanded` (Insights + Body open,
-    // Data + App collapsed). PERSISTED (#860 item 2): the user's open/closed choice must survive leaving
+    // Each group's open/closed state is seeded from `defaultExpanded` (all four open at first use).
+    // PERSISTED (#860 item 2): the user's open/closed choice must survive leaving
     // and re-entering the More page (and relaunch), not reset to the seed every visit. Backed by
     // [MoreSectionPrefs] (a CSV of expanded headers in SharedPreferences), mirroring the iOS
     // @AppStorage("more.expandedSections"). Seeded ONCE from the stored value so first run still shows the

@@ -229,6 +229,8 @@ fun TodayScreen(
     // vital_detail key; defaults to the Health screen so an unbound caller keeps the old behaviour.
     onOpenMetric: (String) -> Unit = { onOpenHealth() },
     onOpenSleep: () -> Unit = {},
+    onOpenWorkouts: () -> Unit = {},
+    onOpenSleepPlanner: () -> Unit = {},
     // Optional Coupled view card (task #43): a tap-through to the WHOOP-style day screen. Defaulted to a
     // no-op so the call site stays compiling; AppRoot binds it to nav.navigate(CoupledView).
     onOpenCoupled: () -> Unit = {},
@@ -1074,8 +1076,25 @@ fun TodayScreen(
                 restProvenance = restProvenance,
                 onScoreInfo = openGuide,
                 onChargeTap = { showChargeBreakdown = true },
+                onOpenSleep = onOpenSleep,
+                onOpenWorkouts = onOpenWorkouts,
             )
         }
+        }
+
+        // A full-day heart-rate timeline sits directly after the score hero, so today's signal is easy to
+        // reach before the longer summaries. The chart keeps its live stream and banked-data fallbacks.
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth().staggeredAppear(2),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HeartRateTrendCard(viewModel, days, selectedDay, todayDate)
+            }
+        }
+
+        if (selectedDayOffset == 0) {
+            item { TonightPlanCard(viewModel, onManageWake = onOpenSleepPlanner) }
         }
 
         // When there is no daily score yet (today's recovery is null / no history),
@@ -1249,19 +1268,6 @@ fun TodayScreen(
                 onQuickActions = onQuickActions,
                 onCustomise = { showDashboardEditor = true },
             )
-        }
-        }
-
-        // A full-day heart-rate timeline belongs below the summary and personal cards. The card keeps its
-        // live stream, banked five-minute fallback, and connect-to-strap empty state.
-        item {
-        // #991: HeartRateTrendCard emits its SectionHeader + card as two siblings; a Box overlaid them
-        // (the header showed THROUGH the card in the v8 layout). A spaced Column stacks them instead.
-        Column(
-            modifier = Modifier.fillMaxWidth().staggeredAppear(5),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            HeartRateTrendCard(viewModel, days, selectedDay, todayDate)
         }
         }
 
@@ -1935,6 +1941,13 @@ private fun TodayDataFreshnessCard(
                     style = NoopType.caption,
                     color = Palette.statusWarning,
                 )
+            } else {
+                Text(
+                    "${tr("HR data through")} ${latestHrSampleTs?.let(::freshnessTimestamp) ?: tr("No heart-rate history yet")}  ·  " +
+                        "${tr("Latest night")} ${latestSleepEndTs?.let(::freshnessTimestamp) ?: tr("No on-device sleep record yet")}",
+                    style = NoopType.caption,
+                    color = Palette.textSecondary,
+                )
             }
             if (detailsExpanded) {
                 HorizontalDivider(color = Palette.textTertiary.copy(alpha = 0.18f))
@@ -2338,6 +2351,8 @@ private fun ScoreHeroRow(
     restProvenance: String? = null,
     onScoreInfo: (ScoreSection) -> Unit,
     onChargeTap: (() -> Unit)? = null,
+    onOpenSleep: () -> Unit = {},
+    onOpenWorkouts: () -> Unit = {},
 ) {
     val recovery = day?.recovery
     val strain = run {
@@ -2366,6 +2381,8 @@ private fun ScoreHeroRow(
                 domain = DomainTheme.Rest,
                 onInfo = { onScoreInfo(ScoreSection.REST) },
                 provenance = restProvenance,
+                onRingTap = onOpenSleep,
+                onRingClickLabel = tr("Open sleep details"),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     HeroScoreVessel(
@@ -2414,7 +2431,12 @@ private fun ScoreHeroRow(
                     }
                 }
             }
-            HeroRingColumn(domain = DomainTheme.Effort, onInfo = { onScoreInfo(ScoreSection.EFFORT) }) {
+            HeroRingColumn(
+                domain = DomainTheme.Effort,
+                onInfo = { onScoreInfo(ScoreSection.EFFORT) },
+                onRingTap = onOpenWorkouts,
+                onRingClickLabel = tr("Open workout sessions"),
+            ) {
                 Box(contentAlignment = Alignment.Center) {
                     HeroScoreVessel(
                         fraction = effortValue / effortOutOf,
@@ -2452,6 +2474,7 @@ private fun HeroRingColumn(
     // A1: when non-null (Charge), the ring is tappable and opens the breakdown sheet. The chevron cue is
     // overlaid by the caller INSIDE the ring box so it adds no stacked height (#762 self-sizing parity).
     onRingTap: (() -> Unit)? = null,
+    onRingClickLabel: String? = null,
     ring: @Composable () -> Unit,
 ) {
     Column(
@@ -2469,7 +2492,7 @@ private fun HeroRingColumn(
                     .clickable(
                         interactionSource = ringInteraction,
                         indication = null,
-                        onClickLabel = "See what shaped your ${domain.label}",
+                        onClickLabel = onRingClickLabel ?: "See what shaped your ${domain.label}",
                         onClick = onRingTap,
                     ),
             ) { ring() }
