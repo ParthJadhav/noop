@@ -1,6 +1,7 @@
 package com.noop.data
 
 import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -13,26 +14,46 @@ import org.junit.runner.RunWith
 class RestoreCandidateSchemaValidationTest {
     @Test fun sameVersionRoomHashDoesNotHideMissingEntityTableAndSourceIsUntouched() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val live = WhoopDatabase.get(context)
-        live.query("PRAGMA wal_checkpoint(TRUNCATE)", null).use { }
-
+        val templateName = "restore-candidate-template-${java.util.UUID.randomUUID()}.db"
+        val template = context.getDatabasePath(templateName)
         val source = java.io.File(context.cacheDir, "malformed-restore-candidate.db")
+        template.delete()
         source.delete()
-        context.getDatabasePath(WhoopDatabase.DB_NAME).copyTo(source, overwrite = true)
-        SQLiteDatabase.openDatabase(source.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
-            db.execSQL("DROP TABLE `hrSample`")
-            db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { }
+        java.io.File(source.path + "-wal").delete()
+        java.io.File(source.path + "-shm").delete()
+        val templateDb = Room.databaseBuilder(context, WhoopDatabase::class.java, templateName).build()
+        try {
+            templateDb.openHelper.writableDatabase // create the exact current Room schema in an isolated file
+        } finally {
+            templateDb.close()
         }
 
-        val identityBefore = roomIdentity(source)
-        assertNotNull(identityBefore)
-        val complaint = WhoopDatabase.validateRestoreCandidate(context, source)
+        try {
+            template.copyTo(source, overwrite = true)
+            SQLiteDatabase.openDatabase(source.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                db.execSQL("DROP TABLE `hrSample`")
+                db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    assertEquals(0, cursor.getInt(0))
+                }
+            }
 
-        assertNotNull("Room should reject a same-version candidate with a missing entity table", complaint)
-        assertTrue("The source candidate must remain malformed as supplied", !hasTable(source, "hrSample"))
-        assertTrue("The source candidate must retain its original Room metadata", hasTable(source, "room_master_table"))
-        assertEquals("Validation must not rewrite the source identity hash", identityBefore, roomIdentity(source))
-        source.delete()
+            val identityBefore = roomIdentity(source)
+            assertNotNull(identityBefore)
+            val complaint = WhoopDatabase.validateRestoreCandidate(context, source)
+
+            assertNotNull("Room should reject a same-version candidate with a missing entity table", complaint)
+            assertTrue("The source candidate must remain malformed as supplied", !hasTable(source, "hrSample"))
+            assertTrue("The source candidate must retain its original Room metadata", hasTable(source, "room_master_table"))
+            assertEquals("Validation must not rewrite the source identity hash", identityBefore, roomIdentity(source))
+        } finally {
+            source.delete()
+            java.io.File(source.path + "-wal").delete()
+            java.io.File(source.path + "-shm").delete()
+            template.delete()
+            java.io.File(template.path + "-wal").delete()
+            java.io.File(template.path + "-shm").delete()
+        }
     }
 
     private fun roomIdentity(file: java.io.File): String? =

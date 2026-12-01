@@ -1,9 +1,8 @@
 # Compile-and-test verification for the Android app.
 #
-# Debug build only, with unit tests. There is intentionally no signing config,
-# no keystore, no secrets, and no artifact publishing here: release APKs are
-# built and signed by hand. A debug build falls back to the Android debug key
-# automatically, so this job needs nothing from the repository owner to pass.
+# Debug build, unit tests, and Android instrumentation tests. There is intentionally no release
+# signing config, no keystore, no secrets, and no artifact publishing here. Release APKs are signed
+# by the separate release workflow. A debug build uses Android's debug key automatically.
 name: Android CI
 
 on:
@@ -50,3 +49,20 @@ jobs:
 
       - name: Run unit tests
         run: ./gradlew testFullDebugUnitTest
+
+      - name: Enable KVM for the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run Android instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          working-directory: ./android
+          script: ./gradlew connectedFullDebugAndroidTest

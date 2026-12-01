@@ -290,8 +290,10 @@ Gradle sync, and run on a device with Bluetooth (an emulator cannot reach a phys
 
 The GitHub Actions workflow `.github/workflows/release.yml` starts on a pushed tag matching `v*`
 or through `workflow_dispatch`. Both trigger Android; Apple artifacts are opt-in on manual runs and
-are skipped for version tags. The Android job runs `./gradlew testFullDebugUnitTest` before signing and building
-the `full` release APK. Any test failure prevents publication.
+are skipped for version tags. The Android job runs `./gradlew testFullDebugUnitTest` and
+`./gradlew connectedFullDebugAndroidTest` on a GitHub Actions emulator before signing and building
+the `full` release APK. The instrumentation suite includes the committed SQLite/WAL rollback-snapshot
+check. Any test failure prevents publication.
 
 Before a release, increment both `versionName` and `versionCode` in
 `android/app/build.gradle.kts`. For a tag run, the tag without its leading `v` must exactly match

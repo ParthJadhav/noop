@@ -23,13 +23,14 @@ class RollbackWalSnapshotTest {
         try {
             SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { db ->
                 db.enableWriteAheadLogging()
-                db.execSQL("PRAGMA wal_autocheckpoint=0")
                 db.execSQL("CREATE TABLE wal_marker (value TEXT NOT NULL)")
                 db.execSQL("INSERT INTO wal_marker(value) VALUES ('committed-in-wal')")
                 assertTrue("The committed write should leave WAL frames", walFile.exists() && walFile.length() > 32L)
-            }
 
-            DataBackup.createVerifiedRollbackSnapshot(dbFile, rollbackFile, walFile)
+                // Snapshot while the source connection is still open. This keeps the test's setup
+                // faithful: the helper itself must checkpoint the committed WAL frame before copying.
+                DataBackup.createVerifiedRollbackSnapshot(dbFile, rollbackFile, walFile)
+            }
 
             SQLiteDatabase.openDatabase(rollbackFile.path, null, SQLiteDatabase.OPEN_READONLY).use { snapshot ->
                 snapshot.rawQuery("SELECT value FROM wal_marker", null).use { cursor ->
