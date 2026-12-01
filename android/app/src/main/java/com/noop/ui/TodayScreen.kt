@@ -4389,7 +4389,9 @@ private fun HeartRateTrendCard(
         // The sleep that ended within the chart window (the night before / this morning), anchors
         // the band + the Charge-at-wake marker. A wide lower bound catches an onset before midnight.
         sleepToday = runCatching {
-            viewModel.repo.sleepSessions("my-whoop", start - 18 * 3600L, end)
+            // Resolve imported WHOOP nights and on-device computed nights through the active strap
+            // union. Reading only the canonical id misses sessions after a strap is re-paired.
+            viewModel.repo.sleepSessionsMerged(viewModel.activeStrapId, start - 18 * 3600L, end)
                 .filter { it.startTs <= end && it.endTs >= start }   // overlaps the window
                 .maxByOrNull { it.endTs }
         }.getOrNull()
@@ -4406,7 +4408,7 @@ private fun HeartRateTrendCard(
     val selectedLabel = when (selectedDay) {
         today -> tr("Today")
         today.minusDays(1) -> tr("Yesterday")
-        else -> selectedDay.format(DateTimeFormatter.ofPattern("d MMM", Locale.US))
+        else -> selectedDay.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
     }
 
     // Rolling windows anchor to now. DAY stays within the selected calendar/logical day even though the
@@ -4449,7 +4451,7 @@ private fun HeartRateTrendCard(
                         selectedDay != today ->
                             tr("No heart rate for this day. Step back to a day the strap was worn.")
                         hrWindow != HrWindow.DAY && buckets.size >= 2 ->
-                            "${tr("No heart rate in the last")} ${tr(hrWindow.label)}. ${tr("Try a wider window or")} ${tr("Day")}."
+                            tr("No heart rate recorded in this time window. Try a wider window or Day.")
                         else ->
                             tr("No heart rate has been recorded in this window yet.")
                     },
