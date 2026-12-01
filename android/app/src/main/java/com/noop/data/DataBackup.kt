@@ -468,40 +468,18 @@ object DataBackup {
         onDatabaseClosed()
         WhoopDatabase.close()
 
-        // Checkpoint and truncate WAL before taking a standalone-file snapshot. A busy
-        // checkpoint means committed pages may still exist only in the WAL; refuse to proceed.
-        if (dbFile.exists()) {
-            try {
-                SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { rawDb ->
-                    rawDb.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
-                        if (!cursor.moveToFirst() || cursor.getInt(0) != 0) {
-                            throw IOException("The database WAL could not be fully checkpointed.")
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                tempSqlite.delete()
-                tempSettings.delete()
-                return ImportResult.Failed("Could not safely checkpoint the current data: ${e.message}")
-            }
-        }
-
         // 5. Snapshot and verify the current db before activating anything.
         try {
             dbFile.parentFile?.mkdirs()
-            if (dbFile.exists()) {
-                if (rollbackFile.exists()) {
-                    throw IOException("A previous rollback snapshot exists at ${rollbackFile.name}; it was preserved.")
-                }
-                dbFile.copyTo(rollbackFile, overwrite = true)
-                if (sqliteQuickCheckFailure(rollbackFile) != null) {
-                    throw IOException("The current database snapshot failed verification.")
-                }
-            }
+            if (dbFile.exists()) createVerifiedRollbackSnapshot(dbFile, rollbackFile, walFile)
         } catch (e: IOException) {
             tempSqlite.delete()
             tempSettings.delete()
-            return ImportResult.Failed("Could not back up the current data: ${e.message}")
+            return ImportResult.Failed("Could not safely checkpoint and back up the current data: ${e.message}")
+        } catch (e: Exception) {
+            tempSqlite.delete()
+            tempSettings.delete()
+            return ImportResult.Failed("Could not safely checkpoint and back up the current data: ${e.message}")
         }
 
         // 6. Copy beside the live db and activate by same-directory rename. The durable
@@ -622,6 +600,43 @@ object DataBackup {
 
     /** Outcome of [stageBackupSqlite]: the SQLite was staged, or why it wasn't. */
     enum class StageResult { OK, CANNOT_OPEN, NO_DB_IN_ZIP, NOT_A_BACKUP }
+
+    /** Creates a verified standalone snapshot while holding SQLite's write lock across the copy. */
+    internal fun createVerifiedRollbackSnapshot(dbFile: File, rollbackFile: File, walFile: File) {
+        if (rollbackFile.exists()) {
+            throw IOException("A previous rollback snapshot exists at ${rollbackFile.name}; it was preserved.")
+        }
+        var snapshotAttempted = false
+        try {
+            SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { rawDb ->
+                rawDb.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+                    if (!cursor.moveToFirst() || cursor.getInt(0) != 0 ||
+                        (cursor.getInt(1) >= 0 && cursor.getInt(1) != cursor.getInt(2))) {
+                        throw IOException("The database WAL could not be fully checkpointed.")
+                    }
+                }
+                rawDb.beginTransaction()
+                try {
+                    // A commit between checkpoint and writer-lock acquisition leaves WAL frames.
+                    // Refuse a main-file-only copy; once locked, no writer/checkpoint can slip in.
+                    if (walFile.exists() && walFile.length() > 32L) {
+                        throw IOException("New database changes appeared in the WAL during snapshot preparation.")
+                    }
+                    snapshotAttempted = true
+                    dbFile.copyTo(rollbackFile, overwrite = true)
+                    rawDb.setTransactionSuccessful()
+                } finally {
+                    rawDb.endTransaction()
+                }
+            }
+            if (sqliteQuickCheckFailure(rollbackFile) != null) {
+                throw IOException("The current database snapshot failed verification.")
+            }
+        } catch (e: Exception) {
+            if (snapshotAttempted && rollbackFile.exists()) rollbackFile.delete()
+            throw e
+        }
+    }
 
     /**
      * Stage the SQLite payload of a backup into [dest], from an already-opened [input] stream whose

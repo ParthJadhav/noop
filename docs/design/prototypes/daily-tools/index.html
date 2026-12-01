@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>NOOP · Outils du jour — prototype</title>
+<style>
+:root{
+  --bg:#121518; --bg-out:#0b0d0f; --raised:#25292C; --raised-hi:#2b3033; --inset:#1F2229; --overlay:#1C1F26;
+  --hair:#21304A; --hair-strong:#2E3C57;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --accent-ink:#0b1118; --rest:#83A0B8; --rest-bright:#6FA8E8; --effort:#4090E0;
+  --pos:#03E095; --warn:#F0A020; --crit:#E0662F;
+  --r-card:18px; --pad:16px; --gap:12px;
+  --font:"Segoe UI",system-ui,-apple-system,"Roboto","Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg-out);color:var(--t1);font:15px/1.45 var(--font);font-variant-numeric:tabular-nums}
+.app{max-width:430px;min-width:360px;margin:0 auto;min-height:100vh;min-height:100dvh;background:var(--bg);position:relative;overflow-x:hidden}
+@media (min-width:480px){.app{box-shadow:0 0 0 1px var(--hair),0 24px 80px #000a}}
+.sr-only{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+h1,h2,h3,p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed}
+
+/* ── Screen shell ── */
+.screen{padding:0 16px 40px;animation:in .22s ease-out both}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.topbar{display:flex;align-items:flex-start;gap:4px;padding:10px 0 14px;margin:0 -8px 0 -8px}
+.iconbtn{width:48px;height:48px;flex:none;display:grid;place-items:center;background:transparent;border:0;border-radius:50%;color:var(--t2)}
+.iconbtn:hover{background:#ffffff0d}
+.iconbtn svg{width:22px;height:22px}
+.titleblock{padding-top:6px;min-width:0}
+h1{font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.01em;outline:none}
+.sub{color:var(--t2);font-size:14px;margin-top:4px}
+.stack{display:flex;flex-direction:column;gap:20px}
+.stack-sm{display:flex;flex-direction:column;gap:var(--gap)}
+
+/* ── Cards ── */
+.card{background:linear-gradient(180deg,var(--raised-hi),var(--raised));border:1px solid #ffffff10;border-radius:var(--r-card);padding:var(--pad)}
+.card.flat{background:var(--raised)}
+.overline{font-size:12px;font-weight:600;letter-spacing:.11em;text-transform:uppercase;color:var(--t2)}
+.cap{font-size:12px;color:var(--t3);line-height:1.4}
+.cap.t2{color:var(--t2)}
+.body2{color:var(--t2);font-size:15px}
+.row{display:flex;align-items:center;gap:10px}
+.row.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.num{font-weight:700;letter-spacing:-.02em}
+hr{border:0;border-top:1px solid var(--hair);margin:14px 0}
+
+/* ── Pills ── */
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid #ffffff1a;background:#ffffff0d;color:var(--t2);white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.pill.accent{color:var(--accent);background:#60a0e01f;border-color:#60a0e04d}
+.pill.pos{color:var(--pos);background:#03e0951a;border-color:#03e09540}
+.pill.warn{color:var(--warn);background:#f0a0201a;border-color:#f0a02047}
+.pill.crit{color:var(--crit);background:#e0662f1c;border-color:#e0662f4d}
+.pill.pulse i{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+
+/* ── Buttons ── */
+.btn{min-height:48px;padding:10px 16px;border-radius:14px;border:1px solid var(--hair-strong);background:var(--inset);color:var(--t1);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:transform .08s,background .15s}
+.btn:active:not(:disabled){transform:scale(.975)}
+.btn:hover:not(:disabled){background:#262b35}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover:not(:disabled){background:#78b0ea}
+.btn.danger{color:#ff9a6e;border-color:#e0662f66}
+.btn.block{width:100%}
+.btn:disabled{opacity:.42}
+.btn svg{width:18px;height:18px;flex:none}
+.btn-row{display:flex;gap:10px}
+.btn-row .btn{flex:1}
+
+/* ── Hub ── */
+.banner{display:flex;gap:10px;align-items:flex-start;background:#60a0e014;border:1px solid #60a0e03d;border-radius:14px;padding:10px 12px;color:var(--t2);font-size:13px;margin-bottom:18px}
+.banner svg{width:18px;height:18px;flex:none;margin-top:1px;color:var(--accent)}
+.list{background:var(--raised);border:1px solid #ffffff10;border-radius:var(--r-card);overflow:hidden}
+.list a{display:flex;align-items:center;gap:14px;min-height:72px;padding:12px 14px;color:inherit;text-decoration:none;border-top:1px solid var(--hair)}
+.list a:first-child{border-top:0}
+.list a:hover{background:#ffffff08}
+.list .ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none}
+.list .ico svg{width:21px;height:21px}
+.list .t{font-weight:600}
+.list .chev{width:20px;height:20px;color:var(--t3);flex:none}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:1px 7px;border-radius:99px;border:1px solid #ffffff22;color:var(--t2);margin-left:6px;vertical-align:2px}
+.tag.new{color:var(--warn);border-color:#f0a02055}
+
+/* ── Hydration ── */
+.hero{background:radial-gradient(120% 90% at 50% 0%,#1b2733 0%,#0d0e14cc 70%);border:1px solid #ffffff1c;border-radius:26px;padding:20px 18px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.vwrap{position:relative;width:176px;height:176px}
+.vwrap svg{width:100%;height:100%;display:block}
+.vcenter{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-shadow:0 1px 6px #0009;pointer-events:none}
+.vcenter .big{font-size:40px;line-height:1}
+.vcenter .of{font-size:14px;color:#ffffffb8;margin-top:2px}
+.wave{animation:wave 5s linear infinite}
+@keyframes wave{to{transform:translateX(-140px)}}
+.tube{width:100%;height:10px;border-radius:99px;background:var(--inset);overflow:hidden}
+.tube>div{height:100%;border-radius:99px;background:linear-gradient(90deg,#2f6fcb,var(--accent));transition:width .5s cubic-bezier(.2,.7,.2,1)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 4px;min-height:92px;border-radius:var(--r-card);border:1px solid #ffffff12;background:linear-gradient(180deg,var(--raised-hi),var(--raised));transition:transform .08s,opacity .08s}
+.tile:active{transform:scale(.975);opacity:.86}
+.tile .gl{width:34px;height:34px;border-radius:10px;background:#60a0e024;color:var(--accent);display:grid;place-items:center}
+.tile .gl svg{width:18px;height:18px}
+.tile b{font-size:15px}.tile small{font-size:12px;color:var(--t3)}
+.bars{display:flex;gap:10px;align-items:stretch;height:104px}
+.bars .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;background:#f4f6f81a;border-radius:6px;overflow:hidden;position:relative}
+.bars .fill{background:#60a0e073;border-radius:6px 6px 0 0}
+.bars .col.today .fill{background:var(--accent)}
+.days{display:flex;gap:10px;margin-top:6px}
+.days span{flex:1;text-align:center;font-size:12px;color:var(--t3);font-weight:600}
+.days span.today{color:var(--t1)}
+.goalline{position:relative}
+.skel{background:linear-gradient(90deg,var(--inset) 25%,#2a2f3a 50%,var(--inset) 75%);background-size:200% 100%;animation:sk 1.2s linear infinite;border-radius:12px}
+@keyframes sk{to{background-position:-200% 0}}
+details.d{border-top:1px solid var(--hair);margin-top:12px;padding-top:4px}
+details.d summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--accent);font-weight:600;font-size:14px}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:14px;border-top:1px solid var(--hair)}
+.kv:first-of-type{border-top:0}
+.kv span:first-child{color:var(--t2)}
+
+/* ── Circadian ── */
+.chartbox{background:var(--inset);border-radius:14px;padding:10px 8px 6px}
+.chartbox svg{display:block;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--t2)}
+.legend svg{width:18px;height:12px}
+.seg{display:flex;background:var(--inset);border:1px solid var(--hair);border-radius:14px;padding:3px;gap:3px}
+.seg button{flex:1;min-height:44px;border:0;border-radius:11px;background:transparent;color:var(--t2);font-weight:600;padding:6px 8px}
+.seg button[aria-pressed=true]{background:var(--raised-hi);color:var(--t1);box-shadow:inset 0 0 0 1px #ffffff1c}
+.field{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.field label{font-size:12.5px;color:var(--t2);font-weight:600}
+.inp{min-height:48px;border-radius:12px;background:var(--inset);border:1px solid var(--hair-strong);padding:8px 12px;width:100%;color-scheme:dark}
+.inp:focus{border-color:var(--accent)}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper .val{min-width:78px;text-align:center;font-size:24px}
+.sbtn{width:48px;height:48px;border-radius:12px;background:var(--inset);border:1px solid var(--hair-strong);display:grid;place-items:center;color:var(--accent)}
+.sbtn:disabled{color:var(--t3);opacity:.45}
+.sbtn svg{width:18px;height:18px}
+ol.plan{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+ol.plan li{background:var(--inset);border:1px solid var(--hair);border-radius:14px;padding:12px 14px}
+ol.plan li b{display:block;margin-bottom:2px}
+.note{display:flex;gap:10px;align-items:flex-start}
+.note svg{width:18px;height:18px;flex:none;color:var(--t3);margin-top:2px}
+
+/* ── Intervals ── */
+.timer{display:flex;flex-direction:column;gap:16px;border-radius:var(--r-card);padding:20px 16px;background:radial-gradient(110% 80% at 50% 0%,var(--tint,#1b2733) 0%,#0d0e14d9 72%);border:1px solid #ffffff1c}
+.chips{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chip{font-weight:800;letter-spacing:.14em;font-size:15px;padding:6px 14px;border-radius:99px;border:1px solid;display:inline-flex;gap:8px;align-items:center}
+.chip svg{width:14px;height:14px}
+.rchip{display:inline-flex;gap:6px;align-items:baseline;background:var(--inset);border:1px solid var(--hair);border-radius:99px;padding:6px 14px}
+.ringwrap{position:relative;width:min(240px,66vw);aspect-ratio:1;margin:0 auto}
+.ringwrap svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ringwrap .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ringwrap .big{font-size:66px;line-height:1}
+.ringwrap .lbl{font-size:12px;letter-spacing:.16em;color:var(--t2);font-weight:600;margin-top:4px}
+#ringfg{transition:stroke-dashoffset .9s linear}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stats div{min-width:0}
+.stats small{display:block;font-size:12px;color:var(--t3);text-transform:uppercase;letter-spacing:.05em}
+.stats b{font-size:18px}
+.cfg{display:flex;align-items:center;gap:10px;padding:2px 0;flex-wrap:wrap}
+.cfg .lb{flex:1;min-width:110px}
+.cfg .lb b{display:block}
+.cfg .v{font-size:24px;min-width:48px;text-align:right}
+.cfg .u{font-size:12px;color:var(--t3);margin-left:-4px;min-width:22px}
+.logs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:var(--t2)}
+
+/* ── Prototype workshop (outside the app) ── */
+.lab{margin-top:28px;border:1px dashed #ffffff2e;border-radius:14px;padding:4px 14px 14px;background:#ffffff05}
+.lab summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--t2)}
+.lab .stack-sm{margin-top:4px}
+.lab .check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px}
+.lab input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
+.lab input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
+
+/* ── Dialog / toast ── */
+dialog{border:1px solid var(--hair-strong);border-radius:22px;background:var(--overlay);color:var(--t1);padding:20px;width:min(380px,calc(100vw - 32px))}
+dialog::backdrop{background:#000a}
+dialog h2{font-size:20px;margin-bottom:8px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,24px);opacity:0;pointer-events:none;background:#e9eef4;color:#10151a;font-weight:600;font-size:14px;padding:11px 16px;border-radius:14px;max-width:min(400px,calc(100vw - 32px));transition:.25s;z-index:9}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+@media (forced-colors:active){.card,.list,.tile,.btn{border:1px solid CanvasText}}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<div class="sr-only" id="live" aria-live="polite"></div>
+<div class="toast" id="toast" role="status"></div>
+<dialog id="dlg" aria-labelledby="dlg-t"></dialog>
+
+<script>
+"use strict";
+/* ═════════════ ENGINE (ports fidèles, sans E/S) ═════════════
+   HydrationGoal.kt · CircadianEngine.kt · logique de IntervalsScreen.kt */
+/*ENGINE*/
+const HG={BASE:{male:3700,female:2700,other:3200},MAXB:700,ROUND:50,SIP:30,CUP:237,BOTTLE:500,MAXC:3000};
+function hgBump(e){return e==null?0:Math.min(HG.MAXB,Math.max(0,Math.round(e/100*HG.MAXB)))}
+function hgGoal(sex,e){const raw=(HG.BASE[sex]||HG.BASE.other)+hgBump(e);return Math.floor((raw+HG.ROUND/2)/HG.ROUND)*HG.ROUND}
+function parseCustom(t){const n=parseInt(String(t).trim(),10);if(!/^\s*\d+\s*$/.test(String(t))||!(n>0))return null;return Math.min(n,HG.MAXC)}
+
+const CE={minDays:7,goodDays:14,minRelAmp:.10,maxShift:1.0,cbtBefore:2.5,acroAfter:12.0};
+const wrap24=h=>{let x=h%24;if(x<0)x+=24;return x};
+const sdelta=(a,b)=>{let d=(b-a)%24;if(d>12)d-=24;if(d<=-12)d+=24;return d};
+function clock(h){h=wrap24(h);let hh=Math.floor(h),mm=Math.round((h-hh)*60);if(mm===60){mm=0;hh=(hh+1)%24}return String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0")}
+function cosinor(bins){
+  if(bins.length<3)return null;const w=2*Math.PI/24,n=bins.length;
+  let sY=0,sC=0,sS=0,sCC=0,sSS=0,sCS=0,sYC=0,sYS=0;
+  for(const b of bins){const c=Math.cos(w*b.hour),s=Math.sin(w*b.hour),y=b.activity;sY+=y;sC+=c;sS+=s;sCC+=c*c;sSS+=s*s;sCS+=c*s;sYC+=y*c;sYS+=y*s}
+  const a11=n,a12=sC,a13=sS,a21=sC,a22=sCC,a23=sCS,a31=sS,a32=sCS,a33=sSS;
+  const det=a11*(a22*a33-a23*a32)-a12*(a21*a33-a23*a31)+a13*(a21*a32-a22*a31);
+  if(Math.abs(det)<=1e-12)return null;
+  const dM=sY*(a22*a33-a23*a32)-a12*(sYC*a33-a23*sYS)+a13*(sYC*a32-a22*sYS);
+  const dB=a11*(sYC*a33-a23*sYS)-sY*(a21*a33-a23*a31)+a13*(a21*sYS-sYC*a31);
+  const dG=a11*(a22*sYS-sYC*a32)-a12*(a21*sYS-sYC*a31)+sY*(a21*a32-a22*a31);
+  const m=dM/det,beta=dB/det,gamma=dG/det;
+  let ph=(Math.atan2(gamma,beta)/w)%24;if(ph<0)ph+=24;
+  return{mesor:m,amplitude:Math.hypot(beta,gamma),acrophase:ph};
+}
+function estimatePhase(bins,days,wake){
+  const fit=cosinor(bins);if(!fit)return null;
+  const rel=fit.mesor!==0?fit.amplitude/Math.abs(fit.mesor):0;
+  if(days<CE.minDays||rel<CE.minRelAmp){
+    return{fit,rel,days,tempMin:wrap24(fit.acrophase-CE.acroAfter),offsetMin:0,conf:"unreadable",cause:days<CE.minDays?"days":"amp"};
+  }
+  const tempMin=wrap24(fit.acrophase-CE.acroAfter),ideal=wrap24(wake-CE.cbtBefore);
+  const offsetMin=sdelta(ideal,tempMin)*60;
+  return{fit,rel,days,tempMin,offsetMin,conf:days>=CE.goodDays?"solid":"wide",cause:null};
+}
+function planShift(shift,sleepH,wakeH){
+  const mag=Math.abs(shift);
+  if(mag<.5)return{dir:"none",total:0,days:[]};
+  const adv=shift>0,n=Math.ceil(mag/CE.maxShift),out=[];let cum=0;
+  for(let i=1;i<=n;i++){
+    const step=Math.min(CE.maxShift,mag-cum);cum+=step;
+    const sg=adv?-cum:cum,sleep=wrap24(sleepH+sg),wake=wrap24(wakeH+sg);
+    out.push(adv?{i,sleep,wake,lightA:wake,lightB:wrap24(wake+2),dim:wrap24(sleep-2)}
+                :{i,sleep,wake,lightA:wrap24(sleep-3),lightB:wrap24(sleep-1),dim:wrap24(wake)});
+  }
+  return{dir:adv?"advance":"delay",total:mag,days:out};
+}
+/*ENDENGINE*/
+
+/* ═════════════ DONNÉES DE DÉMO (fictives) ═════════════ */
+const SCN={ // profils horaires d'activité fictifs, regroupés sur 24 h
+  solid:{label:"Solide · 18 jours",days:18,mesor:50,amp:28,acro:17.0,seed:1.3},
+  wide:{label:"En construction · 9 jours",days:9,mesor:48,amp:22,acro:15.6,seed:2.1},
+  few:{label:"Calibration · 4 jours",days:4,mesor:50,amp:26,acro:16.2,seed:3.7},
+  flat:{label:"Rythme peu marqué · 14 jours",days:14,mesor:50,amp:3,acro:14.0,seed:0.6},
+  none:{label:"Aucune source (état actuel de l’app)",days:0}
+};
+function scnBins(s){const w=2*Math.PI/24,o=[];for(let h=0;h<24;h++){o.push({hour:h,activity:Math.max(0,s.mesor+s.amp*Math.cos(w*(h-s.acro))+2.2*Math.sin(h*7.3+s.seed))})}return o}
+const HDAY=["mer. 25 nov.","jeu. 26 nov.","ven. 27 nov.","sam. 28 nov.","dim. 29 nov.","lun. 30 nov.","aujourd’hui, mar. 1 déc."];
+const HINIT=[2450,2900,1800,0,3100,2650];
+
+const st={
+  hyd:{enabled:true,sex:"female",effort:42,effortNone:false,total:1187,last:null,loading:false,hist:HINIT.slice()},
+  circ:{scn:"solid",dir:1,mag:3,sleep:"23:00",wake:"07:00"},
+  itv:{work:30,rest:15,rounds:8,phase:"work",round:1,remaining:30,running:false,elapsed:0,bonded:false,speed:1,log:[],timer:null}
+};
+const $=(s,r=document)=>r.querySelector(s);
+const nf=n=>Math.round(n).toLocaleString("fr-FR");
+const nf1=n=>n.toLocaleString("fr-FR",{minimumFractionDigits:1,maximumFractionDigits:1});
+const hm=t=>{const [a,b]=String(t).split(":").map(Number);return (a||0)+(b||0)/60};
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const IC={
+ drop:'<path d="M12 3c3.5 4.2 6 7.2 6 10.2A6 6 0 0 1 6 13.2C6 10.2 8.5 7.2 12 3z"/>',
+ moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+ timer:'<path d="M9 2h6M12 14l3-3"/><circle cx="12" cy="14" r="8"/>',
+ chev:'<path d="M9 6l6 6-6 6"/>',close:'<path d="M6 6l12 12M18 6L6 18"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',minus:'<path d="M5 12h14"/>',
+ undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+ trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+ play:'<path d="M8 5v14l11-7z" fill="currentColor"/>',pause:'<path d="M8 5v14M16 5v14"/>',
+ refresh:'<path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>',
+ bolt:'<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>',cup:'<path d="M5 4h14l-1.5 16h-11zM6 9h12"/>',sip:'<path d="M12 3c3 3.6 5 6.1 5 8.6a5 5 0 0 1-10 0C7 9.1 9 6.6 12 3z"/>',bottle:'<path d="M10 2h4v3l2 3v13a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V8l2-3zM8 12h8"/>'
+};
+const ic=(n,extra="")=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${IC[n]}</svg>`;
+
+/* ═════════════ UTILITAIRES UI ═════════════ */
+let toastT;
+function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),2600)}
+function announce(msg){const l=$("#live");l.textContent="";setTimeout(()=>l.textContent=msg,30)}
+function header(title,sub){
+  return `<div class="topbar"><button class="iconbtn" data-act="close" aria-label="Fermer ${title}">${ic("close")}</button>
+  <div class="titleblock"><h1 id="h1" tabindex="-1">${title}</h1><p class="sub">${sub}</p></div></div>`;
+}
+function keepFocus(fn){
+  const fk=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.fk:null;
+  fn();if(fk){const el=$(`[data-fk="${fk}"]`);if(el)el.focus({preventScroll:true})}
+}
+
+/* ═════════════ ROUTEUR (hash ≈ NavController) ═════════════ */
+let route="",prevRoute=null,fromHub=false;
+function parseRoute(){const h=location.hash.replace(/^#\/?/,"");return["hydration","circadian","intervals"].includes(h)?h:""}
+function go(){
+  const r=parseRoute();fromHub=(route===""&&r!==""&&prevRoute!==null)||(fromHub&&r!=="");
+  if(route==="intervals"&&r!=="intervals")itvStop(true);
+  prevRoute=route;route=r;
+  if(r==="")fromHub=false;
+  if(r==="intervals")itvInit();           // la config d’IntervalsScreen vit dans remember{} : repart à zéro
+  paint();
+  const h1=$("#h1");if(h1)h1.focus({preventScroll:true});window.scrollTo(0,0);
+}
+addEventListener("hashchange",go);
+function close(){if(fromHub&&history.length>1)history.back();else location.replace("#/")}
+
+/* ═════════════ RENDU ═════════════ */
+function paint(){
+  const app=$("#app");
+  document.title={"":"NOOP · Plus — outils du jour",hydration:"NOOP · Hydratation",circadian:"NOOP · Rythme circadien",intervals:"NOOP · Intervalles"}[route];
+  if(route==="")app.innerHTML=hubHTML();
+  else if(route==="hydration")app.innerHTML=`<div class="screen">${header("Hydratation","Votre apport en liquide aujourd’hui, sur ce téléphone uniquement.")}<div id="main"></div>${hydLab()}</div>`,hydMain();
+  else if(route==="circadian")app.innerHTML=`<div class="screen">${header("Rythme circadien","Horloge corporelle estimée et plan lumière + sommeil.")}<div id="main"></div>${circLab()}</div>`,circMain();
+  else app.innerHTML=`<div class="screen">${header("Intervalles","Minuteur HIIT silencieux : la sangle vibre aux transitions.")}<div id="main"></div>${itvLab()}</div>`,itvMain();
+}
+
+/* ── Hub « Plus » ── */
+function hubHTML(){
+  const h=st.hyd,goal=hgGoal(h.sex,h.effortNone?null:h.effort),c=st.circ,it=st.itv;
+  const hs=h.enabled?`${nf(h.total)} ml sur ${nf(goal)} ml aujourd’hui`:"Suivi désactivé · optionnel";
+  const cs=SCN[c.scn];let cstate=c.scn==="none"?"Pas encore de source de données":cs.label;
+  return `<div class="screen">
+  <div class="topbar" style="padding-bottom:6px"><div class="titleblock" style="padding-left:8px"><h1 id="h1" tabindex="-1">Plus</h1><p class="sub">Corps &amp; activité · 3 outils du quotidien</p></div></div>
+  <div class="banner" role="note">${ic("info")}<span>Prototype statique, données fictives. Rien n’est lu ni écrit sur une vraie sangle, un téléphone ou une appli de santé.</span></div>
+  <p class="overline" style="margin:0 0 8px 4px">Corps &amp; activité</p>
+  <nav class="list" aria-label="Outils du quotidien">
+    <a href="#/hydration"><span class="ico" style="background:#60a0e024;color:var(--accent)">${ic("drop")}</span><span class="grow"><span class="t">Hydratation</span><span class="tag">Existant</span><br><span class="cap t2">${hs}</span></span>${ic("chev","class='chev'")}</a>
+    <a href="#/circadian"><span class="ico" style="background:#83a0b824;color:var(--rest)">${ic("moon")}</span><span class="grow"><span class="t">Rythme circadien</span><span class="tag new">Proposé</span><br><span class="cap t2">${cstate}</span></span>${ic("chev","class='chev'")}</a>
+    <a href="#/intervals"><span class="ico" style="background:#4090e024;color:var(--effort)">${ic("timer")}</span><span class="grow"><span class="t">Intervalles</span><span class="tag">Existant</span><br><span class="cap t2">${it.work} s travail · ${it.rest} s repos · ${it.rounds} tours</span></span>${ic("chev","class='chev'")}</a>
+  </nav>
+  <p class="cap" style="margin:14px 4px 0">« Rythme » dans l’app actuelle (<code>rhythm</code>) est la visualisation expérimentale des battements, distincte du rythme circadien présenté ici.</p>
+  </div>`;
+}
+
+/* ── Hydratation ── */
+function hydMain(){keepFocus(()=>{$("#main").innerHTML=hydHTML()})}
+function hydHTML(){
+  const h=st.hyd;
+  if(!h.enabled){return `<div class="stack"><div class="card"><div class="stack-sm">
+    <span class="pill"><i></i>Suivi désactivé</span>
+    <h2 style="font-size:20px">Le suivi d’hydratation est facultatif</h2>
+    <p class="body2">Il est désactivé par défaut. Une fois activé, vous notez vos boissons à la main et NOOP calcule un objectif simple. Tout reste sur ce téléphone.</p>
+    <p class="cap">Dans l’app, l’interrupteur se trouve dans les réglages, section Santé &amp; bien-être.</p>
+    <button class="btn primary block" data-act="hyd-enable" data-fk="enable">Activer (simule le réglage)</button></div></div></div>`}
+  if(h.loading){return `<div class="stack"><div class="hero"><div class="skel" style="width:176px;height:176px;border-radius:50%" role="status" aria-label="Chargement"></div><div class="skel" style="width:100%;height:10px"></div><p class="cap">Chargement…</p></div>
+    <div class="skel" style="height:92px"></div><div class="skel" style="height:140px"></div></div>`}
+  const eff=h.effortNone?null:h.effort,goal=hgGoal(h.sex,eff),frac=goal>0?h.total/goal:0,pct=Math.min(100,Math.floor(frac*100));
+  const base=HG.BASE[h.sex]||HG.BASE.other,bump=hgBump(eff);
+  const state=h.total<=0?`<span class="pill"><i></i>Aucun enregistrement</span>`:h.total>=goal?`<span class="pill pos"><i></i>Objectif atteint</span>`:`<span class="pill accent"><i></i>En cours</span>`;
+  const y=140-140*Math.min(1,frac);
+  const maxH=Math.max(goal,...h.hist,h.total);
+  const histAll=h.hist.concat([h.total]);
+  const bars=histAll.map((v,i)=>`<div class="col ${i===6?"today":""}" role="img" aria-label="${HDAY[i]} : ${v>0?nf(v)+" ml":"rien noté"}"><div class="fill" style="height:${v>0?Math.max(4,v/maxH*100):0}%"></div></div>`).join("");
+  const lbl=["M","J","V","S","D","L","M"].map((l,i)=>`<span class="${i===6?"today":""}" aria-hidden="true">${l}</span>`).join("");
+  return `<div class="stack">
+  <section class="hero" aria-label="Apport du jour">
+    <div class="row between" style="width:100%">${state}<span class="cap">Objectif du jour</span></div>
+    <div class="vwrap">
+      <svg viewBox="0 0 140 140" role="img" aria-label="Verre rempli à ${pct} % de l’objectif">
+        <defs><clipPath id="vc"><circle cx="70" cy="70" r="64"/></clipPath>
+        <linearGradient id="vg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fb8f0"/><stop offset="1" stop-color="#2f6fcb"/></linearGradient></defs>
+        <circle cx="70" cy="70" r="66" fill="#1F2229" stroke="#2E3C57" stroke-width="2"/>
+        <g clip-path="url(#vc)"><g style="transform:translateY(${y}px);transition:transform .6s cubic-bezier(.2,.7,.2,1)"><g class="${h.total>0&&!reduce?"wave":""}"><path d="M-140 0q35-8 70 0t70 0t70 0t70 0t70 0V200H-140z" fill="url(#vg)" opacity=".9"/></g></g></g>
+      </svg>
+      <div class="vcenter"><span class="big num">${nf1(h.total/1000)}</span><span class="of">sur ${nf1(goal/1000)} L</span></div>
+    </div>
+    <div class="tube" role="progressbar" aria-label="Part de l’objectif du jour" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div style="width:${pct}%"></div></div>
+    <p class="cap t2">${pct} % de l’objectif du jour · ${nf(h.total)} ml</p>
+  </section>
+
+  <div class="stack-sm">
+    <div class="tiles" role="group" aria-label="Ajout rapide">
+      <button class="tile" data-act="hyd-log" data-ml="${HG.SIP}" data-fk="sip" aria-label="Ajouter une gorgée, ${HG.SIP} millilitres"><span class="gl">${ic("sip")}</span><b>Gorgée</b><small>${HG.SIP} ml</small></button>
+      <button class="tile" data-act="hyd-log" data-ml="${HG.CUP}" data-fk="cup" aria-label="Ajouter une tasse, ${HG.CUP} millilitres"><span class="gl">${ic("cup")}</span><b>Tasse</b><small>${HG.CUP} ml</small></button>
+      <button class="tile" data-act="hyd-log" data-ml="${HG.BOTTLE}" data-fk="bottle" aria-label="Ajouter une bouteille, ${HG.BOTTLE} millilitres"><span class="gl">${ic("bottle")}</span><b>Bouteille</b><small>${HG.BOTTLE} ml</small></button>
+    </div>
+    <button class="btn block" data-act="hyd-custom" data-fk="custom">${ic("plus")}Montant libre</button>
+  </div>
+
+  <section class="card" aria-labelledby="t-today"><div class="stack-sm">
+    <h2 class="overline" id="t-today">Aujourd’hui</h2>
+    ${h.total<=0?`<p class="body2">Aucune boisson notée. Touchez Gorgée, Tasse ou Bouteille pour commencer.</p>`
+    :`<div class="row"><span style="color:var(--accent);display:flex">${ic("drop","width='18' height='18'")}</span><span class="grow">Total noté</span><b style="font-size:18px">${nf(h.total)} ml</b></div>
+    <div class="btn-row">${h.last?`<button class="btn" data-act="hyd-undo" data-fk="undo">${ic("undo")}Annuler (${h.last} ml)</button>`:""}<button class="btn danger" data-act="hyd-clear" data-fk="clear">${ic("trash")}Effacer aujourd’hui</button></div>
+    ${h.last?"":`<p class="cap">L’annulation du dernier ajout n’est proposée que pour l’ajout de cette session.</p>`}`}
+  </div></section>
+
+  <section class="card" aria-labelledby="t-7"><div class="stack-sm">
+    <h2 class="overline" id="t-7">7 derniers jours</h2>
+    <div><div class="bars">${bars}</div><div class="days">${lbl}</div></div>
+    <p class="cap">Un jour vide peut vouloir dire « 0 » ou « rien noté » : le stockage ne fait pas la différence.</p>
+  </div></section>
+
+  <section class="card"><details class="d" style="border:0;margin:0;padding:0"><summary>Comment l’objectif est calculé</summary>
+    <div class="kv"><span>Base selon le profil</span><b>${nf(base)} ml</b></div>
+    <div class="kv"><span>${eff==null?"Ajout selon l’Effort":"Ajout selon l’Effort ("+Math.round(eff)+")"}</span><b>${eff==null?"0 ml":"+"+nf(bump)+" ml"}</b></div>
+    <div class="kv"><span>Objectif arrondi à 50 ml</span><b>${nf(goal)} ml</b></div>
+    ${eff==null?`<p class="cap" style="margin-top:8px">L’Effort du jour n’est pas encore calculé : seule la base du profil est utilisée.</p>`:""}
+  </details></section>
+
+  <p class="cap">Objectif simple qui s’adapte à votre effort. Repère de bien-être général, pas un avis médical. Données enregistrées uniquement sur ce téléphone.</p>
+  </div>`;
+}
+function hydLab(){const h=st.hyd;return `<details class="lab"><summary>Atelier du prototype (hors app)</summary><div class="stack-sm">
+  <label class="check"><input type="checkbox" data-lab="hyd-enabled" ${h.enabled?"checked":""}> Suivi activé (réglage opt-in)</label>
+  <div class="field"><label for="lab-sex">Profil (sexe, lu par l’app)</label><select id="lab-sex" class="inp" data-lab="hyd-sex"><option value="female" ${h.sex==="female"?"selected":""}>Femme (base 2 700 ml)</option><option value="male" ${h.sex==="male"?"selected":""}>Homme (base 3 700 ml)</option><option value="other" ${h.sex==="other"?"selected":""}>Autre / non précisé (base 3 200 ml)</option></select></div>
+  <div class="field"><label for="lab-eff">Effort du jour : <output id="lab-eff-o">${h.effort}</output> / 100</label><input id="lab-eff" type="range" min="0" max="100" value="${h.effort}" data-lab="hyd-effort"></div>
+  <label class="check"><input type="checkbox" data-lab="hyd-effnone" ${h.effortNone?"checked":""}> Effort non calculé</label>
+  <div class="btn-row"><button class="btn" data-act="hyd-load">Simuler le chargement</button><button class="btn" data-act="hyd-reset">Réinitialiser</button></div>
+  </div></details>`}
+
+/* ── Rythme circadien ── */
+function circModel(){
+  const c=st.circ,s=SCN[c.scn];if(c.scn==="none")return{none:true};
+  const bins=scnBins(s),wake=hm(c.wake),est=estimatePhase(bins,s.days,wake);
+  return{none:false,bins,est,wake,s};
+}
+function circMain(){keepFocus(()=>{$("#main").innerHTML=circHTML()})}
+function chartSVG(m){
+  const W=360,H=156,L=8,R=8,T=14,B=24,pw=W-L-R,ph=H-T-B,{bins,est}=m,f=est.fit;
+  const maxY=Math.max(...bins.map(b=>b.activity),f.mesor+f.amplitude)*1.1;
+  const x=h=>L+pw*h/24,y=v=>T+ph*(1-v/maxY);
+  const ok=est.conf!=="unreadable";
+  let bars="",path="";
+  bins.forEach(b=>{const yy=y(b.activity);bars+=`<rect x="${x(b.hour)+1.5}" y="${yy}" width="${pw/24-3}" height="${T+ph-yy}" rx="3" fill="#83a0b8" opacity=".38"/>`});
+  for(let h=0;h<=24;h+=.5){const v=f.mesor+f.amplitude*Math.cos(2*Math.PI/24*(h-f.acrophase));path+=(h===0?"M":"L")+x(h).toFixed(1)+" "+y(v).toFixed(1)}
+  let ticks="";[0,6,12,18,24].forEach(h=>{ticks+=`<text x="${x(h)}" y="${H-6}" fill="#8A94A4" font-size="11" text-anchor="${h===0?"start":h===24?"end":"middle"}">${h} h</text>`});
+  let marks="";
+  if(ok){
+    marks=`<line x1="${x(m.wake)}" x2="${x(m.wake)}" y1="${T-4}" y2="${T+ph}" stroke="#C8CFD8" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <line x1="${x(est.tempMin)}" x2="${x(est.tempMin)}" y1="${T-4}" y2="${T+ph}" stroke="#6FA8E8" stroke-width="2.5"/>
+    <circle cx="${x(est.tempMin)}" cy="${T-4}" r="5" fill="#6FA8E8"/>
+    <circle cx="${x(f.acrophase)}" cy="${y(f.mesor+f.amplitude)}" r="5.5" fill="#121518" stroke="#F4F6F8" stroke-width="2"/>`;
+  }
+  const label=ok?`Profil d’activité sur 24 heures. Creux estimé vers ${clock(est.tempMin)}, réveil habituel ${clock(m.wake)}, pic d’activité vers ${clock(f.acrophase)}.`:`Profil d’activité sur 24 heures, trop peu lisible pour placer des repères.`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${bars}<path d="${path}" fill="none" stroke="${ok?"#6FA8E8":"#8A94A4"}" stroke-width="2.5" stroke-linecap="round" ${ok?"":"stroke-dasharray='2 5'"}/>${marks}${ticks}</svg>`;
+}
+function circHTML(){
+  const c=st.circ,m=circModel();let est="",chart="";
+  if(m.none){
+    est=`<section class="card"><div class="stack-sm"><div class="row between"><span class="overline">Horloge corporelle</span><span class="pill"><i></i>Aucune donnée</span></div>
+    <h2 style="font-size:22px">Pas encore d’estimation</h2>
+    <p class="body2">NOOP ne reçoit pas encore de profil d’activité heure par heure : l’estimation ne peut donc pas être calculée, et aucune valeur n’est inventée.</p>
+    <p class="cap">Le planificateur ci-dessous fonctionne quand même : il n’a besoin que de vos horaires.</p></div></section>`;
+  }else{
+    const e=m.est,u=e.conf==="unreadable";
+    const pill=e.conf==="solid"?`<span class="pill accent"><i></i>Solide</span>`:e.conf==="wide"?`<span class="pill accent"><i></i>En construction</span>`:`<span class="pill"><i></i>Calibration</span>`;
+    let title,note;
+    if(u){title="Difficile à lire pour l’instant";note=e.cause==="days"?`Il faut au moins ${CE.minDays} jours de port pour dessiner votre rythme. Vous en avez ${e.days}.`:`Votre activité varie très peu entre le jour et la nuit (amplitude ${Math.round(e.rel*100)} %, seuil ${Math.round(CE.minRelAmp*100)} %), l’horloge n’est pas lisible.`}
+    else{const mins=Math.round(Math.abs(e.offsetMin));
+      title=mins<=20?"À peu près synchronisée avec vos horaires":`Environ ${mins} min plus ${e.offsetMin>0?"tard":"tôt"} que vos horaires`;
+      note=mins<=20?"Votre horloge corporelle semble bien alignée avec votre emploi du temps.":e.offsetMin>0?"Votre horloge corporelle semble plutôt tardive (tendance couche-tard).":"Votre horloge corporelle semble plutôt matinale (tendance lève-tôt)."}
+    est=`<section class="card" aria-labelledby="t-est"><div class="stack-sm">
+      <div class="row between"><h2 class="overline" id="t-est">Horloge corporelle</h2>${pill}</div>
+      <p style="font-size:22px;font-weight:650;line-height:1.25">${title}</p>
+      <p class="body2">${note}</p>
+      ${u?"":`<div class="row cap"><span style="color:var(--rest);display:flex">${ic("moon","width='14' height='14'")}</span><span>Creux estimé vers ${clock(e.tempMin)} · fondé sur ${e.days} jours</span></div>`}
+    </div></section>`;
+    chart=`<section class="card" aria-labelledby="t-ch"><div class="stack-sm"><h2 class="overline" id="t-ch">Activité sur 24 h</h2>
+      <div class="chartbox">${chartSVG(m)}</div>
+      ${u?`<p class="cap">Repères masqués tant que l’estimation n’est pas fiable.</p>`:`<div class="legend">
+        <span><svg viewBox="0 0 18 12" aria-hidden="true"><circle cx="9" cy="6" r="4" fill="#6FA8E8"/></svg>Creux estimé ${clock(e.tempMin)}</span>
+        <span><svg viewBox="0 0 18 12" aria-hidden="true"><line x1="1" x2="17" y1="6" y2="6" stroke="#C8CFD8" stroke-width="2" stroke-dasharray="4 3"/></svg>Réveil habituel ${clock(m.wake)}</span>
+        <span><svg viewBox="0 0 18 12" aria-hidden="true"><circle cx="9" cy="6" r="4" fill="#121518" stroke="#F4F6F8" stroke-width="2"/></svg>Pic d’activité ${clock(e.fit.acrophase)}</span></div>`}
+      <p class="cap">Approximation à partir de votre activité. Repères indicatifs, jamais un diagnostic.</p></div></section>`;
+  }
+  const sleepH=hm(c.sleep),wakeH=hm(c.wake),shift=c.dir*c.mag,pl=planShift(shift,sleepH,wakeH);
+  let plan;
+  if(pl.dir==="none")plan=`<div class="card flat" style="background:var(--inset)"><p class="body2">Aucun décalage notable : vous êtes à peu près alignée sur le fuseau visé.</p></div>`;
+  else plan=`<div class="row"><span class="pill accent"><i></i>${pl.dir==="advance"?"Avancer":"Retarder"} de ${nf1(pl.total)} h</span><span class="cap t2">${pl.days.length} jour${pl.days.length>1?"s":""}, environ 1 h par jour</span></div>
+    <ol class="plan" aria-label="Plan jour par jour">${pl.days.map(d=>pl.dir==="advance"
+      ?`<li><b>Jour ${d.i} · coucher ${clock(d.sleep)}, réveil ${clock(d.wake)}</b><span class="body2">Lumière vive de ${clock(d.lightA)} à ${clock(d.lightB)}, soirée tamisée dès ${clock(d.dim)}.</span></li>`
+      :`<li><b>Jour ${d.i} · coucher ${clock(d.sleep)}, réveil ${clock(d.wake)}</b><span class="body2">Lumière vive de ${clock(d.lightA)} à ${clock(d.lightB)}, lumière douce le matin dès ${clock(d.dim)}.</span></li>`).join("")}</ol>`;
+  return `<div class="stack">
+  <div class="banner" style="margin:0" role="note">${ic("info")}<span>Données de démonstration. Aujourd’hui, l’app ne fournit pas encore à l’estimation un profil d’activité horaire.</span></div>
+  ${est}${chart}
+  <section class="card" aria-labelledby="t-pl"><div class="stack-sm">
+    <h2 class="overline" id="t-pl">Plan voyage ou horaires décalés</h2>
+    <div class="seg" role="group" aria-label="Sens du décalage">
+      <button data-act="circ-dir" data-d="1" aria-pressed="${c.dir===1}" data-fk="dir1">Plus tôt</button>
+      <button data-act="circ-dir" data-d="-1" aria-pressed="${c.dir===-1}" data-fk="dir2">Plus tard</button></div>
+    <div class="row between"><span id="mag-l" class="body2">Décalage</span>
+      <div class="stepper" role="group" aria-labelledby="mag-l">
+        <button class="sbtn" data-act="circ-mag" data-s="-0.5" data-fk="m-" aria-label="Diminuer le décalage" ${c.mag<=0?"disabled":""}>${ic("minus")}</button>
+        <span class="val num" aria-live="polite">${nf1(c.mag)} h</span>
+        <button class="sbtn" data-act="circ-mag" data-s="0.5" data-fk="m+" aria-label="Augmenter le décalage" ${c.mag>=12?"disabled":""}>${ic("plus")}</button></div></div>
+    <div class="row" style="align-items:flex-start">
+      <div class="field"><label for="f-sl">Coucher habituel</label><input id="f-sl" class="inp" type="time" value="${c.sleep}" data-act="circ-time" data-k="sleep" data-fk="sl"></div>
+      <div class="field"><label for="f-wk">Réveil habituel</label><input id="f-wk" class="inp" type="time" value="${c.wake}" data-act="circ-time" data-k="wake" data-fk="wk"></div></div>
+    ${plan}
+    <p class="cap">Lumière et horaires de sommeil uniquement : aucun complément ni médicament. Ce plan est informatif et ne programme ni alarme ni rappel.</p>
+  </div></section>
+  <p class="cap">Estimation calculée sur ce téléphone à partir de vos propres données. Elle ne quitte jamais l’appareil.</p>
+  </div>`;
+}
+function circLab(){const c=st.circ;return `<details class="lab"><summary>Atelier du prototype (hors app)</summary><div class="stack-sm">
+  <div class="field"><label for="lab-scn">Scénario de données</label><select id="lab-scn" class="inp" data-lab="circ-scn">${Object.entries(SCN).map(([k,v])=>`<option value="${k}" ${c.scn===k?"selected":""}>${v.label}</option>`).join("")}</select></div>
+  <p class="cap">Les scénarios génèrent un profil horaire fictif, puis l’estimation est recalculée avec le même modèle que l’app (cosinor).</p></div></details>`}
+
+/* ── Intervalles ── */
+function itvInit(){const it=st.itv;itvStop(true);Object.assign(it,{work:30,rest:15,rounds:8,running:false,log:[]});itvReset()}
+function itvReset(){const it=st.itv;it.phase="work";it.round=1;it.remaining=Math.max(1,it.work);it.elapsed=0}
+function itvPlanned(){const it=st.itv;return it.rounds>0?it.work*it.rounds+it.rest*Math.max(0,it.rounds-1):0}
+const ts=s=>{s=Math.max(0,s);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+function itvBuzz(loops,why){const it=st.itv;if(!it.bonded)return;it.log.unshift(`Signal simulé ×${loops} · ${why}`);it.log=it.log.slice(0,5);const el=$("#itv-log");if(el)el.innerHTML=itvLogHTML()}
+function itvStop(silent){const it=st.itv;clearInterval(it.timer);it.timer=null;if(it.running){it.running=false}if(!silent)itvMain()}
+function itvToggle(){
+  const it=st.itv;if(it.phase==="done")return;
+  if(it.running){it.running=false;clearInterval(it.timer);it.timer=null;announce("Minuteur en pause");}
+  else{const fresh=it.phase==="work"&&it.round===1&&it.remaining===Math.max(1,it.work)&&it.elapsed===0;it.running=true;if(fresh)itvBuzz(3,"début du travail");
+    clearInterval(it.timer);it.timer=setInterval(itvTick,1000/it.speed);announce("Minuteur lancé : travail, tour 1 sur "+it.rounds)}
+  itvMain();
+}
+function itvTick(){
+  const it=st.itv;if(it.phase==="done"){itvStop(true);return}
+  if(it.remaining>=1&&it.remaining<=3)itvBuzz(1,"compte à rebours "+it.remaining);
+  if(it.remaining>1){it.remaining--;it.elapsed++;itvPaint();return}
+  it.elapsed++;
+  if(it.phase==="work"){
+    if(it.round>=it.rounds){it.phase="done";it.remaining=0;it.running=false;clearInterval(it.timer);it.timer=null;itvBuzz(5,"séance terminée");announce("Séance terminée");itvMain();return}
+    it.phase="rest";it.remaining=Math.max(1,it.rest);itvBuzz(1,"passage au repos");announce("Repos, "+it.rest+" secondes");
+  }else{it.round++;it.phase="work";it.remaining=Math.max(1,it.work);itvBuzz(3,"retour au travail");announce("Travail, tour "+it.round+" sur "+it.rounds)}
+  itvMain();
+}
+function itvColors(){const p=st.itv.phase;return p==="work"?{c:"#4090E0",tint:"#16273a",name:"TRAVAIL",g:"bolt"}:p==="rest"?{c:"#83A0B8",tint:"#1d2630",name:"REPOS",g:"moon"}:{c:"#03E095",tint:"#0f2a24",name:"TERMINÉ",g:"info"}}
+function itvLogHTML(){const it=st.itv;if(!it.bonded)return `<li>Aucune sangle liée : pas de signal. Le minuteur reste un affichage visuel.</li>`;if(!it.log.length)return `<li>Aucun signal envoyé pour l’instant.</li>`;return it.log.map(l=>`<li>${l}</li>`).join("")}
+function itvPaint(){ // mise à jour à chaque seconde, sans reconstruire le DOM
+  const it=st.itv;if(route!=="intervals")return;
+  const dur=it.phase==="work"?Math.max(1,it.work):it.phase==="rest"?Math.max(1,it.rest):1;
+  const prog=it.phase==="done"?1:Math.min(1,Math.max(0,(dur-it.remaining)/dur));
+  const circ=2*Math.PI*104,fg=$("#ringfg"),big=$("#itv-big"),sess=$("#itv-sess"),bar=$("#itv-bar"),rem=$("#itv-rem");
+  if(fg)fg.style.strokeDashoffset=(circ*(1-prog)).toFixed(1);
+  if(big)big.textContent=it.phase==="done"?"✓":it.remaining;
+  const pl=itvPlanned(),sp=pl>0?Math.min(1,it.elapsed/pl):0;
+  if(sess)sess.textContent=ts(it.elapsed)+" / "+ts(pl);
+  if(bar){bar.style.width=(sp*100)+"%";bar.parentElement.setAttribute("aria-valuenow",Math.round(sp*100))}
+  if(rem)rem.textContent=ts(pl-it.elapsed);
+}
+function itvMain(){keepFocus(()=>{$("#main").innerHTML=itvHTML();itvPaint()})}
+function itvStepper(k,title,unit,val,min,max,step,color){
+  const it=st.itv,dis=it.running;
+  return `<div class="cfg"><div class="lb"><b id="c-${k}">${title}</b><span class="cap">${min}–${max}${unit?" "+unit:""} · pas de ${step}</span></div>
+  <span class="v num" style="color:${color}${dis?";opacity:.5":""}" aria-hidden="true">${val}</span><span class="u" aria-hidden="true">${unit}</span>
+  <button class="sbtn" data-act="itv-cfg" data-k="${k}" data-s="-${step}" data-fk="${k}-" aria-label="Diminuer ${title.toLowerCase()}, actuellement ${val}${unit?" "+unit:""}" ${dis||val<=min?"disabled":""}>${ic("minus")}</button>
+  <button class="sbtn" data-act="itv-cfg" data-k="${k}" data-s="${step}" data-fk="${k}+" aria-label="Augmenter ${title.toLowerCase()}, actuellement ${val}${unit?" "+unit:""}" ${dis||val>=max?"disabled":""}>${ic("plus")}</button></div>`;
+}
+function itvHTML(){
+  const it=st.itv,co=itvColors(),fin=it.phase==="done",clean=!it.running&&it.phase==="work"&&it.round===1&&it.elapsed===0&&it.remaining===Math.max(1,it.work);
+  const circ=2*Math.PI*104;
+  const run=it.running?`<span class="pill accent pulse"><i></i>En cours</span>`:fin?`<span class="pill pos"><i></i>Terminé</span>`:`<span class="pill"><i></i>En pause</span>`;
+  const bond=it.bonded?`<span class="pill pos"><i></i>Vibrations actives</span>`:`<span class="pill warn"><i></i>Sangle non liée</span>`;
+  return `<div class="stack">
+  <div class="row between">${bond}${run}</div>
+  <section class="timer" style="--tint:${co.tint}" aria-label="Minuteur">
+    <div class="chips"><span class="chip" style="color:${co.c};background:${co.c}29;border-color:${co.c}59">${ic(co.g)}${co.name}</span>
+      <span class="rchip"><span class="overline">Tour</span><b class="num" style="font-size:18px">${Math.min(it.round,it.rounds)}</b><span style="color:var(--t3);font-size:18px">/ ${it.rounds}</span></span></div>
+    <div class="ringwrap" role="timer" aria-label="${fin?"Séance terminée":co.name.toLowerCase()+", "+it.remaining+" secondes restantes"}">
+      <svg viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="104" fill="none" stroke="#1F2229" stroke-width="18"/>
+      <circle id="ringfg" cx="120" cy="120" r="104" fill="none" stroke="${co.c}" stroke-width="18" stroke-linecap="round" ${it.phase==="rest"?"":""} stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${circ.toFixed(1)}"/></svg>
+      <div class="mid"><span class="big num" id="itv-big">${it.remaining}</span><span class="lbl">${fin?"SÉANCE TERMINÉE":"SECONDES"}</span></div></div>
+    <div class="btn-row">
+      <button class="btn primary" data-act="itv-toggle" data-fk="toggle">${it.running?ic("pause")+"Pause":ic("play")+(fin?"Recommencer":"Démarrer")}</button>
+      <button class="btn" data-act="itv-reset" data-fk="reset" ${clean?"disabled":""}>${ic("refresh")}Réinitialiser</button></div>
+    ${it.bonded?"":`<p class="cap" style="text-align:center">Liez votre sangle (écran Live) pour sentir les transitions sans regarder l’écran.</p>`}
+  </section>
+
+  <section class="card" aria-labelledby="t-sess"><div class="stack-sm">
+    <div class="row between"><h2 class="overline" id="t-sess">Séance</h2><b class="num" id="itv-sess" style="font-size:16px">0:00 / 0:00</b></div>
+    <div class="tube" role="progressbar" aria-label="Avancement de la séance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="itv-bar" style="width:0%;background:linear-gradient(90deg,#2f6fcb,#4090E0)"></div></div>
+    <div class="stats"><div><small>Travail</small><b class="num" style="color:var(--effort)">${it.work} s</b></div><div><small>Repos</small><b class="num" style="color:var(--rest)">${it.rest} s</b></div><div><small>Tours</small><b class="num">${it.rounds}</b></div><div><small>Reste</small><b class="num" id="itv-rem" style="color:var(--t2)">0:00</b></div></div>
+  </div></section>
+
+  <section class="card" aria-labelledby="t-cfg"><div class="stack-sm">
+    <h2 class="overline" id="t-cfg">Réglages</h2>
+    ${itvStepper("work","Travail","s",it.work,5,600,5,"var(--effort)")}<hr style="margin:4px 0">
+    ${itvStepper("rest","Repos","s",it.rest,5,600,5,"var(--rest)")}<hr style="margin:4px 0">
+    ${itvStepper("rounds","Tours","",it.rounds,1,30,1,"var(--t1)")}
+    ${it.running?`<p class="cap">Mettez en pause pour modifier le travail, le repos ou les tours.</p>`:`<p class="cap">Ces réglages ne sont pas mémorisés : ils reviennent aux valeurs par défaut à la prochaine ouverture.</p>`}
+  </div></section>
+
+  <section class="card" aria-labelledby="t-log"><div class="stack-sm"><h2 class="overline" id="t-log">Signaux de la sangle</h2>
+    <ul class="logs" id="itv-log">${itvLogHTML()}</ul>
+    <p class="cap">Séances terminées : aucune. L’écran ne garde pas d’historique.</p></div></section>
+  </div>`;
+}
+function itvLab(){const it=st.itv;return `<details class="lab"><summary>Atelier du prototype (hors app)</summary><div class="stack-sm">
+  <label class="check"><input type="checkbox" data-lab="itv-bonded" ${it.bonded?"checked":""}> Sangle liée (simule <code>live.bonded</code>)</label>
+  <div class="field"><label for="lab-sp">Vitesse du minuteur</label><select id="lab-sp" class="inp" data-lab="itv-speed"><option value="1" ${it.speed===1?"selected":""}>Temps réel (×1)</option><option value="5" ${it.speed===5?"selected":""}>Accéléré (×5)</option><option value="20" ${it.speed===20?"selected":""}>Très accéléré (×20)</option></select></div>
+  <p class="cap">Ces vibrations sont affichées dans « Signaux de la sangle », rien n’est envoyé à un appareil.</p></div></details>`}
+
+/* ═════════════ DIALOGUES ═════════════ */
+function openDlg(html,onMount){const d=$("#dlg");d.innerHTML=html;d.showModal();onMount&&onMount(d);d.addEventListener("close",()=>{},{once:true})}
+function customDlg(){
+  openDlg(`<form method="dialog" id="cf"><h2 id="dlg-t">Montant libre</h2>
+  <div class="field"><label for="cust">Millilitres (ml)</label><input id="cust" class="inp" inputmode="numeric" autocomplete="off" aria-describedby="cust-h"></div>
+  <p class="cap" id="cust-h" style="margin:8px 0 16px">Saisissez un montant de 1 à ${HG.MAXC} ml.</p>
+  <div class="btn-row"><button class="btn" value="cancel" formnovalidate>Annuler</button><button class="btn primary" id="cok" value="ok" disabled>Enregistrer</button></div></form>`,d=>{
+    const i=$("#cust",d),ok=$("#cok",d),h=$("#cust-h",d);i.focus();
+    i.addEventListener("input",()=>{i.value=i.value.replace(/\D/g,"").slice(0,5);const p=parseCustom(i.value);ok.disabled=p==null;h.style.color=i.value&&p==null?"var(--warn)":"";h.textContent=i.value&&p==null?"Montant invalide : de 1 à "+HG.MAXC+" ml.":(p&&p<parseInt(i.value,10)?"Ramené à "+HG.MAXC+" ml, le maximum par ajout.":"Saisissez un montant de 1 à "+HG.MAXC+" ml.")});
+    $("#cf",d).addEventListener("submit",e=>{const v=e.submitter&&e.submitter.value;if(v==="ok"){const p=parseCustom(i.value);if(p!=null)hydLog(p)}});
+  });
+}
+function clearDlg(){
+  openDlg(`<form method="dialog"><h2 id="dlg-t">Effacer le total d’aujourd’hui ?</h2>
+  <p class="body2" style="margin-bottom:16px">Le total passe de ${nf(st.hyd.total)} ml à 0 ml. Vous pourrez noter de nouvelles boissons, mais cet effacement ne peut pas être annulé.</p>
+  <div class="btn-row"><button class="btn" value="cancel" autofocus>Garder</button><button class="btn danger" value="ok">Effacer</button></div></form>`,d=>{
+    $("form",d).addEventListener("submit",e=>{if(e.submitter&&e.submitter.value==="ok"){st.hyd.total=0;st.hyd.last=null;hydMain();toast("Total d’aujourd’hui effacé");announce("Total effacé")}});
+  });
+}
+
+/* ═════════════ ACTIONS ═════════════ */
+function hydLog(ml){const h=st.hyd;h.total+=ml;h.last=ml;hydMain();toast(`${ml} ml ajoutés · total ${nf(h.total)} ml`);announce(`${ml} millilitres ajoutés, total ${nf(h.total)}`)}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]");if(!b||b.tagName==="INPUT")return;const a=b.dataset.act,h=st.hyd,c=st.circ,it=st.itv;
+  switch(a){
+    case"close":close();break;
+    case"hyd-log":hydLog(+b.dataset.ml);break;
+    case"hyd-custom":customDlg();break;
+    case"hyd-undo":{const n=h.last;h.total=Math.max(0,h.total-n);h.last=null;hydMain();toast(`${n} ml retirés`);break}
+    case"hyd-clear":clearDlg();break;
+    case"hyd-enable":h.enabled=true;hydMain();$("#main").previousElementSibling;toast("Suivi activé (simulé)");break;
+    case"hyd-load":h.loading=true;hydMain();setTimeout(()=>{h.loading=false;hydMain()},1100);break;
+    case"hyd-reset":Object.assign(h,{enabled:true,sex:"female",effort:42,effortNone:false,total:1187,last:null,loading:false,hist:HINIT.slice()});paint();break;
+    case"circ-dir":c.dir=+b.dataset.d;circMain();break;
+    case"circ-mag":c.mag=Math.min(12,Math.max(0,c.mag+ +b.dataset.s));circMain();break;
+    case"itv-toggle":if(it.phase==="done"){itvReset()}itvToggle();break;
+    case"itv-reset":itvStop(true);itvReset();it.log=[];itvMain();announce("Minuteur réinitialisé");break;
+    case"itv-cfg":{const k=b.dataset.k,lim={work:[5,600],rest:[5,600],rounds:[1,30]}[k];it[k]=Math.min(lim[1],Math.max(lim[0],it[k]+ +b.dataset.s));itvReset();itvMain();break}
+  }
+});
+document.addEventListener("change",e=>{
+  const t=e.target,l=t.dataset.lab,h=st.hyd,c=st.circ,it=st.itv;
+  if(t.dataset.act==="circ-time"){c[t.dataset.k]=t.value||c[t.dataset.k];circMain();return}
+  if(!l)return;
+  switch(l){
+    case"hyd-enabled":h.enabled=t.checked;hydMain();break;
+    case"hyd-sex":h.sex=t.value;hydMain();break;
+    case"hyd-effnone":h.effortNone=t.checked;hydMain();break;
+    case"circ-scn":c.scn=t.value;circMain();break;
+    case"itv-bonded":it.bonded=t.checked;if(!t.checked)it.log=[];itvMain();break;
+    case"itv-speed":it.speed=+t.value;if(it.running){clearInterval(it.timer);it.timer=setInterval(itvTick,1000/it.speed)}break;
+  }
+});
+document.addEventListener("input",e=>{const t=e.target;if(t.dataset.lab==="hyd-effort"){st.hyd.effort=+t.value;$("#lab-eff-o").textContent=t.value;hydMain()}});
+
+if(!location.hash)history.replaceState(null,"","#/");
+go();
+</script>
+</body>
+</html>

@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOOP · Paramètres, profil, appareil</title>
+<style>
+:root{
+  --base:#121518; --raised:#25292C; --overlay:#1C1F26; --inset:#1F2229;
+  --hair:#2E3C57; --hair-soft:#21304A;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --pos:#03E095; --warn:#F0A020; --crit:#E0662F;
+  --ink:#0E1115; --r:18px; --gap:12px; --pad:16px;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#0c0e10}
+body{font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--t1);min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#app{max-width:430px;min-width:320px;margin:0 auto;min-height:100vh;background:var(--base);position:relative;padding-bottom:40px}
+@media (min-width:480px){#app{border-left:1px solid #1a1e22;border-right:1px solid #1a1e22}}
+.bar{position:sticky;top:0;z-index:5;background:var(--base);display:flex;align-items:center;gap:4px;padding:8px 8px 8px 8px;border-bottom:1px solid var(--hair-soft)}
+.bar h1{font-size:17px;margin:0;font-weight:600;flex:1;text-align:center;padding-right:48px}
+.icon-btn{width:48px;height:48px;border:0;background:none;border-radius:24px;display:grid;place-items:center;cursor:pointer}
+.icon-btn:active{background:var(--inset)}
+.icon-btn svg{width:24px;height:24px;stroke:var(--t1);fill:none;stroke-width:2;stroke-linecap:round}
+.icon-btn svg circle{fill:var(--t2);stroke:none}
+main{padding:var(--pad);display:flex;flex-direction:column;gap:20px}
+.title1{font-size:28px;font-weight:700;margin:0}
+.sub{color:var(--t2);font-size:15px;margin:4px 0 0}
+.overline{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);font-weight:600;margin:0 0 8px 2px}
+.card{background:var(--raised);border-radius:var(--r);padding:var(--pad);display:flex;flex-direction:column;gap:12px}
+.card.flush{padding:0;gap:0;overflow:hidden}
+.cap{font-size:12px;color:var(--t3);margin:0}
+.cap2{font-size:12px;color:var(--t2);margin:0}
+.body2{color:var(--t2);margin:0}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px var(--pad);border:0;background:none;width:100%;text-align:left;cursor:pointer;border-top:1px solid var(--hair-soft)}
+.row:first-child{border-top:0}
+.row:active{background:var(--inset)}
+.row .tx{flex:1;min-width:0}
+.row .t{display:block;font-size:15px}
+.row .s{display:block;font-size:12px;color:var(--t2)}
+.row .chev{color:var(--t3);width:18px;height:18px;flex:none}
+.ico{width:36px;height:36px;border-radius:10px;background:var(--inset);display:grid;place-items:center;flex:none}
+.ico svg{width:20px;height:20px;stroke:var(--t2);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tag{font-size:12px;color:var(--t3);border:1px solid var(--hair);border-radius:8px;padding:1px 6px;flex:none}
+.avatar{width:64px;height:64px;border-radius:50%;background:#2c3d57;display:grid;place-items:center;overflow:hidden;flex:none;color:var(--t1)}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.avatar svg{width:34px;height:34px;stroke:var(--t2);fill:none;stroke-width:1.6}
+.avatar.sm{width:48px;height:48px}
+.head{display:flex;gap:14px;align-items:center;padding:var(--pad);cursor:pointer;border:0;background:var(--raised);border-radius:var(--r);width:100%;text-align:left}
+.frow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:6px 0;border-top:1px solid var(--hair-soft);flex-wrap:wrap}
+.frow:first-of-type{border-top:0}
+.frow>label,.frow>.lbl{font-size:15px}
+.step{display:flex;align-items:center;gap:6px;background:var(--inset);border-radius:14px;padding:2px}
+.step button{width:48px;height:48px;border:0;background:none;font-size:22px;border-radius:12px;cursor:pointer;color:var(--accent)}
+.step button:active{background:var(--hair-soft)}
+.step button[disabled]{color:var(--t3);opacity:.5;cursor:default}
+.step output{min-width:78px;text-align:center;font-variant-numeric:tabular-nums;font-weight:600}
+.step output.dim{color:var(--t3);font-weight:400}
+.hint{font-size:12px;color:var(--t3);margin:2px 0 6px;text-align:right;flex-basis:100%}
+.hint.acc{color:var(--accent)}
+.seg{display:flex;background:var(--inset);border-radius:14px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{min-height:44px;padding:0 12px;border:0;background:none;border-radius:11px;cursor:pointer;color:var(--t2);flex:1}
+.seg button[aria-checked=true]{background:var(--accent);color:var(--ink);font-weight:600}
+.btn{min-height:48px;padding:0 18px;border-radius:14px;border:1px solid var(--hair);background:none;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--ink)}
+.btn.sec{background:var(--inset)}
+.btn.ter{border-color:transparent;color:var(--accent)}
+.btn.danger{background:var(--crit);border-color:var(--crit);color:var(--ink)}
+.btn.dangerline{color:var(--crit);border-color:var(--crit)}
+.btn.full{width:100%}
+.btn[disabled]{opacity:.4;cursor:default}
+.btns{display:flex;gap:10px;flex-wrap:wrap}.btns .btn{flex:1;min-width:130px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--inset);color:var(--t1)}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--t3)}
+.pill.pos i{background:var(--pos)}.pill.warn i{background:var(--warn)}.pill.crit i{background:var(--crit)}
+.pill.pulse i{animation:p 1.6s infinite}
+@keyframes p{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.pill.pulse i{animation:none}*{transition:none!important}}
+.tube{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--t3)}
+.tube .trk{flex:1;height:10px;border-radius:5px;background:var(--base);overflow:hidden}
+.tube .fill{height:100%;background:var(--accent);border-radius:5px}
+.tube b{color:var(--t2);font-weight:600;min-width:38px;text-align:right}
+.note{border-radius:12px;padding:12px;background:rgba(240,160,32,.12);display:flex;gap:10px;font-size:13px;color:var(--t2)}
+.note.crit{background:rgba(224,102,47,.14)}
+.note.info{background:var(--inset)}
+.note svg{width:20px;height:20px;flex:none;stroke:var(--warn);fill:none;stroke-width:2}
+.note.crit svg{stroke:var(--crit)}
+.note.info svg{stroke:var(--t3)}
+.dev-top{display:flex;gap:12px;align-items:flex-start}
+.dev-top .tx{flex:1;min-width:0}
+.dev-top h3{margin:0;font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.dev-top p{margin:2px 0 0;color:var(--t2);font-size:14px}
+.cap-row{display:flex;gap:8px;color:var(--t2);font-size:14px}
+.cap-row svg{width:18px;height:18px;flex:none;margin-top:1px;stroke:var(--t3);fill:none;stroke-width:2}
+.dim{opacity:.62}
+.menu-wrap{position:relative}
+.menu{position:absolute;right:0;top:48px;z-index:20;min-width:230px;background:var(--overlay);border:1px solid var(--hair);border-radius:14px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.menu button{display:flex;gap:10px;align-items:center;width:100%;min-height:48px;border:0;background:none;color:var(--t1);text-align:left;padding:0 12px;border-radius:10px;cursor:pointer}
+.menu button:active,.menu button:focus-visible{background:var(--inset)}
+.menu button.d{color:var(--crit)}
+.menu hr{border:0;border-top:1px solid var(--hair-soft);margin:4px 0}
+#layer{position:fixed;inset:0;z-index:50;display:none;background:rgba(0,0,0,.6);align-items:flex-end;justify-content:center}
+#layer.on{display:flex}
+.dlg{background:var(--overlay);width:100%;max-width:430px;border-radius:24px 24px 0 0;padding:22px 20px calc(20px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;display:flex;flex-direction:column;gap:14px}
+@media (min-width:480px){#layer{align-items:center}.dlg{border-radius:24px}}
+.dlg h2{font-size:22px;font-weight:600;margin:0}
+.dlg p{margin:0;color:var(--t2)}
+.ul{margin:0;padding-left:18px;color:var(--t2);display:flex;flex-direction:column;gap:6px}
+.chk{display:flex;gap:12px;align-items:flex-start;min-height:48px;padding:8px 0;cursor:pointer;color:var(--t1)}
+.chk input{width:24px;height:24px;flex:none;accent-color:var(--accent)}
+.dlg input[type=text]{width:100%;min-height:52px;border-radius:12px;border:1px solid var(--hair);background:var(--inset);padding:0 14px}
+.opt{display:flex;gap:12px;align-items:center;min-height:56px;padding:6px 12px;border-radius:14px;background:var(--inset);cursor:pointer}
+.opt input{width:22px;height:22px;accent-color:var(--accent)}
+.opt.off{opacity:.45;cursor:default}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:min(92vw,400px);background:#2b313a;color:var(--t1);border-radius:14px;padding:12px 16px;font-size:14px;z-index:60;display:none;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+#toast.on{display:block}
+details.demo{margin:0 var(--pad);background:var(--inset);border-radius:14px;padding:4px 14px}
+details.demo summary{min-height:48px;display:flex;align-items:center;cursor:pointer;color:var(--t2);font-size:13px}
+.demo .grid{display:grid;gap:10px;padding-bottom:12px}
+.demo label{font-size:13px;color:var(--t2);display:grid;gap:4px}
+.demo select{min-height:44px;background:var(--base);border:1px solid var(--hair);border-radius:10px;padding:0 10px}
+.demo .chk{min-height:44px;font-size:13px;color:var(--t2)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.proto{font-size:12px;color:var(--t3);text-align:center;padding:0 var(--pad)}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="root"></div>
+</div>
+<div id="layer" role="presentation"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* NOOP · prototype Paramètres / Profil & unités / Appareils.
+   Données fictives, aucune persistance (pas de storage, pas de réseau). Recharger = tout remettre à zéro. */
+
+/* ---------- état local (valeurs fictives) ---------- */
+const LB_PER_KG = 2.20462, CM_PER_IN = 2.54, WAIST_SEED = 86;
+const S = {
+  unit: "metric", temp: "match", effort: "100",
+  age: 34, sex: "female", weightKg: 72, heightCm: 168, waistCm: 0, hrMax: 0,
+  photo: null,
+  // connexion de l'appareil actif (fidèle à LiveState : bonded / connected / scanning)
+  bonded: true, connected: true, scanning: false, syncing: false, chunks: 0,
+  battery: 76, failNext: false, lastSync: "07:44", syncError: false, errorMsg: "",
+  devices: [
+    {id:"d1", name:"WHOOP Démo", kind:"whoop4", status:"active", fw:"démo-1.0"},
+    {id:"d2", name:"Sangle FC (exemple)", kind:"hr", status:"paired", fw:null},
+    {id:"d3", name:"Ancienne WHOOP (exemple)", kind:"whoop5", status:"archived", fw:null}
+  ],
+  seq: 4
+};
+const frNum = (n,d=0)=>n.toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d});
+const esc = s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+
+/* ---------- icônes (SVG inline) ---------- */
+const I = {
+  x:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  chev:'<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>',
+  more:'<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg>',
+  person:'<svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>',
+  palette:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 3a9 9 0 010 18"/></svg>',
+  strap:'<svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="3"/><path d="M10 9h4"/></svg>',
+  alarm:'<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l2 2M5 4L3 6M19 4l2 2"/></svg>',
+  bell:'<svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 1112 0v6l2 2H4zM10 21h4"/></svg>',
+  data:'<svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3 3 7 3s7-1.3 7-3"/></svg>',
+  heart:'<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.600-7 10-7 10z"/></svg>',
+  tool:'<svg viewBox="0 0 24 24"><path d="M14 6a4 4 0 005 5l-9 9-3-3 9-9a4 4 0 00-2-2z"/></svg>',
+  info:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.1"/></svg>',
+  warn:'<svg viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 10v5M12 18v.1"/></svg>',
+  edit:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  bolt:'<svg viewBox="0 0 24 24"><path d="M13 2L5 14h6l-1 8 8-12h-6z"/></svg>',
+  trash:'<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  minus:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="20" height="20"><path d="M12 5v14M5 12h14"/></svg>',
+  refresh:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="20" height="20"><path d="M20 12a8 8 0 10-3 6.200M20 4v6h-6"/></svg>',
+  cancel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="20" height="20"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg>'
+};
+const stroke = s=>s.replace('<svg ','<svg ');
+
+/* ---------- dérivés d'unités ---------- */
+const tempUnit = ()=> S.temp==="match" ? (S.unit==="metric"?"c":"f") : S.temp;
+function fmtWeight(){ return S.unit==="imperial" ? `${frNum(Math.round(S.weightKg*LB_PER_KG))} lb` : `${frNum(S.weightKg,1)} kg`; }
+function fmtHeight(){
+  if(S.unit==="imperial"){ const t=Math.round(S.heightCm/CM_PER_IN); return `${Math.floor(t/12)}′ ${t%12}″`; }
+  return `${frNum(Math.round(S.heightCm))} cm`;
+}
+function fmtWaist(){
+  if(S.waistCm<=0) return null;
+  return S.unit==="imperial" ? `${Math.round(S.waistCm/CM_PER_IN)}″` : `${frNum(Math.round(S.waistCm))} cm`;
+}
+const hrAuto = ()=>Math.round(208-0.7*S.age);      // Zones.hrMaxTanaka
+const sexLabel = {male:"Homme",female:"Femme",nonbinary:"Non-binaire"};
+function profileSummary(){
+  return `${S.age} ans · ${fmtHeight()} · ${fmtWeight()} · ${S.unit==="metric"?"métrique":"impérial"}`;
+}
+
+/* ---------- appareil : dérivés (strapStatusTitle / Detail / Tone) ---------- */
+const active = ()=>S.devices.find(d=>d.status==="active")||null;
+function strapTitle(){
+  if(S.bonded&&S.connected) return "Liée · en flux";
+  if(S.connected) return "Connectée";
+  if(S.bonded) return "Liée · inactive";
+  return "Déconnectée";
+}
+const strapTone = ()=> S.connected?"pos":(S.bonded?"warn":"crit");
+function strapDetail(){
+  if(S.scanning) return "Recherche de votre WHOOP… vérifiez qu'elle est chargée, au poignet, et que l'app WHOOP officielle n'y est pas connectée.";
+  if(S.bonded&&S.connected) return "Votre sangle est appairée et envoie des données.";
+  if(S.connected) return "Connectée. Finalisation de l'appairage sécurisé…";
+  if(S.bonded) return "Déjà appairée mais non connectée. Relancez la recherche pour vous reconnecter.";
+  return "Aucune sangle connectée. Approchez votre WHOOP et lancez la recherche.";
+}
+const batteryTone = p=>p<=15?"crit":p<=30?"warn":"pos";
+const batteryWord = p=>p<=15?"Très faible":p<=30?"Faible":"Correcte";
+const canSync = ()=> !!active() && S.connected && S.bonded && !S.syncing && !S.scanning;
+const kindModel = {whoop4:"WHOOP 4.0", whoop5:"WHOOP 5.0 / MG", hr:"Sangle de fréquence cardiaque"};
+const kindCaps = {
+  whoop4:["Fréq. cardiaque · VFC · Temp. cutanée* · Fréq. resp.* · Sommeil · Effort · Batterie","Alimente Charge, Effort, Sommeil et Moniteur santé","* estimation sur l'appareil."],
+  whoop5:["Fréq. cardiaque · VFC · Temp. cutanée* · Pas* · Sommeil · Effort · Batterie","Alimente Charge, Effort, Sommeil et Moniteur santé","* estimation sur l'appareil. Prise en charge 5/MG partiellement expérimentale."],
+  hr:["Fréquence cardiaque · VFC (live)* · Effort","Alimente la console live et l'Effort. Ni Charge, ni Sommeil","Expérimental : ni sommeil, récupération, temp. cutanée, SpO₂ ni pas."]
+};
+
+/* ---------- navigation (hash = pile Back système) ---------- */
+let depth = 0;
+const routeOf = ()=> ({"#/profile":"profile","#/devices":"devices"}[location.hash] || "home");
+function go(hash){ if(location.hash===hash) return; depth++; location.hash=hash; }
+function closeView(){ if(depth>0){ depth--; history.back(); } else { location.hash=""; } }
+window.addEventListener("hashchange",()=>{ closeLayer(); render(); window.scrollTo(0,0); });
+
+/* ---------- rendu ---------- */
+const root = document.getElementById("root");
+let focusKey = null, menuOpen = null;
+
+function bar(title, withClose){
+  return `<header class="bar">${withClose?`<button class="icon-btn" data-act="close" aria-label="Fermer et revenir">${I.x}</button>`:`<button class="icon-btn" data-act="home-x" aria-label="Fermer les paramètres, retour à Accueil">${I.x}</button>`}<h1>${esc(title)}</h1></header>`;
+}
+function avatar(cls=""){
+  return `<div class="avatar ${cls}" aria-hidden="true">${S.photo?`<img alt="" src="${S.photo}">`:I.person}</div>`;
+}
+function rowBtn(o){
+  return `<button class="row" data-act="${o.act}" ${o.arg?`data-arg="${o.arg}"`:""}><span class="ico">${o.icon}</span><span class="tx"><span class="t">${o.t}</span><span class="s">${o.s}</span></span>${o.proto?'<span class="tag">hors proto</span>':""}${I.chev}</button>`;
+}
+
+function homeView(){
+  const a = active();
+  let dev;
+  if(!a) dev="Aucun appareil actif · à appairer";
+  else if(S.connected) dev=`${esc(a.name)} · ${S.battery!=null?S.battery+" % · ":""}connectée`;
+  else dev=`${esc(a.name)} · hors ligne`;
+  return `${bar("Paramètres",false)}
+  <main>
+    <div><h2 class="title1">Paramètres</h2><p class="sub">Vos chiffres, votre sangle et le fonctionnement de NOOP. Tout reste sur ce téléphone.</p></div>
+    <button class="head" data-act="go" data-arg="#/profile" aria-label="Profil local. Données stockées sur ce téléphone. Ouvrir le profil">
+      ${avatar()}<span style="flex:1;min-width:0"><b style="font-size:17px">Profil local</b><br><span class="cap2">Données stockées sur ce téléphone</span></span>${I.chev}
+    </button>
+
+    <section><p class="overline">Moi</p><div class="card flush">
+      ${rowBtn({act:"go",arg:"#/profile",icon:I.person,t:"Profil et unités",s:esc(profileSummary())})}
+      ${rowBtn({act:"stub",arg:"settings/appearance",icon:I.palette,t:"Apparence",s:"Sombre",proto:1})}
+    </div></section>
+
+    <section><p class="overline">Appareils et alarmes</p><div class="card flush">
+      ${rowBtn({act:"go",arg:"#/devices",icon:I.strap,t:"Sangle et appareils",s:dev})}
+      ${rowBtn({act:"stub",arg:"smart_alarm",icon:I.alarm,t:"Alarmes et rappels",s:"Alarme sangle : activée 06:30 (exemple)",proto:1})}
+      ${rowBtn({act:"stub",arg:"notifications",icon:I.bell,t:"Notifications",s:"2 rappels actifs (exemple)",proto:1})}
+    </div></section>
+
+    <section><p class="overline">Données et santé</p><div class="card flush">
+      ${rowBtn({act:"stub",arg:"settings/data",icon:I.data,t:"Données",s:"Sauvegarde, sources, import et export",proto:1})}
+      ${rowBtn({act:"stub",arg:"settings/health",icon:I.heart,t:"Santé et bien-être",s:"2 actifs (exemple)",proto:1})}
+    </div></section>
+
+    <section><p class="overline">Application</p><div class="card flush">
+      ${rowBtn({act:"stub",arg:"settings/advanced",icon:I.tool,t:"Avancé",s:"Expérimental 5/MG, diagnostics, tests",proto:1})}
+      ${rowBtn({act:"stub",arg:"settings/about",icon:I.info,t:"À propos et soutien",s:"Version et licences",proto:1})}
+    </div></section>
+    <p class="proto">Prototype : valeurs fictives, rien n'est enregistré. Les lignes « hors proto » ne sont pas dessinées ici.</p>
+  </main>`;
+}
+
+function stepRow(label,f,valueHtml,opts={}){
+  const {dimVal=false,hint="",hintAcc=false,minusOff=false,plusOff=false}=opts;
+  return `<div class="frow"><span class="lbl" id="l-${f}">${label}</span>
+    <div class="step" role="group" aria-labelledby="l-${f}">
+      <button data-act="step" data-f="${f}" data-d="-1" data-key="${f}-1" aria-label="Diminuer : ${esc(label)}" ${minusOff?"disabled":""}>−</button>
+      <output class="${dimVal?"dim":""}" aria-live="polite">${valueHtml}</output>
+      <button data-act="step" data-f="${f}" data-d="1" data-key="${f}+1" aria-label="Augmenter : ${esc(label)}" ${plusOff?"disabled":""}>+</button>
+    </div>${hint?`<p class="hint ${hintAcc?"acc":""}">${hint}</p>`:""}</div>`;
+}
+function segRow(label,f,items,sel){
+  return `<div class="frow"><span class="lbl" id="l-${f}">${label}</span>
+    <div class="seg" role="radiogroup" aria-labelledby="l-${f}">${items.map(([v,t])=>`<button role="radio" aria-checked="${v===sel}" data-act="seg" data-f="${f}" data-v="${v}" data-key="${f}:${v}">${t}</button>`).join("")}</div></div>`;
+}
+
+function profileView(){
+  const w = fmtWaist();
+  const tu = tempUnit()==="c" ? `${frNum(36.6,1)} °C` : `${frNum(97.9,1)} °F`;
+  return `${bar("Profil et unités",true)}
+  <main>
+    <section><p class="overline">Photo de profil</p><div class="card">
+      <p class="body2">Facultative. Pour l'avatar en haut à gauche. Stockée uniquement sur ce téléphone, jamais envoyée : NOOP est hors ligne.</p>
+      <div style="display:flex;gap:16px;align-items:center">${avatar()}
+        <div class="btns" style="flex:1">
+          <button class="btn sec" data-act="pick">${S.photo?"Changer la photo":"Choisir une photo"}</button>
+          ${S.photo?`<button class="btn ter" data-act="clearPhoto">Retirer la photo</button>`:""}
+        </div>
+      </div>
+      <input id="file" type="file" accept="image/*" hidden>
+      <p class="cap">Prototype : l'image choisie reste en mémoire de l'onglet et disparaît au rechargement.</p>
+    </div></section>
+
+    <section><p class="overline">Profil</p><div class="card">
+      <p class="body2">Ces valeurs alimentent vos zones de fréquence cardiaque, vos estimations de calories et vos repères de récupération. Gardez-les justes.</p>
+      <div>
+        <div class="note info" style="margin-bottom:8px">${I.info}<span>Pas de champ « prénom » dans le profil actuel (<code>ProfileStore</code> : âge, sexe, poids, taille, tour de taille, FC max). Non reproduit ici.</span></div>
+        ${stepRow("Âge","age",`${S.age} ans`,{minusOff:S.age<=13,plusOff:S.age>=100})}
+        ${segRow("Sexe","sex",[["male","Homme"],["female","Femme"],["nonbinary","Non-binaire"]],S.sex)}
+        ${stepRow("Poids","weight",fmtWeight())}
+        ${stepRow("Taille","height",fmtHeight())}
+        ${stepRow("Tour de taille (facultatif)","waist",w||"Ajouter",{dimVal:!w,hint:w?"Ajoute votre estimation de VO₂max":"Facultatif · ajoute votre estimation de VO₂max",hintAcc:!!w,minusOff:S.waistCm<=0})}
+        ${stepRow("FC max","hrmax",S.hrMax>0?`${S.hrMax} bpm`:"Auto",{dimVal:S.hrMax===0,hint:S.hrMax>0?"Valeur manuelle":`Auto · ${hrAuto()} bpm (Tanaka)`,hintAcc:S.hrMax>0})}
+      </div>
+      <p class="cap">Non repris ici : calibration des pas (diviseur 5/MG et estimation 4.0), qui restent dans Avancé.</p>
+    </div></section>
+
+    <section><p class="overline">Unités</p><div class="card">
+      <p class="body2">Choisissez l'affichage des distances, poids, tailles, températures et de l'Effort. Vos données sont toujours stockées de la même façon : seul l'affichage change.</p>
+      <div>
+        ${segRow("Système de mesure","unit",[["metric","Métrique"],["imperial","Impérial"]],S.unit)}
+        ${segRow("Température","temp",[["match","Auto"],["c","°C"],["f","°F"]],S.temp)}
+        ${segRow("Échelle d'Effort","effort",[["100","0–100"],["21","0–21"]],S.effort)}
+      </div>
+      <div class="note info" aria-live="polite">${I.info}<span>Aperçu avec vos valeurs : ${esc(fmtWeight())} · ${esc(fmtHeight())} · ${tu} · Effort sur ${S.effort==="100"?"0–100":"0–21"}. La conversion d'Effort entre échelles n'est pas simulée.</span></div>
+    </div></section>
+  </main>`;
+}
+
+function deviceCard(d){
+  const isActive = d.status==="active", arch = d.status==="archived";
+  const live = isActive && S.connected;
+  const caps = kindCaps[d.kind];
+  let pill;
+  if(arch) pill='<span class="pill"><i></i>Retiré</span>';
+  else if(isActive) pill=`<span class="pill pos ${live?"pulse":""}"><i></i>${live?"Active · Live":"Active"}</span>`;
+  else pill='<span class="pill"><i></i>Appairé</span>';
+  const seen = arch?"Retiré · données conservées":live?"Connectée maintenant":`Vue pour la dernière fois ${isActive?"il y a 3 h":"hier"}`;
+  const fw = live&&d.fw?` · FW ${esc(d.fw)}`:"";
+  const open = menuOpen===d.id;
+  const items = arch
+    ? `<button role="menuitem" data-act="makeActive" data-id="${d.id}">${I.bolt.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}Rendre active</button>
+       <button role="menuitem" data-act="rename" data-id="${d.id}">${I.edit.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}Renommer</button><hr>
+       <button role="menuitem" class="d" data-act="delData" data-id="${d.id}">${I.trash.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}Supprimer les données de cet appareil…</button>`
+    : `${isActive?"":`<button role="menuitem" data-act="makeActive" data-id="${d.id}">${I.bolt.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}Rendre active</button>`}
+       <button role="menuitem" data-act="rename" data-id="${d.id}">${I.edit.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}Renommer</button><hr>
+       <button role="menuitem" class="d" data-act="remove" data-id="${d.id}">${I.minus.replace('<svg','<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}Retirer</button>`;
+  let bat="";
+  if(live && S.battery!=null) bat=`<div class="tube" role="img" aria-label="Batterie ${S.battery} %, ${batteryWord(S.battery)}"><span>Batterie</span><span class="trk"><span class="fill" style="width:${S.battery}%;display:block"></span></span><b>${S.battery} %</b><span class="pill ${batteryTone(S.battery)}"><i></i>${batteryWord(S.battery)}</span></div>`;
+  else if(isActive) bat=`<div class="tube"><span>Batterie</span><b style="text-align:left">—</b><span>${live?"non rapportée":"inconnue hors connexion"}</span></div>`;
+  return `<article class="card ${arch?"dim":""}" ${isActive?'style="background:rgba(13,14,20,.8);border:1px solid rgba(255,255,255,.11)"':""} aria-label="${esc(d.name)}">
+    <div class="dev-top"><span class="ico" style="width:44px;height:44px">${I.strap}</span>
+      <div class="tx"><h3>${esc(d.name)}</h3><p>${kindModel[d.kind]}</p></div>${pill}
+      <div class="menu-wrap"><button class="icon-btn" style="width:48px;height:48px;margin:-6px -8px 0 0" data-act="menu" data-id="${d.id}" aria-haspopup="menu" aria-expanded="${open}" aria-label="Actions de l'appareil ${esc(d.name)}" data-key="menu-${d.id}">${I.more.replace('<svg','<svg fill="var(--t2)"')}</button>
+      ${open?`<div class="menu" role="menu">${items}</div>`:""}</div>
+    </div>
+    <div class="cap-row">${I.heart.replace('<svg','<svg')}<span>${caps[0]}</span></div>
+    <div class="cap-row">${I.bolt}<span>${caps[1]}</span></div>
+    <p class="cap">${caps[2]}</p>
+    ${bat}
+    <p class="cap">${seen}${fw}</p>
+  </article>`;
+}
+
+function devicesView(){
+  const a = active();
+  const list = S.devices.filter(d=>d.status!=="archived");
+  const removed = S.devices.filter(d=>d.status==="archived");
+  let syncBlock="";
+  if(a){
+    let head, sub="";
+    if(S.syncing){ head=`<span class="pill pulse"><i></i>Synchronisation en cours…</span>`; sub=`${S.chunks} paquets reçus`; }
+    else if(S.syncError){ head=`<span class="pill crit"><i></i>Synchronisation échouée</span>`; sub=esc(S.errorMsg||"Connexion interrompue pendant le transfert (exemple)."); }
+    else if(!S.connected){ head=`<span class="pill"><i></i>Sangle non connectée</span>`; sub=`Dernière synchronisation terminée : ${S.lastSync}`; }
+    else { head=`<span class="pill pos"><i></i>Synchronisation terminée</span>`; sub=`Dernière synchronisation terminée : ${S.lastSync}`; }
+    const helper = canSync()?"" : (S.syncing?"":!S.connected?"Rapprochez la sangle ou lancez la recherche pour pouvoir synchroniser.":"");
+    syncBlock=`<section><p class="overline">Synchronisation</p><div class="card">
+      <div>${head}</div>
+      <p class="body2" style="font-size:15px">${sub}</p>
+      <p class="cap">Cette heure marque la fin d'un transfert. Elle ne prouve pas qu'une nuit soit arrivée : « données jusqu'à » et « nuit détectée » seront affichés séparément (à implémenter).</p>
+      <button class="btn primary full" data-act="sync" data-key="sync" ${canSync()?"":"disabled"}>${S.syncError?"Réessayer":"Synchroniser maintenant"}</button>
+      ${helper?`<p class="cap2">${helper}</p>`:""}
+    </div></section>
+    <section><p class="overline">Connexion de la sangle</p><div class="card">
+      <div><span class="pill ${strapTone()} ${S.connected?"pulse":""}"><i></i>${strapTitle()}</span></div>
+      <p class="body2">${strapDetail()}</p>
+      <div class="btns">
+        <button class="btn primary" data-act="rescan" data-key="rescan" ${S.scanning?"disabled":""}>${I.refresh}${S.scanning?"Recherche…":"Relancer la recherche"}</button>
+        <button class="btn sec" data-act="disconnect" data-key="disconnect" ${(S.connected||S.bonded)?"":"disabled"}>${I.cancel}Déconnecter</button>
+      </div>
+      <p class="cap">« Déconnecter » coupe la liaison Bluetooth maintenant ; elle ne retire pas l'appareil de NOOP (voir « Retirer » dans le menu ⋮ de la carte).</p>
+    </div></section>`;
+  }
+  return `${bar("Appareils",true)}
+  <main>
+    <div><h2 class="title1">Appareils</h2><p class="sub">Appairez et gérez les sangles dont NOOP lit les données.</p></div>
+    ${a?"":`<div class="note">${I.warn}<span><b>Aucun appareil actif.</b> Aucune donnée ne sera lue tant qu'une sangle n'est pas rendue active ou appairée.</span></div>`}
+    ${syncBlock}
+    <section><p class="overline">${a?"Appareil actif et appairés":"Appareils appairés"}</p><div style="display:flex;flex-direction:column;gap:var(--gap)">
+      ${list.length?list.map(deviceCard).join(""):'<p class="body2">Aucun appareil appairé.</p>'}
+      <button class="btn primary full" data-act="add" style="min-height:56px">${I.plus}Ajouter un appareil</button>
+    </div></section>
+    ${removed.length?`<section><p class="overline">Retirés</p><div style="display:flex;flex-direction:column;gap:var(--gap)">${removed.map(deviceCard).join("")}</div></section>`:""}
+    <p class="cap" style="text-align:center">WHOOP est la sangle principale, pleinement prise en charge. Les autres sangles FC sont un ajout précoce : fréquence cardiaque et VFC en direct, sans les données de sommeil et de récupération WHOOP.</p>
+  </main>
+  <details class="demo"><summary>Simulation (hors interface réelle)</summary><div class="grid">
+    <label>État de l'appareil actif<select data-act="simConn">
+      ${[["live","Liée et connectée"],["idle","Liée, non connectée"],["none","Non appairée"],["hand","Connectée, appairage en cours"]].map(([v,t])=>`<option value="${v}" ${simConnVal()===v?"selected":""}>${t}</option>`).join("")}</select></label>
+    <label>Batterie rapportée<select data-act="simBat">
+      ${[["76","76 %"],["22","22 % (faible)"],["12","12 % (très faible)"],["null","Non rapportée"]].map(([v,t])=>`<option value="${v}" ${String(S.battery)===v?"selected":""}>${t}</option>`).join("")}</select></label>
+    <label class="chk" style="flex-direction:row;align-items:center"><input type="checkbox" data-act="simErr" ${S.failNext?"checked":""}> La prochaine synchronisation échoue</label>
+  </div></details>`;
+}
+const simConnVal = ()=> S.bonded&&S.connected?"live":S.bonded?"idle":S.connected?"hand":"none";
+
+function render(){
+  const r = routeOf();
+  menuOpen = r==="devices"?menuOpen:null;
+  const demoOpen=!!(root.querySelector("details.demo")||{}).open;
+  root.innerHTML = r==="profile"?profileView():r==="devices"?devicesView():homeView();
+  const dm=root.querySelector("details.demo"); if(dm&&demoOpen) dm.open=true;
+  document.title = "NOOP · "+({home:"Paramètres",profile:"Profil et unités",devices:"Appareils"}[r]);
+  if(focusKey){ const el=root.querySelector(`[data-key="${CSS.escape(focusKey)}"]`); if(el) el.focus(); focusKey=null; }
+}
+
+/* ---------- toast ---------- */
+let tt;
+function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(tt); tt=setTimeout(()=>t.classList.remove("on"),3200); }
+
+/* ---------- calques (dialogues / feuilles) ---------- */
+const layer = document.getElementById("layer");
+let layerReturn = null;
+function openLayer(html, init){
+  layerReturn = document.activeElement;
+  layer.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
+  layer.classList.add("on");
+  const dlg = layer.firstElementChild;
+  (dlg.querySelector("[data-autofocus]")||dlg).focus();
+  init && init(dlg);
+}
+function closeLayer(){
+  if(!layer.classList.contains("on")) return;
+  clearTimeout(addTimer);
+  layer.classList.remove("on"); layer.innerHTML="";
+  if(layerReturn && document.contains(layerReturn)) layerReturn.focus();
+  layerReturn=null;
+}
+layer.addEventListener("click",e=>{ if(e.target===layer) closeLayer(); });
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape"){ if(layer.classList.contains("on")) closeLayer(); else if(menuOpen){ menuOpen=null; render(); } }
+  if(e.key==="Tab" && layer.classList.contains("on")){
+    const f=[...layer.querySelectorAll("button,input,select,[tabindex]:not([tabindex='-1'])")].filter(x=>!x.disabled);
+    if(!f.length) return; const first=f[0], last=f[f.length-1];
+    if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); }
+    else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); }
+  }
+});
+
+/* dialogue de confirmation (confirm / destructif, case « j'ai compris » facultative) */
+function confirmDlg({title,body,confirmLabel,destructive=false,check=null,onConfirm,cancelLabel="Annuler"}){
+  openLayer(`<h2>${esc(title)}</h2>${body}
+    ${check?`<label class="chk"><input type="checkbox" id="ck"><span>${check}</span></label>`:""}
+    <div class="btns" style="flex-direction:column-reverse">
+      <button class="btn ter" data-x="cancel" ${check?"":"data-autofocus"}>${cancelLabel}</button>
+      <button class="btn ${destructive?"danger":"primary"}" data-x="ok" ${check?"disabled":""}>${esc(confirmLabel)}</button>
+    </div>`,dlg=>{
+      const ok=dlg.querySelector('[data-x="ok"]'), ck=dlg.querySelector("#ck");
+      if(ck){ ck.addEventListener("change",()=>{ ok.disabled=!ck.checked; }); ck.setAttribute("data-autofocus",""); ck.focus(); }
+      dlg.querySelector('[data-x="cancel"]').onclick=closeLayer;
+      ok.onclick=()=>{ if(ok.disabled) return; closeLayer(); onConfirm(); };
+    });
+}
+
+/* ---------- actions métier (simulées) ---------- */
+const byId = id=>S.devices.find(d=>d.id===id);
+const hhmm = ()=>new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+
+function stepField(f,dir){
+  const imp = S.unit==="imperial";
+  switch(f){
+    case "age": S.age=clamp(S.age+dir,13,100); break;
+    case "weight":
+      if(imp){ const lb=Math.round(S.weightKg*LB_PER_KG); S.weightKg=clamp((lb+dir)/LB_PER_KG,30,250); }
+      else S.weightKg=clamp(Math.round((S.weightKg+0.5*dir)*2)/2,30,250);
+      break;
+    case "height":
+      if(imp){ const t=Math.round(S.heightCm/CM_PER_IN); S.heightCm=clamp((t+dir)*CM_PER_IN,120,230); }
+      else S.heightCm=clamp(Math.round(S.heightCm)+dir,120,230);
+      break;
+    case "waist":
+      if(S.waistCm<=0){ if(dir>0) S.waistCm=WAIST_SEED; }
+      else if(imp){ S.waistCm=clamp((Math.round(S.waistCm/CM_PER_IN)+dir)*CM_PER_IN,WAIST_SEED-30,200); }
+      else S.waistCm=clamp(Math.round(S.waistCm)+dir,WAIST_SEED-30,200);
+      break;
+    case "hrmax":
+      if(S.hrMax===0){ if(dir>0) S.hrMax=hrAuto(); }   // proposition : partir de la valeur auto (le code actuel passe 0 → 1)
+      else S.hrMax=clamp(S.hrMax+dir,0,230);
+      break;
+  }
+}
+
+let syncTok=0, addTimer=null;
+function startSync(){
+  if(!canSync()) return;
+  const tok=++syncTok, failing=S.failNext;
+  S.failNext=false; S.syncError=false; S.syncing=true; S.chunks=0; render();
+  const iv=setInterval(()=>{
+    if(tok!==syncTok){ clearInterval(iv); return; }
+    S.chunks+=3;
+    if(routeOf()==="devices") render();
+    if(S.chunks>=12){
+      clearInterval(iv); S.syncing=false;
+      if(failing){ S.syncError=true; S.errorMsg="Connexion interrompue pendant le transfert (exemple)."; }
+      else S.lastSync=hhmm();
+      if(routeOf()==="devices"){ render(); }
+    }
+  },450);
+}
+
+function rescan(){
+  if(S.scanning) return;
+  S.scanning=true; render();
+  setTimeout(()=>{ S.scanning=false; if(active()){ S.bonded=true; S.connected=true; } render(); toast(active()?"Sangle retrouvée (simulation)":"Aucun appareil actif à reconnecter"); },1800);
+}
+
+function renameDlg(id){
+  const d=byId(id);
+  openLayer(`<h2>Renommer l'appareil</h2><input type="text" id="nm" maxlength="24" value="${esc(d.name)}" aria-label="Nom de l'appareil" placeholder="Nom" data-autofocus>
+    <p class="cap">Change le nom affiché dans NOOP uniquement. Le nom Bluetooth de la sangle n'est pas modifié.</p>
+    <div class="btns" style="flex-direction:column-reverse"><button class="btn ter" data-x="c">Annuler</button><button class="btn primary" data-x="s">Enregistrer</button></div>`,dlg=>{
+    const nm=dlg.querySelector("#nm"); nm.select();
+    const save=()=>{ const v=nm.value.trim(); if(!v) return; d.name=v; closeLayer(); focusKey="menu-"+id; render(); };
+    dlg.querySelector('[data-x="s"]').onclick=save; dlg.querySelector('[data-x="c"]').onclick=closeLayer;
+    nm.addEventListener("keydown",e=>{ if(e.key==="Enter") save(); });
+  });
+}
+
+function makeActiveDlg(id){
+  const d=byId(id), cur=active();
+  confirmDlg({title:"Rendre cette sangle active ?",
+    body:`<p>${esc(d.name)} fournira désormais vos données en direct. L'historique de ${esc(cur?cur.name:"votre sangle actuelle")} reste intact : seuls les nouveaux jours viendront de ${esc(d.name)}.</p>
+      <div class="note">${I.warn}<span>Une seule sangle est active à la fois. ${esc(cur?cur.name:"L'actuelle")} repasse en « Appairé » et NOOP ne s'y connecte plus.</span></div>`,
+    confirmLabel:"Rendre active",
+    onConfirm:()=>{
+      if(cur) cur.status="paired";
+      d.status="active";
+      if(!(d.kind==="whoop4"||d.kind==="whoop5")) {}
+      syncTok++; S.syncing=false; S.bonded=false; S.connected=false; S.battery=null;   // nouvel appareil : pas encore connecté
+      render(); toast(`${d.name} est active. Recherche de la sangle à lancer.`);
+    }});
+}
+
+function removeDlg(id){
+  const d=byId(id), isActive=d.status==="active";
+  const others=S.devices.filter(x=>x.id!==id&&x.status!=="archived");
+  confirmDlg({title:"Retirer cet appareil ?",
+    body:`<p>Retirer ${esc(d.name)} ? NOOP cessera de s'y connecter. Les données déjà enregistrées sont conservées et vous pourrez le rajouter à tout moment.</p>
+      ${isActive?`<div class="note crit">${I.warn}<span><b>C'est votre appareil actif.</b> Conséquences immédiates :</span></div>
+      <ul class="ul"><li>la liaison Bluetooth est coupée et NOOP ne cherchera plus cette sangle ;</li>
+        <li>plus de synchronisation, de batterie ni d'état de sangle tant qu'aucune sangle n'est active ;</li>
+        <li>les scores qui dépendent de nouvelles nuits (sommeil, récupération) cesseront de se mettre à jour ;</li>
+        <li>${others.length?"vous devrez choisir une autre sangle active juste après.":"aucune autre sangle n'est appairée : vous n'aurez plus aucune source en direct."}</li></ul>`:""}
+      <p class="cap">« Retirer » ne supprime pas l'historique et ne désappaire pas la sangle côté téléphone. Pour tout effacer, utilisez ensuite « Supprimer les données de cet appareil… ».</p>`,
+    confirmLabel:"Retirer", destructive:true,
+    check:isActive?"J'ai compris : ma sangle active ne sera plus lue.":null,
+    onConfirm:()=>{
+      d.status="archived";
+      if(isActive){ syncTok++; S.connected=false; S.bonded=false; S.battery=null; S.syncing=false; S.scanning=false; }
+      render();
+      const rest=S.devices.filter(x=>x.status!=="archived");
+      if(isActive && rest.length) pickActiveDlg(); else toast(`${d.name} retiré. Données conservées.`);
+    }});
+}
+
+function pickActiveDlg(){
+  const rest=S.devices.filter(x=>x.status!=="archived");
+  openLayer(`<h2>Choisir une nouvelle sangle active</h2>
+    <p>Vous avez retiré votre sangle active. Choisissez quelle sangle appairée fournit vos données en direct, ou n'en laissez aucune et appairez-en une plus tard.</p>
+    ${rest.map((d,i)=>`<label class="opt"><input type="radio" name="pk" value="${d.id}" ${i===0?"data-autofocus checked":""}><span>${esc(d.name)}<br><span class="cap">${kindModel[d.kind]}</span></span></label>`).join("")}
+    <div class="btns" style="flex-direction:column-reverse"><button class="btn ter" data-x="n">N'en laisser aucune</button><button class="btn primary" data-x="p">Choisir</button></div>`,dlg=>{
+    dlg.querySelector('[data-x="n"]').onclick=()=>{ closeLayer(); toast("Aucune sangle active."); };
+    dlg.querySelector('[data-x="p"]').onclick=()=>{
+      const v=dlg.querySelector("input[name=pk]:checked"); if(!v) return;
+      byId(v.value).status="active"; closeLayer(); render(); toast("Sangle active mise à jour. Recherche à lancer.");
+    };
+  });
+}
+
+function delDataDlg(id){
+  const d=byId(id);
+  confirmDlg({title:"Supprimer toutes les données de cet appareil ?",
+    body:`<p>Cela supprime définitivement toutes les données enregistrées depuis ${esc(d.name)}. Cette action ne peut pas être annulée.</p>
+      <div class="note crit">${I.warn}<span>Sommeil, récupération, effort et tendances calculés à partir de cet appareil disparaîtront de NOOP. Pensez à faire une sauvegarde avant.</span></div>`,
+    confirmLabel:"Supprimer les données", destructive:true,
+    check:"Je comprends que c'est irréversible.",
+    onConfirm:()=>{ S.devices=S.devices.filter(x=>x.id!==id); render(); toast("Appareil et données supprimés (simulation)."); }});
+}
+
+function addDlg(){
+  openLayer(`<h2>Ajouter un appareil</h2>
+    <p>Choisissez le type d'appareil à appairer.</p>
+    <label class="opt"><input type="radio" name="ty" value="whoop4" checked data-autofocus><span>WHOOP 4.0<br><span class="cap">Prise en charge complète</span></span></label>
+    <label class="opt"><input type="radio" name="ty" value="whoop5"><span>WHOOP 5.0 / MG<br><span class="cap">Partiellement expérimental</span></span></label>
+    <label class="opt"><input type="radio" name="ty" value="hr"><span>Sangle de fréquence cardiaque<br><span class="cap">Expérimental · FC et VFC en direct uniquement</span></span></label>
+    <label class="opt off" aria-disabled="true"><input type="radio" disabled><span>Autres appareils<br><span class="cap">Bientôt · non disponible</span></span></label>
+    <div class="note">${I.warn}<span>Avant de continuer : chargez la sangle, mettez-la au poignet et assurez-vous que l'app WHOOP officielle n'y est pas connectée. Ajouter un appareil ne remplace pas votre sangle actuelle : elle reste active tant que vous ne changez pas.</span></div>
+    <div class="btns" style="flex-direction:column-reverse"><button class="btn ter" data-x="c">Annuler</button><button class="btn primary" data-x="go">Rechercher</button></div>`,dlg=>{
+    dlg.querySelector('[data-x="c"]').onclick=closeLayer;
+    dlg.querySelector('[data-x="go"]').onclick=()=>{
+      const kind=dlg.querySelector("input[name=ty]:checked").value;
+      dlg.innerHTML=`<h2>Recherche en cours…</h2><p role="status">Recherche d'un appareil à proximité (simulation, aucune vraie recherche Bluetooth).</p><div class="btns"><button class="btn sec full" data-x="c2">Annuler</button></div>`;
+      const t=addTimer=setTimeout(()=>{
+        const id="d"+(S.seq++);
+        const nm = kind==="hr"?"Sangle FC "+id:"WHOOP "+id;
+        S.devices.push({id,name:nm+" (exemple)",kind,status:S.devices.some(x=>x.status==="active")?"paired":"active",fw:kind==="hr"?null:"démo-1.0"});
+        if(S.devices.find(x=>x.id===id).status==="active"){ S.bonded=true; S.connected=true; S.battery=64; }
+        closeLayer(); render(); toast("Appareil appairé (simulation).");
+      },1600);
+      dlg.querySelector('[data-x="c2"]').onclick=()=>{ clearTimeout(t); closeLayer(); };
+    };
+  });
+}
+
+/* ---------- événements ---------- */
+root.addEventListener("click",e=>{
+  const el=e.target.closest("[data-act]"); if(!el){ if(menuOpen){ menuOpen=null; render(); } return; }
+  const act=el.dataset.act, id=el.dataset.id;
+  if(act!=="menu" && menuOpen){ menuOpen=null; }
+  switch(act){
+    case "go": go(el.dataset.arg); break;
+    case "close": closeView(); break;
+    case "home-x": toast("Retour à Accueil (hors prototype)"); break;
+    case "stub": toast(`Hors prototype · ouvre « ${el.dataset.arg} »`); break;
+    case "step": focusKey=el.dataset.key; stepField(el.dataset.f,+el.dataset.d); render(); break;
+    case "seg": {
+      focusKey=el.dataset.key; const f=el.dataset.f, v=el.dataset.v;
+      if(f==="sex") S.sex=v; else if(f==="unit") S.unit=v; else if(f==="temp") S.temp=v; else if(f==="effort") S.effort=v;
+      render(); break;
+    }
+    case "pick": document.getElementById("file").click(); break;
+    case "clearPhoto": if(S.photo){ URL.revokeObjectURL(S.photo); S.photo=null; } focusKey=null; render(); toast("Photo retirée"); break;
+    case "menu": menuOpen = menuOpen===id?null:id; focusKey="menu-"+id; render();
+      if(menuOpen){ const m=root.querySelector(".menu button"); m&&m.focus(); } break;
+    case "makeActive": menuOpen=null; render(); makeActiveDlg(id); break;
+    case "rename": menuOpen=null; render(); renameDlg(id); break;
+    case "remove": menuOpen=null; render(); removeDlg(id); break;
+    case "delData": menuOpen=null; render(); delDataDlg(id); break;
+    case "add": addDlg(); break;
+    case "sync": focusKey="sync"; startSync(); break;
+    case "rescan": focusKey="rescan"; rescan(); break;
+    case "disconnect": focusKey="disconnect"; syncTok++; S.connected=false; S.syncing=false; render(); toast("Sangle déconnectée. Elle reste appairée."); break;
+  }
+});
+root.addEventListener("change",e=>{
+  const el=e.target;
+  if(el.id==="file" && el.files[0]){
+    if(S.photo) URL.revokeObjectURL(S.photo);
+    S.photo=URL.createObjectURL(el.files[0]); render(); toast("Photo choisie (non enregistrée)");
+  }
+  const act=el.dataset.act;
+  if(act==="simConn"){ syncTok++; S.syncing=false; const v=el.value; S.bonded=v==="live"||v==="idle"; S.connected=v==="live"||v==="hand"; render(); }
+  if(act==="simBat"){ S.battery=el.value==="null"?null:+el.value; render(); }
+  if(act==="simErr"){ S.failNext=el.checked; S.syncError=false; render(); }
+});
+render();
+</script>
+</body>
+</html>

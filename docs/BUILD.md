@@ -269,7 +269,7 @@ Notes:
 
 Android ships as a **full, native client** — a separate Kotlin/Gradle module rather than a port of
 the Swift app. It lives under **`android/`** with its own `README`, and a pre-built APK
-(`NOOP-vX.apk`) is published in [Releases](https://github.com/ParthJadhav/noop/releases). A sample-data **demo** flavour still
+(`NOOP-vX.apk`) is published in [Releases](https://github.com/MatB57/noop/releases). A sample-data **demo** flavour still
 exists for exploring every screen with no strap, but it's now **build-from-source only**
 (`./gradlew assembleDemoDebug`) — it is no longer published as a release asset.
 
@@ -285,6 +285,33 @@ The Android app re-implements the same wire protocol against Android's BLE stack
 facts in `WhoopProtocol/Resources/whoop_protocol.json` are language-agnostic). Build and run
 instructions live in **`android/README.md`** — open the `android/` directory in Android Studio, let
 Gradle sync, and run on a device with Bluetooth (an emulator cannot reach a physical strap).
+
+### Android release
+
+The GitHub Actions workflow `.github/workflows/release.yml` starts on a pushed tag matching `v*`
+or through `workflow_dispatch`. Both trigger Android; Apple artifacts are opt-in on manual runs and
+are skipped for version tags. The Android job runs `./gradlew testFullDebugUnitTest` before signing and building
+the `full` release APK. Any test failure prevents publication.
+
+Before a release, increment both `versionName` and `versionCode` in
+`android/app/build.gradle.kts`. For a tag run, the tag without its leading `v` must exactly match
+the APK's `versionName`; the workflow checks this. For a manual run, the workflow takes the release
+version from `MARKETING_VERSION` in `project.yml`, so keep that value consistent with Android's
+`versionName`. The workflow also requires the APK's `versionCode` to be greater than the one in the
+APK attached to the current GitHub `latest` release. It fails if it cannot retrieve and inspect
+that APK.
+
+The release job requires these repository Actions secrets, supplied by name only:
+`ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and
+`ANDROID_KEY_PASSWORD`. The keystore must be the same stable signing key used for the preceding
+release. The workflow compares its certificate with the APK from `latest`; Android only accepts
+an in-place update when the signing certificate matches. Do not publish a release APK signed with
+the local debug fallback from Gradle.
+
+The Android asset is named `NOOP-v<version>.apk`. The app's integrated updater checks the GitHub
+`latest` release and hands the downloaded APK to Android's package installer. Depending on the
+Android version and device settings, the user may need to authorize NOOP to install unknown apps
+before Android will complete that update.
 
 > The macOS app remains the reference implementation; the shared packages define the protocol,
 > storage, analytics, and import behavior every client matches.

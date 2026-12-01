@@ -104,10 +104,11 @@ private fun pointsFor(
     height: Float,
     topPad: Float,
     bottomPad: Float,
+    xFractions: List<Float>? = null,
 ): List<Offset> {
     val clean = values.filter { it.isFinite() }
     if (clean.size < 2 || width <= 0f || height <= 0f) return emptyList()
-    return pointsFor(clean, width, height, topPad, bottomPad, clean.min(), clean.max())
+    return pointsFor(clean, width, height, topPad, bottomPad, clean.min(), clean.max(), xFractions)
 }
 
 private fun pointsFor(
@@ -118,6 +119,7 @@ private fun pointsFor(
     bottomPad: Float,
     minV: Double,
     maxV: Double,
+    xFractions: List<Float>? = null,
 ): List<Offset> {
     if (values.size < 2 || width <= 0f || height <= 0f) return emptyList()
 
@@ -126,7 +128,8 @@ private fun pointsFor(
     val stepX = if (values.size > 1) width / (values.size - 1) else width
 
     return values.mapIndexed { i, v ->
-        val x = stepX * i
+        val x = xFractions?.getOrNull(i)?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)?.times(width)
+            ?: stepX * i
         val norm = if (span > 0.0) ((v - minV) / span).toFloat() else 0.5f
         val y = topPad + (1f - norm) * usableH
         Offset(x, y)
@@ -214,43 +217,57 @@ fun LineChart(
     // the 0-21 scale) pass their axis formatter so the label can't leak the stored scale as a bare
     // unconverted number. Default null keeps every other caller byte-identical.
     formatValue: ((Double) -> String)? = null,
+    // Optional time-proportional x coordinates and line breaks, used by sparse time-series such as HR.
+    // Fractions must align with values and lie within 0..1; break indices start a new segment.
+    xFractions: List<Float>? = null,
+    breakBeforeIndices: Set<Int> = emptySet(),
+    formatIndexValue: ((Int, Double) -> String)? = null,
+    yRange: ClosedFloatingPointRange<Double>? = null,
 ) {
-    val cleanValues = remember(values) { values.filter { it.isFinite() } }
-    var selectedIndex by remember(cleanValues) { mutableIntStateOf(-1) }
+    val finiteValueIndices = remember(values) { values.indices.filter { values[it].isFinite() } }
+    val cleanValues = remember(values, finiteValueIndices) { finiteValueIndices.map(values::get) }
+    val cleanXFractions = remember(xFractions, values, finiteValueIndices) {
+        xFractions
+            ?.takeIf { fractions -> fractions.size == values.size }
+            ?.let { fractions -> finiteValueIndices.map { fractions[it] } }
+            ?.takeIf { fractions -> fractions.all { it.isFinite() && it in 0f..1f } }
+    }
+    val cleanBreaks = remember(breakBeforeIndices, finiteValueIndices) {
+        buildSet {
+            finiteValueIndices.forEachIndexed { cleanIndex, sourceIndex ->
+                if (cleanIndex > 0 && sourceIndex != finiteValueIndices[cleanIndex - 1] + 1) add(cleanIndex)
+                if (sourceIndex in breakBeforeIndices && cleanIndex > 0) add(cleanIndex)
+            }
+        }
+    }
+    val minY = yRange?.start ?: cleanValues.minOrNull() ?: 0.0
+    val maxY = yRange?.endInclusive ?: cleanValues.maxOrNull() ?: 1.0
+    var selectedIndex by remember(cleanValues, cleanXFractions) { mutableIntStateOf(-1) }
+    fun nearestChartIndex(x: Float, width: Float): Int? =
+        if (cleanXFractions == null) nearestIndexForX(cleanValues.size, width, x)
+        else nearestIndexForFractions(cleanXFractions, width, x, cleanBreaks)
     val interactiveModifier = if (selectionEnabled) {
         Modifier
-            .pointerInput(cleanValues) {
+            .pointerInput(cleanValues, cleanXFractions) {
                 detectTapGestures(
                     onTap = { offset ->
                         if (cleanValues.size >= 2 && size.width > 0) {
-                            selectedIndex = nearestIndexForX(
-                                count = cleanValues.size,
-                                width = size.width.toFloat(),
-                                x = offset.x,
-                            )
+                            selectedIndex = nearestChartIndex(offset.x, size.width.toFloat()) ?: -1
                         }
                     },
                 )
             }
             .then(
                 if (dragSelectionEnabled) {
-                    Modifier.pointerInput(cleanValues) {
+                    Modifier.pointerInput(cleanValues, cleanXFractions) {
                         detectHorizontalDragGestures(
                             onDragStart = { start ->
                                 if (cleanValues.size < 2 || size.width <= 0f) return@detectHorizontalDragGestures
-                                selectedIndex = nearestIndexForX(
-                                    count = cleanValues.size,
-                                    width = size.width.toFloat(),
-                                    x = start.x,
-                                )
+                                selectedIndex = nearestChartIndex(start.x, size.width.toFloat()) ?: -1
                             },
                             onHorizontalDrag = { change, _ ->
                                 if (cleanValues.size < 2 || size.width <= 0f) return@detectHorizontalDragGestures
-                                selectedIndex = nearestIndexForX(
-                                    count = cleanValues.size,
-                                    width = size.width.toFloat(),
-                                    x = change.position.x,
-                                )
+                                selectedIndex = nearestChartIndex(change.position.x, size.width.toFloat()) ?: -1
                                 change.consume()
                             },
                         )
@@ -303,17 +320,25 @@ fun LineChart(
                     val strokePx = 2.5f
                     val topPad = strokePx + 4f
                     val bottomPad = strokePx + 4f
-                    val pts = pointsFor(cleanValues, size.width, size.height, topPad, bottomPad)
+                    val pts = pointsFor(cleanValues, size.width, size.height, topPad, bottomPad, minY, maxY, cleanXFractions)
                     if (pts.isEmpty()) {
                         onDrawBehind { drawBaseline() }
                     } else {
                         val fillPath = if (fill) {
                             Path().apply {
-                                moveTo(pts.first().x, size.height)
-                                lineTo(pts.first().x, pts.first().y)
-                                for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-                                lineTo(pts.last().x, size.height)
-                                close()
+                                var segmentStart = 0
+                                for (i in 1..pts.size) {
+                                    if (i == pts.size || i in cleanBreaks) {
+                                        if (i - segmentStart >= 2) {
+                                            moveTo(pts[segmentStart].x, size.height)
+                                            lineTo(pts[segmentStart].x, pts[segmentStart].y)
+                                            for (j in segmentStart + 1 until i) lineTo(pts[j].x, pts[j].y)
+                                            lineTo(pts[i - 1].x, size.height)
+                                            close()
+                                        }
+                                        segmentStart = i
+                                    }
+                                }
                             }
                         } else {
                             null
@@ -333,7 +358,10 @@ fun LineChart(
                         }
                         val linePath = Path().apply {
                             moveTo(pts.first().x, pts.first().y)
-                            for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+                            for (i in 1 until pts.size) {
+                                if (i in cleanBreaks) moveTo(pts[i].x, pts[i].y)
+                                else lineTo(pts[i].x, pts[i].y)
+                            }
                         }
                         val lineStroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
                         onDrawBehind {
@@ -354,7 +382,7 @@ fun LineChart(
                         val strokePx = 2.5f
                         val topPad = strokePx + 4f
                         val bottomPad = strokePx + 4f
-                        val pts = pointsFor(cleanValues, size.width, size.height, topPad, bottomPad)
+                        val pts = pointsFor(cleanValues, size.width, size.height, topPad, bottomPad, minY, maxY, cleanXFractions)
                         if (selectedIndex in pts.indices) {
                             val p = pts[selectedIndex]
                             drawLine(
@@ -368,7 +396,8 @@ fun LineChart(
                             drawCircle(color = Palette.surfaceBase.copy(alpha = StrandAlpha.chartShadow), radius = 9f, center = p)
                             drawCircle(color = color, radius = 4.5f, center = p)
                             drawContext.canvas.nativeCanvas.apply {
-                                val label = lineChartSelectionLabel(cleanValues[selectedIndex], formatValue)
+                                val label = formatIndexValue?.invoke(selectedIndex, cleanValues[selectedIndex])
+                                    ?: lineChartSelectionLabel(cleanValues[selectedIndex], formatValue)
                                 drawText(label, 8f, 32f, markerPaint)
                             }
                         }
@@ -436,6 +465,22 @@ private fun nearestIndexForX(count: Int, width: Float, x: Float): Int {
     val clampedX = x.coerceIn(0f, width)
     val raw = (clampedX / step).roundToInt()
     return raw.coerceIn(0, count - 1)
+}
+
+internal fun nearestIndexForFractions(
+    fractions: List<Float>,
+    width: Float,
+    x: Float,
+    breakBeforeIndices: Set<Int> = emptySet(),
+): Int? {
+    if (fractions.isEmpty() || width <= 0f) return null
+    val target = (x / width).coerceIn(0f, 1f)
+    // A tap inside a missing-data interval must not be presented as the nearest real sample.
+    // Endpoints remain selectable, while the open space between broken segments has no value.
+    for (index in 1 until fractions.size) {
+        if (index in breakBeforeIndices && target > fractions[index - 1] && target < fractions[index]) return null
+    }
+    return fractions.indices.minByOrNull { index -> abs(fractions[index] - target) } ?: 0
 }
 
 /** The tap/drag pinpoint label: the caller's display formatter when supplied (#463), else the raw

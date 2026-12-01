@@ -1,6 +1,7 @@
 package com.noop.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -29,5 +30,14 @@ class ChartSelectionLabelTest {
         var seen: Double? = null
         lineChartSelectionLabel(41.5, { v -> seen = v; "x" })
         assertEquals(41.5, seen!!, 0.0)
+    }
+
+    @Test fun selectingInsideAMissingTimeGapReturnsNoSample() {
+        val fractions = listOf(0f, 0.1f, 0.7f, 0.8f, 1f)
+        val breaks = setOf(2)
+
+        assertNull(nearestIndexForFractions(fractions, 100f, 40f, breaks))
+        assertEquals(1, nearestIndexForFractions(fractions, 100f, 10f, breaks))
+        assertEquals(2, nearestIndexForFractions(fractions, 100f, 70f, breaks))
     }
 }

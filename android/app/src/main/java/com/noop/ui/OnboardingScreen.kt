@@ -982,8 +982,8 @@ private fun AppearanceStep() {
                         Text(
                             when (mode) {
                                 AppearanceMode.SYSTEM -> tr("Following your phone's light/dark setting.")
-                                AppearanceMode.LIGHT -> tr("Deep blue accent on warm paper.")
-                                AppearanceMode.DARK -> tr("Deep blue accent on a dark blue-grey canvas.")
+                                AppearanceMode.LIGHT -> tr("Warm yellow accent on a light surface.")
+                                AppearanceMode.DARK -> tr("Warm yellow accent on a near-black canvas.")
                             },
                             style = NoopType.footnote,
                             color = Palette.textTertiary,

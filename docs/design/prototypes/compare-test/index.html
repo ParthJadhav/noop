@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>NOOP – Comparer, Vue couplée, Centre de tests</title>
+<style>
+:root{
+  --base:#121518; --raised:#25292C; --overlay:#1C1F26; --inset:#1F2229;
+  --hair:#21304A; --hair2:#2E3C57;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --rest:#83A0B8; --effort:#4090E0; --charge:#03E095;
+  --warn:#F0A020; --crit:#E0662F; --pos:#03E095; --red:#E0463C; --yel:#F9DF4A;
+  --s1:#60A0E0; --s2:#4FC3D9; --s3:#B79CF2; --s4:#F0A020;
+  --r:16px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--base);color:var(--t1);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh;display:flex;justify-content:center}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{width:100%;max-width:430px;min-width:360px;padding:0 16px 40px;position:relative}
+.proto{position:sticky;top:0;z-index:20;background:var(--base);padding:10px 0 8px;border-bottom:1px solid var(--hair)}
+.proto small{display:block;color:var(--t3);font-size:11px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.tab{min-height:48px;border-radius:12px;background:var(--inset);color:var(--t2);font-size:13px;font-weight:600;padding:4px 6px;border:1px solid transparent}
+.tab[aria-selected=true]{background:rgba(96,160,224,.16);border-color:var(--accent);color:var(--t1)}
+.tab.dev[aria-selected=true]{background:rgba(240,160,32,.14);border-color:var(--warn)}
+.tab .sub{display:block;font-size:10px;font-weight:500;color:var(--t3)}
+h1{font-size:28px;line-height:1.15;margin:18px 0 4px;font-weight:700}
+.lead{color:var(--t2);margin-bottom:12px}
+h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--t3);margin:22px 0 8px;font-weight:700}
+.card{background:var(--raised);border-radius:var(--r);padding:16px;margin-bottom:12px;border:1px solid transparent}
+.card.dash{background:transparent;border:1px dashed var(--hair2)}
+.card h3{font-size:17px;margin-bottom:4px}
+.muted{color:var(--t2)} .faint{color:var(--t3);font-size:12px}
+.row{display:flex;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.tag{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;border:1px solid var(--hair2);color:var(--t2);white-space:nowrap}
+.tag.fict{border-color:var(--warn);color:var(--warn)}
+.tag.ok{border-color:var(--pos);color:var(--pos)}
+.tag.est{border-color:var(--s3);color:var(--s3)}
+.tag.warn{border-color:var(--warn);color:var(--warn)}
+.tag.crit{border-color:var(--crit);color:var(--crit)}
+.tag.todo{border-color:var(--accent);color:var(--accent)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--inset);padding:4px;border-radius:12px}
+.seg button{min-height:44px;border-radius:9px;font-size:13px;font-weight:600;color:var(--t2)}
+.seg button[aria-pressed=true]{background:var(--accent);color:#0b1220}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 6px 0 12px;border-radius:999px;background:var(--inset);border:1px solid var(--hair2);font-size:13px;max-width:100%}
+.chip i{width:12px;height:12px;border-radius:50%;flex:none}
+.chip .x{width:40px;height:40px;border-radius:50%;color:var(--t2);font-size:18px}
+.btn{min-height:48px;padding:0 16px;border-radius:12px;font-weight:600;background:var(--inset);border:1px solid var(--hair2);width:100%;text-align:center}
+.btn.primary{background:var(--accent);color:#0b1220;border-color:var(--accent)}
+.btn.danger{background:var(--crit);color:#160a04;border-color:var(--crit)}
+.btn.ghost{width:auto;background:none;border-color:transparent;color:var(--accent)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn.small{width:auto}
+.stack>*+*{margin-top:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.legend .li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--hair)}
+.legend .li:first-child{border-top:0}
+.legend .sw{width:22px;height:0;border-top:3px solid;flex:none}
+.num{font-variant-numeric:tabular-nums}
+.pair{border-top:1px solid var(--hair);padding:14px 0}
+.pair:first-child{border-top:0;padding-top:0}
+.rbig{font-size:26px;font-weight:700}
+.note{font-size:13px;color:var(--t2);background:var(--inset);border-left:3px solid var(--accent);border-radius:8px;padding:10px 12px;margin-top:10px}
+.note.warn{border-left-color:var(--warn)}
+.note.crit{border-left-color:var(--crit)}
+svg text{fill:var(--t3);font-size:10px}
+/* switch */
+.sw2{position:relative;width:52px;height:48px;flex:none}
+.sw2 .trk{position:absolute;left:0;top:10px;width:52px;height:28px;border-radius:14px;background:var(--hair2);transition:background .15s}
+.sw2 .knob{position:absolute;left:3px;top:13px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw2[aria-checked=true] .trk{background:var(--accent)}
+.sw2[aria-checked=true] .knob{transform:translateX(24px)}
+.sw2.warnsw[aria-checked=true] .trk{background:var(--warn)}
+.sw2:focus-visible{outline:2px solid var(--accent);border-radius:12px}
+/* sheet + dialog */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.scrim.mid{align-items:center;padding:16px}
+.sheet{background:var(--overlay);width:100%;max-width:430px;max-height:86vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px 24px}
+.dlg{background:var(--overlay);width:100%;max-width:400px;max-height:88vh;overflow:auto;border-radius:20px;padding:20px;border:1px solid var(--hair2)}
+.dlg.dev{border-color:var(--warn)}
+.dlg ul{margin:8px 0 0 18px;color:var(--t2);font-size:14px}
+.mrow{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;text-align:left;padding:8px 4px;border-top:1px solid var(--hair)}
+.mrow[disabled]{opacity:.5}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;max-width:398px;width:calc(100% - 32px);background:#0b0d10;border:1px solid var(--hair2);border-radius:12px;padding:12px 14px;font-size:13px;z-index:60}
+.devbar{background:repeating-linear-gradient(135deg,#2a2112 0 12px,#33280f 12px 24px);border:1px solid var(--warn);border-radius:12px;padding:10px 12px;margin:14px 0 4px;color:var(--warn);font-weight:700;font-size:13px}
+.crumb{color:var(--t3);font-size:12px;margin-top:10px}
+.log{font:12px/1.5 ui-monospace,Consolas,monospace;color:var(--t2);max-height:180px;overflow:auto;background:var(--inset);border-radius:10px;padding:10px}
+.bar{height:10px;border-radius:5px;background:var(--inset);overflow:hidden}
+.bar>span{display:block;height:100%}
+.band{display:grid;grid-template-columns:1fr auto;gap:8px;padding:10px 12px;border-radius:10px;background:var(--inset);border:1px solid transparent;font-size:14px;min-height:44px;align-items:center}
+.band.on{border-color:var(--charge);background:rgba(3,224,149,.08)}
+.ro{font-size:12px;color:var(--t3);margin-top:6px}
+select{background:var(--inset);color:var(--t1);border:1px solid var(--hair2);border-radius:10px;min-height:48px;padding:0 10px;font:inherit}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:359px){.app{padding:0 10px}}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="proto" aria-label="Vues du prototype">
+    <small>Prototype · données d’exemple fictives · rien n’est exécuté</small>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-view="compare">Comparer<span class="sub">route compare</span></button>
+      <button class="tab" role="tab" data-view="coupled">Vue couplée<span class="sub">route coupled_view</span></button>
+      <button class="tab dev" role="tab" data-view="test">Centre de tests<span class="sub">dév. · test_centre</span></button>
+    </div>
+  </nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div id="layer"></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+"use strict";
+/* ============ Données d'exemple FICTIVES (générées localement, déterministes) ============ */
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const R=rng(20261130), N=()=>{let u=0;for(let i=0;i<6;i++)u+=R();return(u-3)/0.7071};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const END=Date.UTC(2026,10,30), DAYS=120;
+const dayStr=i=>new Date(END-(DAYS-1-i)*864e5).toISOString().slice(0,10);
+const ord=s=>Math.round(Date.parse(s+"T00:00:00Z")/864e5);
+const raw={recovery:[],hrv:[],rhr:[],sleep_performance:[],sleep_total_min:[],sleep_deep_min:[],strain:[],steps_est:[],skin_temp:[],weight:[],mood:[]};
+for(let i=0;i<DAYS;i++){
+  const d=dayStr(i);
+  const sp=clamp(78+8*Math.sin(i/9)+N()*5,40,100);
+  const rec=clamp(52+(sp-78)*1.6+N()*11,5,99);
+  raw.sleep_performance.push([d,Math.round(sp)]);
+  raw.recovery.push([d,Math.round(rec)]);
+  raw.hrv.push([d,Math.round(clamp(58+(rec-52)*.55+N()*5,20,120))]);
+  raw.rhr.push([d,Math.round(clamp(57-(rec-52)*.08+N()*1.6,42,80))]);
+  raw.sleep_total_min.push([d,Math.round(clamp(415+(sp-78)*4+N()*22,240,600))]);
+  raw.sleep_deep_min.push([d,Math.round(clamp(80+(sp-78)*1.2+N()*10,20,160))]);
+  raw.strain.push([d,Math.round(clamp(46+N()*14,4,96)*10)/10]);
+  raw.steps_est.push([d,Math.round(clamp(7600+N()*2200,1500,16000))]);
+  raw.skin_temp.push([d,Math.round((33.7+N()*.35)*10)/10]);
+  if(i%17===4) raw.weight.push([d,Math.round((74.2+i*-.01+N()*.25)*10)/10]);
+  if(i%4===1) raw.mood.push([d,clamp(Math.round(3+(rec-52)/40+N()*.7),1,5)]);
+}
+/* catalogue (sous-ensemble fidèle de CompareCatalog; clés = clés réelles) */
+const SRC={"my-whoop":"WHOOP · my-whoop","apple-health":"Santé importée · apple-health","nutrition":"Import CSV nutrition","mood":"Journal NOOP (humeur)","noop-est":"Estimation NOOP"};
+const CATS=[["Charge","Charge"],["Rest","Repos (Rest)"],["Effort","Effort"],["Heart","Cœur"],["Health","Corps"],["Nutrition","Nutrition"],["Mind","Esprit"]];
+const M=[
+ {k:"recovery",t:"Charge",c:"Charge",u:"%",d:0,s:"my-whoop"},
+ {k:"hrv",t:"Variabilité FC (VFC)",c:"Charge",u:"ms",d:0,s:"my-whoop"},
+ {k:"rhr",t:"FC au repos",c:"Charge",u:"bpm",d:0,s:"my-whoop"},
+ {k:"skin_temp",t:"Température cutanée",c:"Charge",u:"°C",d:1,s:"my-whoop"},
+ {k:"sleep_performance",t:"Rest (performance du sommeil)",c:"Rest",u:"%",d:0,s:"my-whoop"},
+ {k:"sleep_total_min",t:"Temps endormi",c:"Rest",u:"min",d:0,s:"my-whoop"},
+ {k:"sleep_deep_min",t:"Sommeil profond",c:"Rest",u:"min",d:0,s:"my-whoop"},
+ {k:"strain",t:"Effort",c:"Effort",u:"/100",d:1,s:"my-whoop"},
+ {k:"steps_est",t:"Pas (estimés)",c:"Effort",u:"pas",d:0,s:"my-whoop",est:true,note:"Estimation NOOP, pas un comptage mesuré par la sangle."},
+ {k:"weight",t:"Poids",c:"Health",u:"kg",d:1,s:"apple-health"},
+ {k:"calories_in",t:"Calories ingérées",c:"Nutrition",u:"kcal",d:0,s:"nutrition"},
+ {k:"mood",t:"Humeur",c:"Mind",u:"/5",d:0,s:"mood"}
+];
+M.forEach(m=>{m.id=m.s+":"+m.k;m.rows=raw[m.k]||[]});
+const byId=id=>M.find(m=>m.id===id);
+const RANGES=[["W","7 j",7,"les 7 derniers jours"],["M","30 j",30,"30 jours"],["Q","3 mois",90,"3 mois"],["H","6 mois",180,"6 mois"],["Y","1 an",365,"1 an"],["A","Tout",null,"tout l’historique"]];
+const COLORS=["var(--s1)","var(--s2)","var(--s3)","var(--s4)"], HEX=["#60A0E0","#4FC3D9","#B79CF2","#F0A020"], DASH=["","6 3","2 3","9 3 2 3"];
+const DEFAULT_SEL=["my-whoop:recovery","my-whoop:sleep_performance","apple-health:weight"];
+
+/* ============ État ============ */
+const S={view:"compare",range:"Y",sel:DEFAULT_SEL.slice(),imperial:false,cur:null,
+  scen:"scored",
+  tc:{modes:{},auto:false,time:"03:00",sim5mg:false,adv:{sleepV2:false,chrv:false,probes:false,deep:false,bcast:false,rec:false}},
+  log:[]};
+
+/* ============ Utilitaires ============ */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fr=(v,d)=>v.toLocaleString("fr-FR",{minimumFractionDigits:d,maximumFractionDigits:d});
+const fday=s=>new Date(s+"T00:00:00Z").toLocaleDateString("fr-FR",{day:"numeric",month:"short",timeZone:"UTC"});
+function fmt(m,v,delta){
+  let u=m.u,x=v,d=m.d;
+  if(S.imperial&&m.u==="kg"){x=v*2.20462;u="lb"}
+  if(S.imperial&&m.u==="°C"){x=delta?v*1.8:v*1.8+32;u="°F"}
+  const n=fr(x,d);return u==="/100"||u==="/5"?n+" "+u:n+(u?" "+u:"");
+}
+let tT;function toast(t){const e=$("#toast");e.textContent=t;e.hidden=false;clearTimeout(tT);tT=setTimeout(()=>e.hidden=true,3600)}
+function simLog(t){const n=new Date(),p=x=>String(x).padStart(2,"0");S.log.unshift(`${p(n.getHours())}:${p(n.getMinutes())}:${p(n.getSeconds())}  SIMULÉ  ${t}`);if(S.log.length>30)S.log.pop()}
+
+/* ============ Moteur Comparer (port fidèle: fenêtre relative, min-max, Pearson n>=3) ============ */
+function slice(rows,days){if(days==null||!rows.length)return rows;const last=ord(rows[rows.length-1][0]);return rows.filter(r=>ord(r[0])>=last-(days-1))}
+function effRange(rows){if(!rows.length)return S.range;const i=RANGES.findIndex(r=>r[0]===S.range);for(let j=i;j<RANGES.length;j++)if(slice(rows,RANGES[j][2]).length)return RANGES[j][0];return"A"}
+function series(){return S.sel.map((id,i)=>{const m=byId(id),er=effRange(m.rows),rr=RANGES.find(r=>r[0]===er),rows=slice(m.rows,rr[2]);
+  const v=rows.map(r=>r[1]);return{m,i,rows,er,mn:v.length?Math.min(...v):0,mx:v.length?Math.max(...v):0,widened:er!==S.range&&m.rows.length>0}})}
+function norm(s,v){return s.mx<=s.mn?.5:clamp((v-s.mn)/(s.mx-s.mn),0,1)}
+function pearson(a,b){const mb=new Map(b.rows),xy=[];for(const[d,v]of a.rows)if(mb.has(d))xy.push([v,mb.get(d)]);const n=xy.length;if(n<3)return{n,r:null};
+  let sx=0,sy=0;xy.forEach(p=>{sx+=p[0];sy+=p[1]});const mx=sx/n,my=sy/n;let a1=0,a2=0,a3=0;xy.forEach(p=>{const dx=p[0]-mx,dy=p[1]-my;a1+=dx*dx;a2+=dy*dy;a3+=dx*dy});
+  if(a1<=0||a2<=0)return{n,r:null};return{n,r:clamp(a3/Math.sqrt(a1*a2),-1,1)}}
+const strength=r=>{const a=Math.abs(r);return a<.1?"négligeable":a<.3?"faible":a<.5?"modérée":a<.7?"forte":"très forte"};
+const dirW=r=>Math.abs(r)<.1?"":(r>=0?"positive":"négative");
+const sgn=r=>(r>=0?"+":"−")+fr(Math.abs(r),2);
+function sentence(p){const a=p.a.m.t.toLowerCase(),b=p.b.m.t.toLowerCase();
+  if(Math.abs(p.r)<.3)return"Pas de lien net : ces deux signaux varient surtout indépendamment dans cette période.";
+  return`Quand ${a} monte, ${b} a tendance à ${p.r<0?"baisser":"monter"} : lien ${strength(p.r)} ${dirW(p.r)}. C’est une association observée dans vos données, pas une cause démontrée.`}
+
+/* ============ Rendu Comparer ============ */
+function viewCompare(){
+  const ss=series(),rr=RANGES.find(r=>r[0]===S.range);
+  const total=ss.reduce((a,s)=>a+s.rows.length,0);
+  let h=`<h1>Comparer</h1><p class="lead">Superposer des signaux, lire comment ils varient ensemble.</p>
+  <div class="row" style="flex-wrap:wrap;margin-bottom:10px"><span class="tag fict">Données d’exemple fictives</span><span class="tag">Calcul local</span></div>
+  <h2>Métriques · 2 à 4 signaux</h2><div class="card stack">
+   <div class="seg" role="group" aria-label="Période">${RANGES.map(r=>`<button data-act="range" data-v="${r[0]}" aria-pressed="${S.range===r[0]}">${r[1]}</button>`).join("")}</div>
+   <div class="chips">${ss.map(s=>`<span class="chip"><i style="background:${COLORS[s.i]}"></i>${esc(s.m.t)}<button class="x" data-act="rm" data-v="${s.m.id}" aria-label="Retirer ${esc(s.m.t)}">×</button></span>`).join("")}
+    <button class="chip" style="padding:0 14px" data-act="add" ${S.sel.length>=4?"disabled":""}>${S.sel.length>=4?"Max 4":"+ Ajouter une métrique"}</button></div>
+   ${S.sel.length===0?'<p class="faint">Rien de sélectionné.</p>':""}
+   <div class="row between"><span class="faint">Unités d’affichage</span>
+    <div class="seg" style="min-width:170px" role="group" aria-label="Unités"><button data-act="units" data-v="m" aria-pressed="${!S.imperial}">Métrique</button><button data-act="units" data-v="i" aria-pressed="${S.imperial}">Impérial</button></div></div>
+   <p class="faint">Seuls le poids (kg/lb) et la température (°C/°F) changent d’unité ; les autres métriques restent inchangées.</p>
+  </div>`;
+  if(S.sel.length<2){
+    h+=`<div class="card"><h3>Choisissez au moins deux métriques</h3><p class="muted">Ajoutez-en pour superposer les courbes et lire leur corrélation.</p></div>`;
+  }else if(ss.every(s=>!s.rows.length)){
+    h+=`<div class="card"><h3>Aucune donnée pour ces métriques</h3><p class="muted">Importez votre export dans Sources de données (route <code>data_sources</code>), puis revenez ici.</p></div>`;
+  }else{
+    h+=`<h2>Superposition · ${esc(rr[3])}</h2><div class="card">
+     <div class="row between"><span class="faint">Chaque courbe est mise à l’échelle min–max sur sa propre fenêtre.</span><span class="faint num">${total} relevés · ${ss.length} séries</span></div>
+     ${chart(ss)}<div id="readout" class="ro" aria-live="polite">Touchez le graphique pour lire les valeurs réelles d’un jour.</div>
+     <div class="legend" style="margin-top:8px">${ss.map(legendRow).join("")}</div>
+     <div class="note">Les courbes sont normalisées : leur hauteur compare des <b>formes</b>, pas des <b>quantités</b>. Les valeurs réelles (min–max) figurent dans la légende.</div></div>
+     <h2>Comment elles varient ensemble · Pearson r</h2><div class="card">${pairs(ss)}</div>`;
+  }
+  h+=`<div class="card dash"><div class="row between"><h3 style="font-size:15px">Comparer deux périodes côte à côte</h3><span class="tag todo">Non disponible</span></div>
+   <p class="muted" style="margin-top:6px">L’app actuelle ne compare pas « ce mois vs le mois précédent » : elle superpose des métriques sur une même période. Non interactif ; à valider avant toute implémentation.</p></div>`;
+  return h;
+}
+function legendRow(s){
+  const m=s.m,n=s.rows.length,last=n?s.rows[n-1][0]:null,stale=last&&(DAYS-1-(ord(last)-ord(dayStr(0))))>7;
+  const prov=`${SRC[m.est?"noop-est":m.s]} · <span class="num">${esc(m.id)}</span>`;
+  let tags="";
+  if(m.est)tags+='<span class="tag est">Estimé</span> ';
+  if(!n)tags+='<span class="tag crit">Aucune donnée</span> ';
+  if(n&&n<8)tags+='<span class="tag warn">Peu de relevés</span> ';
+  if(stale)tags+=`<span class="tag warn">Périmé · dernier ${fday(last)}</span> `;
+  return `<div class="li"><span class="sw" style="border-color:${COLORS[s.i]};border-top-style:${s.i?"dashed":"solid"}"></span>
+   <div class="grow"><div>${esc(m.t)}</div><div class="faint">${prov}${m.note?" · "+esc(m.note):""}</div><div style="margin-top:4px">${tags}</div></div>
+   <div class="num" style="text-align:right;font-size:13px;color:var(--t2)">${n?`${fmt(m,s.mn)}–<br>${fmt(m,s.mx)}`:"—"}<div class="faint">${n} jour${n>1?"s":""}</div></div></div>`;
+}
+let CH=null;
+function chart(ss){
+  const W=340,H=150,P=6,live=ss.filter(s=>s.rows.length);
+  const all=live.flatMap(s=>s.rows.map(r=>ord(r[0])));const lo=Math.min(...all),hi=Math.max(...all);
+  const X=d=>P+(hi===lo?.5:(ord(d)-lo)/(hi-lo))*(W-2*P),Y=v=>H-P-v*(H-2*P-10);
+  CH={ss:live,lo,hi,W,P};
+  let g=[0,.5,1].map(t=>`<line x1="${P}" x2="${W-P}" y1="${Y(t)}" y2="${Y(t)}" stroke="#21304A" stroke-width="1"/>`).join("");
+  live.forEach(s=>{const pts=s.rows.map(r=>`${X(r[0]).toFixed(1)},${Y(norm(s,r[1])).toFixed(1)}`);
+    if(pts.length>1)g+=`<polyline points="${pts.join(" ")}" fill="none" stroke="${HEX[s.i]}" stroke-width="2" stroke-dasharray="${DASH[s.i]}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if(s.rows.length<=40)s.rows.forEach(r=>{g+=`<circle cx="${X(r[0]).toFixed(1)}" cy="${Y(norm(s,r[1])).toFixed(1)}" r="${s.rows.length<12?3.5:2}" fill="${HEX[s.i]}"/>`});});
+  const desc=live.map(s=>`${s.m.t} de ${fmt(s.m,s.mn)} à ${fmt(s.m,s.mx)}`).join(" ; ");
+  return `<svg id="svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Superposition normalisée. ${esc(desc)}" style="margin-top:10px;touch-action:pan-y;display:block">${g}
+   <text x="${P}" y="${H-P-12}" dy="-2">bas</text><text x="${P}" y="${P+8}">haut</text><line id="cross" y1="${P}" y2="${H-P}" stroke="#8A94A4" stroke-width="1" visibility="hidden"/></svg>
+   <div class="row between faint num"><span>${fday(new Date(CH.lo*864e5).toISOString().slice(0,10))}</span><span>${fday(new Date(CH.hi*864e5).toISOString().slice(0,10))}</span></div>`;
+}
+function pairs(ss){
+  const live=ss.filter(s=>s.rows.length),out=[];
+  for(let i=0;i<live.length;i++)for(let j=i+1;j<live.length;j++){const c=pearson(live[i],live[j]);out.push({a:live[i],b:live[j],...c})}
+  if(!out.length)return'<p class="muted">Il faut au moins deux séries avec des données.</p>';
+  out.sort((x,y)=>(y.r==null?-1:Math.abs(y.r))-(x.r==null?-1:Math.abs(x.r)));
+  return out.map(p=>{
+    const head=`<div class="faint">${esc(p.a.m.t)} ↔ ${esc(p.b.m.t)}</div>`;
+    if(p.r==null)return `<div class="pair">${head}<div class="rbig" style="color:var(--t3)">r : —</div><p class="muted">Pas assez de jours communs (${p.n} jour${p.n>1?"s":""} ; il en faut au moins 3, sur des valeurs qui varient). Élargissez la période.</p></div>`;
+    const col=p.r>=0?"var(--accent)":"var(--warn)";
+    return `<div class="pair">${head}<div class="row between"><div class="rbig num" style="color:${col}">r = ${sgn(p.r)}</div><span class="tag">${strength(p.r)} ${dirW(p.r)}</span></div>
+     <div class="bar" role="img" aria-label="Force ${fr(Math.abs(p.r),2)} sur 1" style="margin:6px 0"><span style="width:${Math.abs(p.r)*100}%;background:${col}"></span></div>
+     <p class="muted">${esc(sentence(p))}</p><p class="faint num">${p.n} jours communs · calcul sur votre appareil</p></div>`}).join("")+
+   `<div class="note warn"><b>Corrélation ≠ causalité.</b> Un r élevé indique que deux courbes bougent ensemble, pas que l’une provoque l’autre ; un tiers facteur (sommeil, stress, saison…) peut agir sur les deux. Peu de jours communs rendent r fragile.</div>`;
+}
+function openAdd(){
+  let h=`<div class="row between"><h3 style="font-size:18px">Ajouter une métrique</h3><button class="btn ghost" data-act="close">Fermer</button></div><p class="faint" style="margin:4px 0 8px">${S.sel.length}/4 sélectionnées. Source et unité affichées avant le choix.</p>`;
+  CATS.forEach(([c,lab])=>{const ms=M.filter(m=>m.c===c);if(!ms.length)return;h+=`<h2>${lab}</h2>`;
+    ms.forEach(m=>{const on=S.sel.includes(m.id),full=!on&&S.sel.length>=4,none=!m.rows.length;
+      h+=`<button class="mrow" data-act="pick" data-v="${m.id}" ${full?"disabled":""} aria-pressed="${on}"><div class="grow"><div>${esc(m.t)} <span class="faint">(${esc(m.u||"sans unité")})</span></div>
+       <div class="faint">${SRC[m.est?"noop-est":m.s]} · ${m.rows.length?m.rows.length+" jours":"aucune donnée"}${m.note?" · "+esc(m.note):""}</div></div>
+       ${none?'<span class="tag crit">Vide</span>':""}${on?'<span class="tag ok">Choisie</span>':""}</button>`})});
+  modal(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Ajouter une métrique">${h}</div>`);
+}
+
+/* ============ Vue couplée ============ */
+const SC={
+ scored:{rec:72,carry:false,cal:null,str100:58,kcal:640,wk:1,perf:81,asleep:402,need:450,span:"23:18 – 06:05",ready:"Équilibré",lvl:"BALANCED"},
+ carried:{rec:68,carry:true,cal:null,str100:null,kcal:null,wk:0,perf:null,asleep:null,need:450,span:null,ready:"Prêt",lvl:"PRIMED",cday:"Dernière nuit scorée · 29 nov."},
+ calib:{rec:null,carry:false,cal:2,str100:31,kcal:210,wk:0,perf:74,asleep:385,need:450,span:"23:40 – 06:10",ready:null,lvl:"INSUFFICIENT"},
+ empty:{rec:null,carry:false,cal:null,str100:null,kcal:null,wk:0,perf:null,asleep:null,need:450,span:null,ready:null,lvl:"INSUFFICIENT"}
+};
+const hm=m=>{const t=Math.max(0,Math.round(m));return `${Math.floor(t/60)} h ${String(t%60).padStart(2,"0")}`};
+const band=r=>r==null?null:r>=67?[14,18]:r>=34?[10,14]:[4,10];
+const bandWord=f=>f<6/21?"LÉGER":f<10/21?"MODÉRÉ":f<14/21?"SOUTENU":f<18/21?"ÉLEVÉ":"MAXIMAL";
+function ring(frac,color,txt,size,sub){
+  const r=size/2-9,c=2*Math.PI*r;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="#1F2229" stroke-width="12"/>
+  ${frac!=null?`<circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(c*frac).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size/2} ${size/2})"/>`:""}
+  <text x="50%" y="${sub?"48%":"54%"}" text-anchor="middle" style="fill:${frac!=null?"#fff":"#C8CFD8"};font-size:${frac!=null?size/4:size/8}px;font-weight:700">${txt}</text>${sub?`<text x="50%" y="66%" text-anchor="middle" style="font-size:${size/14}px;letter-spacing:.08em;fill:${color}">${sub}</text>`:""}</svg>`}
+function viewCoupled(){
+  const d=SC[S.scen],b=band(d.rec),s21=d.str100==null?null:d.str100*21/100;
+  let h=`<h1>Jour</h1><p class="lead">Lecture « couplée » : trois nombres, un coup d’œil. Mêmes données que l’accueil, autre lentille.</p>
+  <div class="row" style="flex-wrap:wrap"><span class="tag fict">Données d’exemple fictives</span><span class="tag">Affichage seul</span></div>
+  <h2>Simuler l’état (prototype)</h2><div class="seg" style="grid-auto-flow:row;grid-template-columns:1fr 1fr" role="group" aria-label="État simulé">
+   ${[["scored","Jour scoré"],["carried","Score reporté"],["calib","Calibration"],["empty","Aucune donnée"]].map(([k,l])=>`<button data-act="scen" data-v="${k}" aria-pressed="${S.scen===k}">${l}</button>`).join("")}</div>`;
+  // Récupération
+  const recTxt=d.rec!=null?d.rec+"%":"Aucune donnée";
+  h+=`<h2>1 · Récupération (Charge)</h2><button class="card" style="width:100%;text-align:center" data-act="breakdown" aria-label="Récupération ${d.rec!=null?d.rec+" pour cent":d.cal?"en calibration":"sans donnée"}. Voir ce qui a formé la Charge">
+   <div style="display:flex;justify-content:center">${ring(d.rec!=null?d.rec/100:null,d.rec==null?"#8A94A4":d.rec>=67?"#03E095":d.rec>=34?"#F9DF4A":"#E0463C",recTxt,200,d.rec!=null?"RÉCUPÉRATION":"")}</div>
+   ${d.ready?`<span class="tag ok" style="margin-top:8px">${d.ready}</span>`:""}
+   ${d.carry?`<p class="faint" style="margin-top:8px">${d.cday} · reportée, pas recalculée aujourd’hui</p>`:""}
+   ${d.cal?`<p class="faint" style="margin-top:8px">Calibration · ${d.cal} sur 4 nuits : pas encore de score</p>`:""}
+   ${!d.rec&&!d.cal&&!d.carry?`<p class="faint" style="margin-top:8px">Aucun score ni nuit reportée.</p>`:""}
+   <p class="faint" style="margin-top:6px">Toucher : détail de la Charge (feuille existante) ›</p></button>`;
+  // Effort
+  h+=`<h2>2 · Effort du jour</h2><div class="card"><div class="row" style="gap:14px">
+   <div style="flex:none">${ring(s21!=null?s21/21:null,"#4090E0",s21!=null?fr(s21,1):"—",130,s21!=null?bandWord(s21/21):"")}</div>
+   <div class="grow stack" style="margin:0">
+    ${stat("Effort du jour",s21!=null?fr(s21,1)+" / 21":"Aucune donnée",s21!=null?`stocké ${fr(d.str100,1)} / 100`:"Pas d’effort noté")}
+    ${stat("Plage conseillée",b?`${b[0]} à ${b[1]} / 21`:"Aucune donnée",b?"Table d’affichage (voir § liens)":"Sans récupération, pas de plage")}
+    ${stat("Calories actives",d.kcal!=null?d.kcal+" kcal":"Aucune donnée","Estimation NOOP")}
+    ${stat("Séances",String(d.wk),"")}</div></div></div>`;
+  // Sommeil
+  h+=`<h2>3 · Sommeil</h2><button class="card" style="width:100%;text-align:left" data-act="opensleep"><div class="row" style="gap:14px">
+   <div style="flex:none">${ring(d.perf!=null?d.perf/100:null,"#83A0B8",d.perf!=null?String(d.perf):"—",96)}</div>
+   <div class="grow"><div class="faint" style="letter-spacing:.06em">PERFORMANCE DU SOMMEIL</div>
+   ${d.asleep!=null?`<div style="font-size:17px;font-weight:600" class="num">${hm(d.asleep)} dormi</div><div class="muted num">${hm(d.need)} nécessaire</div>`:`<div class="muted">Aucun sommeil suivi cette nuit</div>`}
+   ${d.span?`<div class="faint num">Au lit ${d.span}</div>`:""}</div><span aria-hidden="true">›</span></div>
+   ${d.asleep!=null?`<p class="faint" style="margin-top:8px">Besoin : plancher personnel NOOP de 7 h 30 (aucun besoin importé ici). Voir Sommeil pour le détail ›</p>`:""}</button>`;
+  // Liens
+  h+=`<h2>Liens entre ces trois scores</h2>
+  <div class="card"><div class="row between"><h3 style="font-size:16px">Récupération → plage d’effort</h3><span class="tag">Règle fixe</span></div>
+   <p class="muted" style="margin:4px 0 10px">Table de présentation : selon la récupération du jour, une plage d’effort est suggérée. Ce n’est ni un calcul sur votre historique, ni une corrélation, et elle n’alimente aucun score.</p>
+   ${[[67,"Récupération ≥ 67","14 à 18"],[34,"Récupération 34 à 66","10 à 14"],[0,"Récupération < 34","4 à 10"]].map(([t,l,v],i)=>{const on=d.rec!=null&&(i===0?d.rec>=67:i===1?d.rec>=34&&d.rec<67:d.rec<34);return `<div class="band${on?" on":""}" style="margin-top:6px"><span>${l}</span><b class="num">${v} / 21</b></div>`}).join("")}
+   ${d.rec==null?'<p class="faint" style="margin-top:8px">Sans récupération, aucune plage n’est proposée (jamais devinée).</p>':""}</div>
+  <div class="card"><div class="row between"><h3 style="font-size:16px">Sommeil ↔ récupération ↔ effort</h3><span class="tag crit">Non calculé ici</span></div>
+   <p class="muted" style="margin:4px 0 10px">Cet écran n’expose aucun calcul de lien entre ces trois scores. Aucune flèche ni phrase de causalité n’est affichée. Pour mesurer comment deux signaux varient ensemble sur vos données, utilisez Comparer.</p>
+   <button class="btn primary" data-act="tocompare">Ouvrir Comparer</button>
+   <p class="faint" style="margin-top:8px">Comparer démarre avec Charge, Rest et Poids ; ajoutez Effort pour le troisième lien. Résultat = corrélation de Pearson, pas une cause.</p></div>`;
+  h+=`<p class="faint" style="margin-top:6px">Une lecture d’un coup d’œil des scores propres à NOOP. Mêmes données, autre lentille.</p>`;
+  return h;
+}
+const stat=(t,v,s)=>`<div><div class="faint" style="letter-spacing:.06em;text-transform:uppercase;font-size:11px">${t}</div><div style="font-size:19px;font-weight:700" class="num">${v}</div>${s?`<div class="faint">${s}</div>`:""}</div>`;
+
+/* ============ Centre de tests ============ */
+const MODES=[
+ ["sleep","Sommeil et Rest","Plusieurs nuits portées pour voir quelle règle garde ou écarte chaque nuit.",["nuits",3],"Journal détaillé du sommeil"],
+ ["connection","Connexion et synchro","Journal détaillé des connexions et synchronisations de la sangle.",null],
+ ["workouts","Séances et GPS","Journal détaillé des séances et de la position.",null],
+ ["display","Affichage et performance","Moniteur de fluidité de l’affichage (frames) pendant que l’écran est ouvert.",null,"display"],
+ ["import","Import et ingestion","Détail de ce qui est lu et écrit lors d’un import.",null],
+ ["steps","Pas","Journal du calcul des pas estimés.",null],
+ ["battery","Batterie et charge","Suivi de la batterie sur plusieurs jours.",["jours",3]],
+ ["recovery","Récupération (Charge)","Détail des composantes de la Charge.",null],
+ ["hrv","VFC et système autonome","Détail du calcul de la variabilité cardiaque.",null]
+];
+const ADV=[
+ ["sleepV2","Staging du sommeil expérimental (V2)",true,"Peut changer les phases de sommeil calculées pour les nuits à venir.","Changement de comportement du calcul"],
+ ["chrv","Capture continue de la VFC",true,"Garde le flux de la sangle actif pour capter la VFC : consommation de batterie plus élevée.","Batterie / connexion"]
+];
+const ADV5=[
+ ["probes","Sondes de protocole WHOOP 5/MG",true,"Envoie des commandes d’essai à la sangle.","Commandes envoyées à la sangle"],
+ ["deep","Débloquer les données profondes 5/MG (R22)",true,"Active la collecte de données de bas niveau.","Collecte supplémentaire"],
+ ["bcast","Diffuser la FC (Garmin/ANT)",true,"La sangle diffuse votre fréquence cardiaque à des appareils proches.","Diffusion hors de l’app"],
+ ["rec","Enregistrer les trames dans un fichier",true,"Écrit les trames brutes sur le stockage du téléphone.","Écriture de fichiers"]
+];
+function sw(on,act,v,label,warn){return `<button class="sw2${warn?" warnsw":""}" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-act="${act}" data-v="${v}"><span class="trk"></span><span class="knob"></span></button>`}
+function viewTest(){
+  const t=S.tc;
+  let h=`<div class="devbar" role="note">ZONE DÉVELOPPEUR · hors du parcours quotidien. Réservée au diagnostic et aux rapports de bug.</div>
+  <div class="crumb">Réglages › Avancé › Centre de tests</div>
+  <h1>Centre de tests</h1><p class="lead">Activez un test pour ce qui ne va pas, portez la sangle, puis signalez. Tout reste sur ce téléphone jusqu’au partage.</p>
+  <div class="row" style="flex-wrap:wrap"><span class="tag fict">Prototype : aucune action exécutée</span><span class="tag warn">Dév.</span></div>
+  <div class="note">Légende : <span class="tag ok">Confirmation existante</span> déjà dans l’app · <span class="tag todo">Confirmation proposée</span> À implémenter (aujourd’hui, bascule immédiate).</div>
+  <h2>1 · Modes de test</h2><div class="card">${MODES.map(m=>{const on=!!t.modes[m[0]];let st="Désactivé";if(on)st=m[3]?`Capture ${t.modes[m[0]].k} sur ${m[3][1]} ${m[3][0]}`:"Activé";
+    return `<div class="pair"><div class="row"><div class="grow"><div>${m[1]}</div><div class="faint">${st}${m[4]==="display"?' · <span class="tag todo">Confirmation proposée</span>':""}</div></div>${sw(on,"mode",m[0],m[1],m[4]==="display")}</div>
+    <p class="faint" style="margin:2px 0 4px">${m[2]}</p><button class="btn ghost small" data-act="report" data-v="${m[0]}">Signaler</button></div>`}).join("")}
+   <p class="faint">Les modes « guidés » comptent les jours réellement capturés (0 au départ) ; ce prototype ne les fait pas avancer.</p></div>
+  <h2>2 · Outils de diagnostic</h2><div class="card stack">
+   <button class="btn" data-act="sharelog">Partager le journal de la sangle (pour un bug)</button>
+   <button class="btn" data-act="recal">Recalibrer la base de Charge <span class="tag ok" style="margin-left:6px">Confirmation existante</span></button>
+   <button class="btn" data-act="env">Copier le résumé d’environnement</button>
+   <p class="faint">Dans l’app actuelle, « résumé d’environnement » appelle le même partage de journal que le premier bouton ; le journal contient déjà l’en-tête d’environnement.</p></div>
+  <h2>3 · Export</h2><div class="card stack">
+   <button class="btn primary" data-act="report" data-v="master">Signaler un bug avec mon journal</button>
+   <div class="row"><div class="grow"><div>Export quotidien automatique</div><div class="faint">Copie dans le dossier d’export de NOOP. Android peut retarder la tâche (Doze). <span class="tag todo">Confirmation proposée</span></div></div>${sw(t.auto,"auto","",'Export quotidien automatique',true)}</div>
+   ${t.auto?`<div class="row"><label class="grow" for="xt">Heure d’export</label><select id="xt" data-act="xtime">${["01:00","03:00","05:00","22:00"].map(x=>`<option${x===t.time?" selected":""}>${x}</option>`).join("")}</select></div>`:""}</div>
+  <h2>4 · Avancé · expérimental</h2><div class="card">
+   <p class="muted">Sondes expérimentales, désactivées par défaut. Les contrôles 5/MG complets restent dans Réglages › Diagnostics.</p>
+   ${ADV.map(a=>advRow(a)).join("")}
+   <div class="row" style="margin-top:10px"><div class="grow faint">Simuler une sangle 5/MG (prototype) : les contrôles suivants n’existent que pour une 5/MG</div>${sw(t.sim5mg,"sim5","","Simuler une sangle 5/MG")}</div>
+   ${t.sim5mg?ADV5.map(a=>advRow(a)).join(""):""}</div>
+  <h2>Journal du prototype</h2><div class="log" role="log" aria-label="Actions simulées">${S.log.length?S.log.map(esc).join("<br>"):"Aucune action pour l’instant."}</div>
+  <p class="faint" style="margin-top:6px">Ce journal n’existe que dans la maquette ; il prouve qu’aucune action n’a été exécutée.</p>`;
+  return h;
+}
+function advRow(a){const on=S.tc.adv[a[0]];return `<div class="pair"><div class="row"><div class="grow"><div>${a[1]}</div><div class="faint">${a[3]} <span class="tag todo">Confirmation proposée</span></div></div>${sw(on,"adv",a[0],a[1],true)}</div></div>`}
+
+/* ============ Dialogues ============ */
+let lastFocus=null;
+function modal(html,mid){lastFocus=document.activeElement;$("#layer").innerHTML=`<div class="scrim${mid?" mid":""}" data-act="scrim">${html}</div>`;const f=$("#layer [data-autofocus]")||$("#layer button");f&&f.focus()}
+function closeModal(){$("#layer").innerHTML="";lastFocus&&lastFocus.focus&&lastFocus.focus()}
+function confirmDlg(o){
+  S.pending=o;
+  modal(`<div class="dlg dev" role="alertdialog" aria-modal="true" aria-labelledby="dt"><span class="tag ${o.existing?"ok":"todo"}">${o.existing?"Confirmation existante dans l’app":"Confirmation proposée · À implémenter"}</span>
+   <h3 id="dt" style="margin:10px 0 6px;font-size:19px">${esc(o.title)}</h3><p class="muted">${esc(o.body)}</p>
+   <ul>${o.effects.map(e=>`<li>${esc(e)}</li>`).join("")}</ul><p class="faint" style="margin-top:10px">Simulation : valider n’exécute rien.</p>
+   <div class="stack" style="margin-top:14px"><button class="btn" data-act="cancel" data-autofocus>Annuler</button><button class="btn danger" data-act="confirm">${esc(o.cta)}</button></div></div>`,true);
+}
+function reportDlg(id){
+  const mode=MODES.find(m=>m[0]===id),inactive=id!=="master"&&!S.tc.modes[id],title=mode?mode[1]:"Bug général";
+  S.reportFor=id;
+  modal(`<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dt"><span class="tag ok">Revue avant partage · existant</span><h3 id="dt" style="margin:10px 0 6px;font-size:19px">Relire avant de partager</h3>
+   ${inactive?`<div class="note warn" style="margin:0 0 10px">Ce mode de test est désactivé : le rapport ne contiendra aucune capture pour ce que vous signalez. Activez-le, reproduisez le problème avec la sangle, puis signalez à nouveau.</div>`:""}
+   <p class="muted">Voici exactement le contenu du rapport. Rien ne quitte ce téléphone avant « Partager ».</p>
+   <div class="log" style="margin-top:8px;max-height:160px">[exemple fictif · profil : ${esc(title)}]<br>version : x.y.z · plateforme : Android<br>journal : (extrait de démonstration, non réel)<br>stockage : (volumes non mesurés ici)</div>
+   <div class="stack" style="margin-top:14px"><button class="btn" data-act="cancel" data-autofocus>Annuler</button><button class="btn primary" data-act="doreport">Partager (simulé)</button></div></div>`,true);
+}
+function breakdownDlg(){
+  const d=SC[S.scen];
+  modal(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Détail de la Charge"><div class="row between"><h3 style="font-size:18px">Ce qui a formé la Charge</h3><button class="btn ghost" data-act="close">Fermer</button></div>
+   <p class="muted" style="margin-top:8px">${d.rec!=null?"Feuille existante (<code>ChargeBreakdownSheet</code>) : facteurs, contributeurs et Disponibilité, calculés par NOOP. Non reproduite ici : ses valeurs ne sont pas inventées dans cette maquette.":"Pas de score à détailler dans cet état."}</p></div>`);
+}
+
+/* ============ Actions ============ */
+const A={
+ range(v){S.range=v},
+ rm(v){S.sel=S.sel.filter(x=>x!==v)},
+ add(){openAdd();return"keep"},
+ pick(v){if(S.sel.includes(v))S.sel=S.sel.filter(x=>x!==v);else if(S.sel.length<4)S.sel.push(v);openAdd();render(true);return"keep"},
+ close(){closeModal();return"keep"},
+ units(v){S.imperial=v==="i"},
+ scen(v){S.scen=v},
+ breakdown(){breakdownDlg();return"keep"},
+ opensleep(){toast("Simulé : ouvre l’écran Sommeil (route sleep)");return"keep"},
+ tocompare(){S.sel=DEFAULT_SEL.slice();setView("compare");toast("Comparer ouvert avec sa sélection par défaut : Charge, Rest, Poids")},
+ mode(v){const t=S.tc.modes;if(t[v]){delete t[v];simLog(`mode « ${v} » désactivé`);return}
+   const m=MODES.find(x=>x[0]===v);
+   if(m[4]==="display"){confirmDlg({title:"Activer le moniteur d’affichage ?",body:"Le moniteur mesure la fluidité de l’écran en continu tant que le Centre de tests est ouvert.",effects:["Ajoute une charge de mesure à chaque image affichée","S’arrête quand vous quittez l’écran ou désactivez le mode","Inclut une capture d’écran dans le rapport"],cta:"Activer",run(){t[v]={k:0};simLog("mode « display » activé (moniteur de frames)")}});return"keep"}
+   t[v]={k:0};simLog(`mode « ${v} » activé`)},
+ sharelog(){confirmDlg({title:"Partager le journal de la sangle ?",body:"Le journal peut contenir des horaires et des identifiants techniques. Il quitte l’app via la feuille de partage Android.",effects:["Vous choisissez l’application destinataire","Rien n’est envoyé avant ce choix"],cta:"Continuer",run(){simLog("journal de la sangle : partage ouvert (aucun envoi)")}});return"keep"},
+ recal(){confirmDlg({existing:true,title:"Recalibrer votre base de Charge ?",body:"Cela relance la montée en charge d’environ 4 nuits pour la Charge et votre base de VFC. Votre historique reste.",effects:["La Charge repasse en calibration","Une synchronisation est lancée ensuite"],cta:"Recalibrer",run(){simLog("recalibrage de la Charge demandé (rien exécuté)")}});return"keep"},
+ env(){toast("Simulé : ouvre le partage du journal (même action que « Partager le journal »)");simLog("résumé d’environnement : partage ouvert");return"keep"},
+ auto(){if(S.tc.auto){S.tc.auto=false;simLog("export automatique désactivé");return}
+   confirmDlg({title:"Activer l’export quotidien ?",body:"NOOP écrira chaque jour une copie de diagnostic dans son dossier d’export.",effects:["Une tâche planifiée tourne en arrière-plan","Le fichier peut contenir des données de santé locales","Vous pouvez désactiver à tout moment"],cta:"Activer",run(){S.tc.auto=true;simLog(`export quotidien planifié à ${S.tc.time}`)}});return"keep"},
+ xtime(v){S.tc.time=v;simLog("heure d’export : "+v)},
+ sim5(){S.tc.sim5mg=!S.tc.sim5mg},
+ adv(v){const on=S.tc.adv[v];const all=ADV.concat(ADV5).find(a=>a[0]===v);
+   if(on){S.tc.adv[v]=false;simLog(`« ${all[1]} » désactivé`);return}
+   confirmDlg({title:`Activer « ${all[1]} » ?`,body:all[3],effects:[all[4],"Expérimental : peut être instable","Désactivable ici à tout moment"],cta:"Activer",run(){S.tc.adv[v]=true;simLog(`« ${all[1]} » activé`)}});return"keep"},
+ report(v){reportDlg(v);return"keep"},
+ doreport(){simLog(`rapport « ${S.reportFor} » : feuille de partage ouverte (aucun envoi)`);closeModal();toast("Simulé : rien n’a été partagé")},
+ cancel(){S.pending=null;closeModal();return"keep"},
+ confirm(){const p=S.pending;S.pending=null;closeModal();p&&p.run&&p.run();toast("Simulé : action non exécutée")},
+ scrim(){}
+};
+document.addEventListener("click",e=>{
+  const el=e.target.closest("[data-act]");if(!el)return;
+  if(el.dataset.act==="scrim"&&e.target!==el)return;
+  if(el.dataset.act==="scrim"){closeModal();return}
+  const f=A[el.dataset.act];if(!f)return;const r=f(el.dataset.v);if(r!=="keep")render(true);else if(["cancel","pick"].includes(el.dataset.act)||el.dataset.act==="confirm")render(true);
+});
+document.addEventListener("change",e=>{const el=e.target.closest("[data-act]");if(el&&el.dataset.act==="xtime"){A.xtime(el.value);render(true)}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#layer").innerHTML){closeModal();return}
+  if(e.key==="Tab"&&$("#layer").innerHTML){const f=[...$("#layer").querySelectorAll("button:not([disabled])")];if(!f.length)return;const i=f.indexOf(document.activeElement);
+    if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}}});
+/* lecture du graphique */
+function bindChart(){const svg=$("#svg");if(!svg||!CH)return;
+  const f=ev=>{const rc=svg.getBoundingClientRect(),x=(ev.clientX-rc.left)/rc.width*CH.W,t=clamp((x-CH.P)/(CH.W-2*CH.P),0,1),o=Math.round(CH.lo+t*(CH.hi-CH.lo));
+    const c=$("#cross");c.setAttribute("x1",x);c.setAttribute("x2",x);c.setAttribute("visibility","visible");
+    const day=new Date(o*864e5).toISOString().slice(0,10);
+    $("#readout").innerHTML=`<b>${fday(day)}</b> · `+CH.ss.map(s=>{const r=s.rows.find(q=>q[0]===day);return `${esc(s.m.t)} : ${r?`<span class="num">${fmt(s.m,r[1])}</span>`:"pas de relevé"}`}).join(" · ")};
+  svg.addEventListener("pointerdown",f);svg.addEventListener("pointermove",ev=>{if(ev.buttons||ev.pointerType==="mouse")f(ev)})}
+/* ============ Vue / rendu ============ */
+function setView(v){S.view=v;render(true);window.scrollTo(0,0)}
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.view)));
+function render(keepScroll){
+  const y=window.scrollY;
+  document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.view===S.view)));
+  $("#main").innerHTML=S.view==="compare"?viewCompare():S.view==="coupled"?viewCoupled():viewTest();
+  document.title="NOOP – "+({compare:"Comparer",coupled:"Vue couplée",test:"Centre de tests"})[S.view];
+  bindChart();if(keepScroll)window.scrollTo(0,y);
+}
+render();
+</script>
+</body>
+</html>

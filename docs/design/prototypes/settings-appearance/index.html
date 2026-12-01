@@ -1,0 +1,844 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>NOOP · Paramètres, Apparence, Avancé</title>
+<style>
+/* Tokens = DarkTokens / LightTokens (« Warm Paper ») de PaletteTokens.kt. Aucun hex en dur hors de ce bloc. */
+:root{
+  --base:#121518; --raised:#25292C; --overlay:#1C1F26; --inset:#1F2229;
+  --hair:#21304A; --hair2:#2E3C57;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --accent-muted:#16233A; --on-accent:#121518; --focus:#60A0E0;
+  --pos:#03E095; --warn:#F0A020; --crit:#E0662F;
+  --shadow:0 1px 0 rgba(255,255,255,.04) inset, 0 8px 24px rgba(0,0,0,.28);
+  --scene-a:#1C2128; --scene-b:#121518;
+  /* couleurs de données — style Titanium (défaut) */
+  --c-rec0:#E0463C; --c-rec1:#F9DF4A; --c-rec2:#03E095; --c-charge:#03E095;
+  --c-effort:#4090E0; --c-rest:#83A0B8; --c-rest2:#6FA8E8; --c-stress:#F0A020;
+  --s-awake:#C2CCDA; --s-light:#4A90E2; --s-deep:#2F6FCB; --s-rem:#6FA8E8;
+  --r:18px; --gap:12px;
+}
+:root[data-resolved="light"]{
+  --base:#EAE3D4; --raised:#FFFFFF; --overlay:#FFFFFF; --inset:#DFD8C8;
+  --hair:#D8D0BD; --hair2:#C7BCA4;
+  --t1:#1A2230; --t2:#4C5564; --t3:#6A7484; /* t3 assombri vs 7C8696 pour AA : À valider côté Compose */
+  --accent:#234F9E; --accent-muted:#E4ECF6; --on-accent:#FFFFFF; --focus:#2F6FCB;
+  --pos:#8A6212; --warn:#A8601C; --crit:#C84E1E;
+  --shadow:0 1px 2px rgba(60,45,10,.08), 0 8px 24px rgba(90,70,20,.10);
+  --scene-a:#FBF6EA; --scene-b:#EDE6D6;
+  --c-rec0:#8F6212; --c-rec1:#C28E26; --c-rec2:#E0B44C; --c-charge:#B88421;
+  --c-effort:#B26A1C; --c-rest:#3A80D6; --c-rest2:#5790DA; --c-stress:#B88421;
+  --s-awake:#97A2B2; --s-light:#3A80D6; --s-deep:#234F9E; --s-rem:#5790DA;
+}
+/* style Classic : rampe rouge→vert, Effort bleu, Rest indigo, Stress ambre (ClassicDark / ClassicLight) */
+:root[data-chart="classic"]{
+  --c-rec0:#E5483B; --c-rec1:#F2C53D; --c-rec2:#46B45A; --c-charge:#46B45A;
+  --c-effort:#4A90E2; --c-rest:#6FA8E8; --c-rest2:#8E6FD6; --c-stress:#F2C53D;
+}
+:root[data-resolved="light"][data-chart="classic"]{
+  --c-rec0:#CB3A2F; --c-rec1:#CFA528; --c-rec2:#2E9E4F; --c-charge:#2E9E4F;
+  --c-effort:#3A74C4; --c-rest:#3A80D6; --c-rest2:#6A4FC0; --c-stress:#CFA528;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--base)}
+body{margin:0;background:var(--base);color:var(--t1);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;transition:background .25s,color .25s}
+.app{max-width:430px;min-width:320px;margin:0 auto;min-height:100dvh;position:relative;padding-bottom:max(24px,env(safe-area-inset-bottom))}
+@media (min-width:460px){.app{border-inline:1px solid var(--hair)}}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:10px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* bandeau prototype */
+.proto{display:flex;gap:8px;align-items:center;padding:8px 16px;font-size:12px;line-height:1.3;color:var(--t2);background:var(--inset);border-bottom:1px solid var(--hair)}
+.proto b{color:var(--t1)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--warn);flex:none}
+
+/* barre haute */
+.bar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:4px;padding:8px 8px 8px 8px;background:color-mix(in srgb,var(--base) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.ib{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:var(--t1)}
+.ib:hover{background:var(--inset)}
+.ib svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bar h1{margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em}
+.bar .sp{flex:1}
+main{padding:4px 16px 16px;display:flex;flex-direction:column;gap:20px}
+@media (min-width:400px){main{padding-inline:20px}}
+.view[hidden]{display:none}
+.lead{margin:0;color:var(--t2);font-size:14px}
+
+/* cartes / listes */
+.overline{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--t3);margin:0 0 8px 4px}
+.card{background:var(--raised);border:1px solid var(--hair);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+.pad{padding:16px}
+.row{display:flex;align-items:center;gap:14px;min-height:60px;padding:10px 16px;width:100%;position:relative}
+.row + .row{border-top:1px solid var(--hair)}
+button.row:hover{background:var(--inset)}
+.ico{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:var(--accent-muted);color:var(--accent);flex:none}
+.ico svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ico.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.grow{flex:1;min-width:0}
+.ttl{font-size:15px;font-weight:600;color:var(--t1);overflow-wrap:anywhere}
+.sum{font-size:12.5px;color:var(--t2);margin-top:1px;overflow-wrap:anywhere}
+.chev{width:20px;height:20px;stroke:var(--t3);fill:none;stroke-width:2;flex:none;stroke-linecap:round;stroke-linejoin:round}
+.hint{font-size:12.5px;color:var(--t2);margin:6px 0 0}
+.fine{font-size:12px;color:var(--t3);margin:6px 0 0}
+.light-t3 .fine{color:var(--t3)}
+
+/* en-tête profil */
+.me{display:flex;align-items:center;gap:14px;padding:16px;min-height:80px;width:100%}
+.avatar{width:52px;height:52px;border-radius:50%;background:linear-gradient(150deg,#F1F3F5,#C9CFD4 40%,#969DA4 75%,#6B737B);display:grid;place-items:center;color:#1A2230;font-weight:700;flex:none}
+
+/* pills / badges */
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid var(--hair2);color:var(--t2);background:var(--inset);white-space:nowrap}
+.pill.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.pill.ok{color:var(--pos);border-color:color-mix(in srgb,var(--pos) 40%,transparent);background:color-mix(in srgb,var(--pos) 10%,transparent)}
+.pill.acc{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent);background:var(--accent-muted)}
+
+/* contrôle segmenté */
+.seg{display:flex;gap:4px;padding:4px;background:var(--inset);border-radius:16px;border:1px solid var(--hair)}
+.seg button{flex:1;min-height:48px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:600;font-size:14px;color:var(--t2);text-align:center;padding:4px 6px}
+.seg button small{font-size:11.5px;font-weight:500;color:var(--t3)}
+.seg button[aria-checked="true"]{background:var(--raised);color:var(--t1);box-shadow:0 0 0 1.5px var(--accent) inset,var(--shadow)}
+.seg button[aria-checked="true"] small{color:var(--t2)}
+.seg .sw{display:flex;gap:3px}
+.seg .sw i{width:12px;height:12px;border-radius:50%;display:block}
+.field{padding:16px}
+.field + .field{border-top:1px solid var(--hair)}
+.flabel{font-size:14px;font-weight:600;margin:0 0 10px}
+
+/* switch */
+.sw-row{display:flex;gap:16px;align-items:flex-start;padding:14px 16px;min-height:64px;width:100%}
+.sw-row + .sw-row,.sw-row + .sub,.sub + .sw-row{border-top:1px solid var(--hair)}
+.sw-row:hover{background:color-mix(in srgb,var(--inset) 55%,transparent)}
+.sw-row .grow .ttl{font-size:15px}
+.sw-row .desc{font-size:12.5px;color:var(--t2);margin-top:3px;line-height:1.38}
+.sw-row .tags{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.track{flex:none;width:52px;height:32px;border-radius:16px;background:var(--inset);border:2px solid var(--hair2);position:relative;transition:background .18s,border-color .18s;margin-top:2px}
+.track::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--t2);transition:transform .18s,background .18s}
+[aria-checked="true"] > .track{background:var(--accent);border-color:var(--accent)}
+[aria-checked="true"] > .track::after{transform:translateX(20px);background:var(--on-accent)}
+[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
+.sub{padding-left:16px;background:color-mix(in srgb,var(--inset) 40%,transparent)}
+.sub .sw-row{padding-left:20px;border-left:3px solid var(--accent-muted)}
+
+/* boutons */
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 16px;border-radius:14px;font-weight:600;font-size:15px;width:100%;text-align:center;border:1px solid var(--hair2);background:var(--raised);color:var(--t1)}
+.btn:hover{background:var(--inset)}
+.btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.btn.danger{background:var(--crit);border-color:var(--crit);color:#fff}
+.btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn[aria-disabled="true"]{opacity:.45}
+.stack{display:flex;flex-direction:column;gap:10px;padding:0 16px 16px}
+.time{min-height:48px;min-width:96px;padding:6px 14px;border-radius:12px;border:1px solid var(--hair2);background:var(--inset);font-weight:700;font-size:17px;text-align:center}
+
+/* aperçu */
+.preview{position:relative;overflow:hidden}
+.scene{height:84px;position:relative;background:radial-gradient(120% 140% at 70% 120%,var(--scene-a),var(--scene-b));transition:opacity .2s}
+.scene.off{background:var(--base)}
+.scene .st{position:absolute;inset:0;background:radial-gradient(1.5px 1.5px at 18% 30%,var(--t2),transparent),radial-gradient(1.5px 1.5px at 62% 18%,var(--t2),transparent),radial-gradient(1px 1px at 84% 44%,var(--t2),transparent),radial-gradient(1px 1px at 38% 54%,var(--t2),transparent);opacity:.55}
+.scene.off .st{display:none}
+.scene .cap{position:absolute;left:16px;bottom:10px;font-size:12px;font-weight:700;color:var(--t1)}
+.prevgrid{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;padding:16px}
+.ring{width:104px;height:104px;position:relative}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .v{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-weight:700;font-size:30px;letter-spacing:-.03em}
+.ring .v small{display:block;font-size:11px;font-weight:700;letter-spacing:.12em;color:var(--t2);text-transform:uppercase;margin-top:-2px}
+.bars{display:flex;flex-direction:column;gap:12px}
+.bars .l{display:flex;justify-content:space-between;font-size:12.5px;color:var(--t2);margin-bottom:4px}
+.bars .l b{color:var(--t1)}
+.meter{height:10px;border-radius:6px;background:var(--inset);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:6px}
+.hyp{padding:0 16px 16px}
+.hyp svg{width:100%;height:46px;display:block}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--t2);margin-top:8px}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;background:var(--k)}
+.pfoot{border-top:1px solid var(--hair);padding:10px 16px;font-size:12px;color:var(--t3)}
+
+/* disclosure d'aide */
+details.help{padding:0 16px 14px}
+details.help summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--accent);font-weight:600;font-size:13.5px;list-style:none}
+details.help summary::-webkit-details-marker{display:none}
+details.help summary::before{content:"›";margin-right:8px;transition:transform .15s;display:inline-block}
+details.help[open] summary::before{transform:rotate(90deg)}
+details.help p{margin:0 0 8px;font-size:12.5px;color:var(--t2)}
+
+/* alerte */
+.callout{display:flex;gap:12px;padding:14px 16px;border-radius:14px;border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent);font-size:13px;color:var(--t1)}
+.callout svg{width:20px;height:20px;flex:none;stroke:var(--warn);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
+.callout.info{border-color:var(--hair2);background:var(--inset)}
+.callout.info svg{stroke:var(--accent)}
+
+/* simulateur */
+.simbox{border:1px dashed var(--hair2);border-radius:14px;padding:12px 14px;background:transparent}
+.simbox .overline{margin:0 0 8px}
+.simbox .seg button{min-height:44px;font-size:13.5px}
+.simbox label{display:flex;gap:10px;align-items:center;min-height:44px;font-size:13px;color:var(--t2)}
+.simbox input{width:22px;height:22px;accent-color:var(--accent)}
+
+/* dialogue + toast */
+.scrim{position:fixed;inset:0;background:rgba(8,10,14,.55);display:flex;align-items:flex-end;justify-content:center;z-index:20;animation:fade .18s}
+.scrim[hidden]{display:none}
+.sheet{width:100%;max-width:430px;background:var(--overlay);border:1px solid var(--hair2);border-radius:24px 24px 0 0;padding:22px 20px max(20px,env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(0,0,0,.35);animation:up .22s cubic-bezier(.2,0,0,1);max-height:92dvh;overflow:auto}
+.sheet h2{margin:0 0 8px;font-size:20px;font-weight:700;letter-spacing:-.01em}
+.sheet p{margin:0 0 10px;color:var(--t2);font-size:14px}
+.sheet ul{margin:0 0 12px;padding-left:20px;color:var(--t2);font-size:13.5px}
+.sheet .acts{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.sheet .chk{display:flex;gap:12px;align-items:flex-start;min-height:48px;padding:6px 0;font-size:14px;color:var(--t1);cursor:pointer}
+.sheet .chk input{width:24px;height:24px;margin-top:2px;accent-color:var(--accent);flex:none}
+.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translate(-50%,20px);max-width:min(398px,calc(100vw - 32px));background:var(--t1);color:var(--base);padding:12px 16px;border-radius:14px;font-size:13.5px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:30;box-shadow:0 8px 28px rgba(0,0,0,.4)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@keyframes fade{from{opacity:0}}
+@keyframes up{from{transform:translateY(40px);opacity:.4}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* grande police : tout reflue */
+@media (max-width:340px){.prevgrid{grid-template-columns:1fr;justify-items:center}}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="proto" role="note"><span class="dot" aria-hidden="true"></span><span><b>Prototype de design.</b> Simulation locale : aucune préférence réelle n'est lue ni modifiée, rien n'est enregistré, aucun réseau. Données d'exemple fictives.</span></div>
+
+  <header class="bar">
+    <button class="ib" id="back" aria-label="Fermer et revenir" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <h1 id="title" tabindex="-1">Paramètres</h1>
+    <span class="sp"></span>
+  </header>
+
+  <main>
+    <!-- ============ VUE 1 : catégories ============ -->
+    <section class="view" id="v-home" aria-labelledby="title">
+      <p class="lead">Vos chiffres, votre sangle, et le fonctionnement de NOOP. Tout reste sur ce téléphone.</p>
+      <div style="height:16px"></div>
+
+      <div class="card">
+        <button class="me" data-stub="settings/profile · Profil, photo et unités">
+          <span class="avatar" aria-hidden="true">M</span>
+          <span class="grow"><span class="ttl" style="font-size:17px">Matthias</span><br><span class="sum">Données stockées sur ce téléphone</span></span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+
+      <div style="height:20px"></div>
+      <p class="overline">Général</p>
+      <div class="card" role="list">
+        <button class="row" role="listitem" data-stub="settings/profile · Profil & unités">
+          <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>
+          <span class="grow"><span class="ttl">Profil et unités</span><span class="sum" style="display:block">178 cm · 72 kg · métrique</span></span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button class="row" role="listitem" data-go="appearance" id="row-appearance">
+          <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/><path d="M12 4a8 8 0 0 1 0 16" fill="currentColor"/></svg></span>
+          <span class="grow"><span class="ttl">Apparence</span><span class="sum" style="display:block" id="sum-appearance">Système · Titanium</span></span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button class="row" role="listitem" data-stub="devices · Sangle & appareils">
+          <span class="ico"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="18" rx="3"/><path d="M12 9v3l2 1"/></svg></span>
+          <span class="grow"><span class="ttl">Sangle et appareils</span><span class="sum" style="display:block">WHOOP 4.0 · 76 % · connectée</span></span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button class="row" role="listitem" data-stub="smart_alarm · Alarmes & rappels">
+          <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2M5 4L3 6M19 4l2 2"/></svg></span>
+          <span class="grow"><span class="ttl">Alarmes et rappels</span><span class="sum" style="display:block">Alarme sangle : activée 06:30</span></span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button class="row" role="listitem" data-stub="notifications · Notifications">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4"/></svg></span>
+          <span class="grow"><span class="ttl">Notifications</span><span class="sum" style="display:block">2 rappels actifs</span></span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+
+      <div style="height:20px"></div>
+      <p class="overline">Données et santé</p>
+      <div class="card" role="list">
+        <button class="row" role="listitem" data-stub="settings/data · Données (sauvegarde, sources, import/export)">
+          <span class="ico"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg></span>
+          <span class="grow"><span class="ttl">Données</span><span class="sum" style="display:block">Sauvegarde, sources, import et export</span></span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button class="row" role="listitem" data-go="advanced" data-scroll="health" id="row-health">
+          <span class="ico"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.600-7 10-7 10z"/></svg></span>
+          <span class="grow"><span class="ttl">Santé et bien-être</span><span class="sum" style="display:block" id="sum-health">2 actifs</span></span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+
+      <div style="height:20px"></div>
+      <p class="overline">Avancé et aide</p>
+      <div class="card" role="list">
+        <button class="row" role="listitem" data-go="advanced" id="row-advanced">
+          <span class="ico warn"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.800 3h10.400A2 2 0 0 0 19 18l-5-9V3"/></svg></span>
+          <span class="grow"><span class="ttl">Avancé</span><span class="sum" style="display:block" id="sum-advanced">Expérimental, diagnostics, Centre de tests</span></span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button class="row" role="listitem" data-stub="settings/about · À propos & soutien">
+          <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.01"/></svg></span>
+          <span class="grow"><span class="ttl">À propos et soutien</span><span class="sum" style="display:block">Version 8.2.11</span></span>
+          <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+      <p class="fine" style="text-align:center;margin-top:18px">Seules « Apparence », « Santé et bien-être » et « Avancé » sont dessinées ici. Les autres lignes affichent la route cible.</p>
+    </section>
+
+    <!-- ============ VUE 2 : Apparence ============ -->
+    <section class="view" id="v-appearance" hidden aria-label="Apparence">
+      <p class="overline">Aperçu en direct</p>
+      <div class="card preview" aria-label="Aperçu de l'apparence choisie">
+        <div class="scene" id="scene"><div class="st"></div><span class="cap" id="scene-cap">Fond jour-nuit</span></div>
+        <div class="prevgrid">
+          <div class="ring" role="img" aria-label="Récupération, exemple : 82 sur 100, plage verte">
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+              <defs><linearGradient id="rg" x1="0" x2="1" y1="1" y2="0">
+                <stop offset="0" id="rg0" stop-color="var(--c-rec0)"/><stop offset=".55" id="rg1" stop-color="var(--c-rec1)"/><stop offset="1" id="rg2" stop-color="var(--c-rec2)"/></linearGradient></defs>
+              <circle cx="50" cy="50" r="42" fill="none" stroke="var(--inset)" stroke-width="10"/>
+              <circle cx="50" cy="50" r="42" fill="none" stroke="url(#rg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="216.4 263.9"/>
+            </svg>
+            <div class="v"><span>82<small>Charge</small></span></div>
+          </div>
+          <div class="bars">
+            <div><div class="l"><span>Sommeil</span><b>7 h 42</b></div><div class="meter"><i style="width:86%;background:var(--c-rest)"></i></div></div>
+            <div><div class="l"><span>Effort</span><b>0,0</b></div><div class="meter"><i style="width:1.5%;background:var(--c-effort)"></i></div></div>
+            <div><div class="l"><span>Stress</span><b>Faible</b></div><div class="meter"><i style="width:28%;background:var(--c-stress)"></i></div></div>
+          </div>
+        </div>
+        <div class="hyp">
+          <svg viewBox="0 0 300 46" preserveAspectRatio="none" role="img" aria-label="Hypnogramme d'exemple : éveil, léger, profond, paradoxal">
+            <rect x="0" y="22" width="26" height="8" rx="3" fill="var(--s-light)"/><rect x="26" y="34" width="46" height="8" rx="3" fill="var(--s-deep)"/>
+            <rect x="72" y="22" width="40" height="8" rx="3" fill="var(--s-light)"/><rect x="112" y="10" width="26" height="8" rx="3" fill="var(--s-rem)"/>
+            <rect x="138" y="22" width="30" height="8" rx="3" fill="var(--s-light)"/><rect x="168" y="34" width="38" height="8" rx="3" fill="var(--s-deep)"/>
+            <rect x="206" y="22" width="30" height="8" rx="3" fill="var(--s-light)"/><rect x="236" y="10" width="34" height="8" rx="3" fill="var(--s-rem)"/>
+            <rect x="270" y="2" width="30" height="8" rx="3" fill="var(--s-awake)"/>
+          </svg>
+          <div class="legend"><span style="--k:var(--s-awake)">Éveil</span><span style="--k:var(--s-rem)">Paradoxal</span><span style="--k:var(--s-light)">Léger</span><span style="--k:var(--s-deep)">Profond</span></div>
+        </div>
+        <div class="pfoot">Valeurs fictives. L'effort à 0,0 est un vrai zéro, pas une absence.</div>
+      </div>
+
+      <p class="overline" style="margin-top:20px">Thème</p>
+      <div class="card">
+        <div class="field">
+          <p class="flabel" id="l-theme">Thème de l'application</p>
+          <div class="seg" role="radiogroup" aria-labelledby="l-theme" id="seg-theme">
+            <button role="radio" data-v="system" aria-checked="true">Système<small>suit l'appareil</small></button>
+            <button role="radio" data-v="light" aria-checked="false">Clair<small>Warm Paper</small></button>
+            <button role="radio" data-v="dark" aria-checked="false">Sombre<small>graphite</small></button>
+          </div>
+          <p class="hint" id="theme-hint">Le sombre est le graphite signature. Le clair garde le même rendu sur papier chaud.</p>
+        </div>
+        <div class="field">
+          <p class="flabel" id="l-chart">Couleurs des graphiques</p>
+          <div class="seg" role="radiogroup" aria-labelledby="l-chart" id="seg-chart">
+            <button role="radio" data-v="titanium" aria-checked="true"><span class="sw" aria-hidden="true"><i style="background:#03E095"></i><i style="background:#4090E0"></i><i style="background:#F0A020"></i></span>Titanium<small>marque NOOP</small></button>
+            <button role="radio" data-v="classic" aria-checked="false"><span class="sw" aria-hidden="true"><i style="background:#E5483B"></i><i style="background:#F2C53D"></i><i style="background:#46B45A"></i></span>Classic<small>rouge → vert</small></button>
+          </div>
+          <p class="hint">Recolore jauges et graphiques, en clair comme en sombre. La couleur ne porte jamais l'info seule : chaque valeur garde son mot.</p>
+        </div>
+      </div>
+
+      <p class="overline" style="margin-top:20px">Écran d'accueil</p>
+      <div class="card">
+        <button class="sw-row" role="switch" aria-checked="true" id="sw-daycycle">
+          <span class="grow"><span class="ttl">Fond jour-nuit</span><span class="desc" style="display:block">Une scène douce (aube, jour, crépuscule, nuit) derrière Aujourd'hui. Désactivée : fond graphite uni. Les cartes restent aussi lisibles. Pris en compte à la prochaine ouverture d'Aujourd'hui.</span></span>
+          <span class="track" aria-hidden="true"></span>
+        </button>
+        <div class="field">
+          <p class="flabel" id="l-icon">Icône de l'application</p>
+          <div class="seg" role="radiogroup" aria-labelledby="l-icon" id="seg-icon">
+            <button role="radio" data-v="ti" aria-checked="true">Titane</button>
+            <button role="radio" data-v="blue" aria-checked="false">Titane bleu</button>
+          </div>
+          <p class="hint">Le lanceur peut mettre un instant (ou faire clignoter l'icône) pour se rafraîchir.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ VUE 3 : Avancé ============ -->
+    <section class="view" id="v-advanced" hidden aria-label="Avancé">
+      <div class="callout info" role="note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.01"/></svg>
+        <span>Réglages pour comprendre ou aider à déboguer NOOP. Rien ici n'est nécessaire au quotidien. Tout est local : rien ne quitte le téléphone sans partage de votre part.</span>
+      </div>
+
+      <div class="simbox" aria-label="Simulation, hors application">
+        <p class="overline">Simulation (hors application)</p>
+        <div class="seg" role="radiogroup" aria-label="Modèle de sangle simulé" id="seg-model">
+          <button role="radio" data-v="5mg" aria-checked="true">WHOOP 5 / MG</button>
+          <button role="radio" data-v="4" aria-checked="false">WHOOP 4.0</button>
+        </div>
+        <label><input type="checkbox" id="sim-bond" checked> Lien chiffré (appairé à NOOP)</label>
+        <label><input type="checkbox" id="sim-worn" checked> Sangle portée au poignet</label>
+      </div>
+
+      <!-- Expérimental -->
+      <div id="sec-exp">
+        <p class="overline" style="display:flex;justify-content:space-between;align-items:center">Expérimental · WHOOP 5 / MG <span class="pill warn">Expérimental</span></p>
+        <div class="card" id="exp-card">
+          <div class="pad" style="padding-bottom:4px">
+            <div class="callout" role="note">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/></svg>
+              <span><b>Non vérifié.</b> La FC en direct fonctionne déjà sur une 5/MG. Ces sondes sont des essais, désactivés par défaut, et ne touchent <b>jamais</b> une WHOOP 4.0. Elles peuvent ne rien faire sur votre firmware.</span>
+            </div>
+          </div>
+          <button class="sw-row" role="switch" aria-checked="false" id="sw-probes">
+            <span class="grow"><span class="ttl">Sondes du protocole 5/MG</span><span class="desc" style="display:block">Après la connexion, NOOP envoie une requête de flux temps réel et enregistre la réponse dans le journal. Utile si vous partagez votre journal pour aider à cartographier le protocole.</span><span class="tags"><span class="pill">Lecture seule</span></span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <button class="sw-row" role="switch" aria-checked="false" id="sw-bhr">
+            <span class="grow"><span class="ttl">Diffusion FC par la sangle</span><span class="desc" style="display:block">La sangle s'annonce comme capteur FC Bluetooth standard (Garmin, Zwift, salle de sport). Appliqué à la prochaine connexion, et tout de suite si connectée. Réversible. 5/MG seulement.</span><span class="tags"><span class="pill warn">Écrit un réglage dans la sangle</span></span>
+              <span class="desc" style="display:block;margin-top:6px">Différent de « Partager ma FC avec une autre appli » (via le téléphone), dans Sources de données.</span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <button class="sw-row" role="switch" aria-checked="false" id="sw-deep">
+            <span class="grow"><span class="ttl">Débloquer les données profondes (R22)</span><span class="desc" style="display:block">L'appli officielle active des flux plus riches en écrivant des indicateurs. Avec cette option, le bouton ci-dessous envoie la même séquence. Réversible (change seulement ce que la sangle émet).</span><span class="tags"><span class="pill warn">Écrit dans la sangle</span></span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <div class="sub" id="deep-sub" hidden>
+            <div class="pad" style="padding-left:20px">
+              <button class="btn primary" id="btn-seq" type="button">Envoyer la séquence à la sangle</button>
+              <p class="hint" id="seq-hint"></p>
+            </div>
+          </div>
+          <button class="sw-row" role="switch" aria-checked="false" id="sw-capture">
+            <span class="grow"><span class="ttl">Enregistrer la capture brute 5/MG (recherche)</span><span class="desc" style="display:block">Écrit les trames brutes de chaque synchronisation dans un fichier sur ce téléphone : FC, R-R, température cutanée, mouvement et texte de diagnostic de la sangle. Rien ne part sans partage de votre part.</span><span class="tags"><span class="pill">Données biométriques brutes</span></span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <div class="stack" style="padding-top:14px">
+            <button class="btn" type="button" data-toast="Partage de la capture 5/MG : feuille de partage Android (simulée)">Partager la capture 5/MG</button>
+            <button class="btn" type="button" data-toast="Export journal + capture : paire horodatée, partage Android (simulé)">Exporter capture brute + journal</button>
+          </div>
+        </div>
+        <div class="callout info" id="exp-hidden" hidden style="margin-top:0">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.01"/></svg>
+          <span>Section masquée : une WHOOP 4.0 est détectée. Elle n'est jamais concernée par ces essais.</span>
+        </div>
+      </div>
+
+      <!-- Diagnostics -->
+      <div>
+        <p class="overline">Diagnostics</p>
+        <div class="card">
+          <button class="sw-row" role="switch" aria-checked="false" id="sw-v2">
+            <span class="grow"><span class="ttl">Stades de sommeil expérimentaux (V2)</span><span class="desc" style="display:block">Une recette cardio-respiratoire transparente qui retrouve mieux le profond et le paradoxal. Ne change que le découpage en stades des nuits déjà détectées (détection et scores inchangés). Pris en compte sur les prochaines nuits.</span><span class="tags"><span class="pill warn">Expérimental</span><span class="pill">Tous modèles</span></span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <div class="stack" style="padding-top:14px">
+            <button class="btn" type="button" data-toast="Export CSV des capteurs (dernières 24 h) : fichier local, partage Android (simulé)">Exporter les données capteurs (CSV)</button>
+            <p class="fine" style="margin:-4px 0 0">Les 24 dernières heures d'échantillons décodés (FC, R-R, mouvement, pas, flux 5/MG). Lecture seule, rien n'est écrit dans la sangle.</p>
+            <button class="btn" type="button" data-toast="La sangle vibre l'heure actuelle (aucun effet si non connectée) · simulé">Faire vibrer l'heure sur la sangle</button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <p class="overline">Export de débogage planifié</p>
+        <div class="card">
+          <button class="sw-row" role="switch" aria-checked="false" id="sw-export">
+            <span class="grow"><span class="ttl">Export automatique quotidien</span><span class="desc" style="display:block">Une fois par jour, NOOP écrit un journal horodaté (et la capture 5/MG s'il y en a une) dans son dossier d'export. Rien n'est partagé. Utile pour une panne nocturne intermittente.</span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <div class="row" id="export-time-row" hidden>
+            <span class="grow"><span class="ttl">Heure d'export</span><span class="sum" style="display:block">L'export quotidien s'exécute à cette heure.</span></span>
+            <button class="time" id="btn-time" type="button" aria-label="Heure d'export quotidien, 04:00, modifier">04:00</button>
+          </div>
+          <div class="stack" style="padding-top:14px">
+            <button class="btn" type="button" data-toast="Export écrit dans le dossier de NOOP (simulé)">Exporter maintenant</button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <p class="overline">Centre de tests</p>
+        <div class="card">
+          <button class="row" data-stub="test_centre · Centre de tests">
+            <span class="ico"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.800 3h10.400A2 2 0 0 0 19 18l-5-9V3"/></svg></span>
+            <span class="grow"><span class="ttl">Ouvrir le Centre de tests</span><span class="sum" style="display:block">Activez un test, portez la sangle, puis appuyez sur Rapport. Journal, recalibrage, export planifié et sondes y sont aussi.</span></span>
+            <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <p class="overline">Charge</p>
+        <div class="card">
+          <div class="pad">
+            <p class="ttl" style="margin:0">Recalibrer la baseline Charge</p>
+            <p class="hint">Relance la montée en charge d'environ 4 nuits de la Charge et de votre baseline VFC, à partir de ce soir. À utiliser si une mauvaise première semaine a faussé la baseline. Votre historique est conservé.</p>
+          </div>
+          <div class="stack"><button class="btn" type="button" id="btn-recal">Recalibrer la baseline Charge…</button></div>
+        </div>
+      </div>
+
+      <!-- Santé et bien-être -->
+      <div id="health">
+        <p class="overline" style="display:flex;justify-content:space-between;align-items:center">Santé et bien-être <span class="pill acc" id="health-count">2 actifs</span></p>
+        <div class="card" id="health-card">
+          <div class="pad" style="padding-bottom:6px"><p class="hint" style="margin:0">Signaux optionnels, calculés uniquement sur ce téléphone à partir de données que vous avez déjà. Chaque option est désactivée par défaut (sauf la bêta Live Sessions) et n'est jamais un diagnostic médical.</p></div>
+
+          <button class="sw-row" role="switch" aria-checked="false" data-health="illness" data-consent="Illness">
+            <span class="grow"><span class="ttl">Alerte de début de maladie</span><span class="desc" style="display:block">Surveille FC de repos, VFC et température cutanée pour repérer le schéma qui apparaît souvent avant de se sentir mal, et affiche un message discret. Une observation sur vos propres chiffres, pas un diagnostic.</span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <button class="sw-row" role="switch" aria-checked="false" data-health="cycle" data-consent="Cycle" id="row-cycle">
+            <span class="grow"><span class="ttl">Suivi du cycle</span><span class="desc" style="display:block">Lit une phase grossière du cycle à partir de la variation nocturne de température cutanée, sur l'appareil seulement. Information uniquement : ni contraception, ni prévision de fertilité, ni service médical.</span><span class="tags"><span class="pill">Proposé selon le profil</span></span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <button class="sw-row" role="switch" aria-checked="false" data-health="hydration">
+            <span class="grow"><span class="ttl">Suivi d'hydratation</span><span class="desc" style="display:block">Un journal de boissons avec objectif quotidien adapté à votre effort. Sur ce téléphone, rien n'est synchronisé.</span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <button class="sw-row" role="switch" aria-checked="true" data-health="autoworkout">
+            <span class="grow"><span class="ttl">Détection auto. des séances</span><span class="desc" style="display:block">Après une synchronisation, NOOP cherche un effort soutenu dans votre FC récente et propose de l'enregistrer. Il ne fait que suggérer : rien n'est sauvé sans votre appui. Volontairement prudent, une séance peut passer inaperçue.</span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <button class="sw-row" role="switch" aria-checked="false" data-health="screenon">
+            <span class="grow"><span class="ttl">Écran allumé pendant une séance</span><span class="desc" style="display:block">Garde l'écran éveillé pendant un enregistrement pour voir la FC en direct. Consomme un peu plus de batterie et laisse l'écran déverrouillé visible : désactivez si cela vous gêne.</span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <button class="sw-row" role="switch" aria-checked="true" data-health="live">
+            <span class="grow"><span class="ttl">Live Sessions (bêta)</span><span class="desc" style="display:block">Coaching par la sangle, silencieux d'abord, pendant les séances.</span><span class="tags"><span class="pill acc">Active par défaut · bêta</span></span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <button class="sw-row" role="switch" aria-checked="false" data-health="stress">
+            <span class="grow"><span class="ttl">Pauses respiration (vibration)</span><span class="desc" style="display:block">Repère une baisse récente de VFC pendant que vous êtes immobile et propose une minute de respiration. Le « stress » est un indicateur autonome relatif à votre base, jamais un diagnostic. Une vibration légère de confirmation, sans notification.</span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <div class="sub" id="nudge-sub" hidden>
+            <button class="sw-row" role="switch" aria-checked="false" data-health="nudge">
+              <span class="grow"><span class="ttl">Proposer une respiration automatiquement</span><span class="desc" style="display:block">En cas de baisse, affiche la carte d'elle-même (limitée en fréquence, respecte les heures calmes). Désactivé : reste manuel.</span></span>
+              <span class="track" aria-hidden="true"></span>
+            </button>
+          </div>
+          <button class="sw-row" role="switch" aria-checked="false" data-health="rhythm" data-consent="Rhythm">
+            <span class="grow"><span class="ttl">Rythme (expérimental)</span><span class="desc" style="display:block">Une image expérimentale de votre rythme battement par battement : nuage de Poincaré et statistiques de régularité sur des fenêtres de repos. Ce n'est pas un ECG ni un diagnostic. Vous lirez un avertissement et l'accepterez avant l'activation.</span><span class="tags"><span class="pill warn">Expérimental</span><span class="pill">Avertissement requis</span></span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+          <button class="sw-row" role="switch" aria-checked="false" data-health="coach" data-consent="Coach">
+            <span class="grow"><span class="ttl">Partager les signaux locaux avec le Coach</span><span class="desc" style="display:block">Si le Coach facultatif est configuré avec votre propre clé, ajoute à son contexte un court résumé de vos tendances et repères du carnet. Résumé seulement, aucune donnée brute ne quitte le téléphone. Exige d'abord le consentement du Coach.</span><span class="tags"><span class="pill warn">Envoie un résumé au Coach</span></span></span>
+            <span class="track" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="simbox" style="margin-top:12px">
+          <p class="overline">Simulation (hors application)</p>
+          <label><input type="checkbox" id="sim-male"> Profil masculin (masque « Suivi du cycle » s'il est désactivé)</label>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- dialogue -->
+<div class="scrim" id="scrim" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dlg-title" aria-describedby="dlg-body" id="dlg">
+    <h2 id="dlg-title"></h2>
+    <div id="dlg-body"></div>
+    <div class="acts" id="dlg-acts"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(s,r){return (r||document).querySelector(s)}, $$ = function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+  var root = document.documentElement;
+  // État simulé, en mémoire uniquement (aucun stockage navigateur).
+  var S = {theme:"system", chart:"titanium", daycycle:true, icon:"ti", model:"5mg",
+           bond:true, worn:true, exportOn:false, exportTime:"04:00"};
+  var mq = window.matchMedia("(prefers-color-scheme: light)");
+
+  /* ---------- thème ---------- */
+  function resolved(){ return S.theme==="system" ? (mq.matches?"light":"dark") : S.theme; }
+  function applyTheme(){
+    root.setAttribute("data-resolved", resolved());
+    root.setAttribute("data-chart", S.chart);
+    $("#sum-appearance").textContent = {system:"Système",light:"Clair",dark:"Sombre"}[S.theme] + " · " + (S.chart==="classic"?"Classic":"Titanium");
+    var sc=$("#scene"); sc.classList.toggle("off",!S.daycycle);
+    $("#scene-cap").textContent = S.daycycle ? "Fond jour-nuit" : "Fond graphite uni";
+    $("#theme-hint").textContent = S.theme==="system" ? "Suit le réglage clair/sombre de l'appareil : actuellement " + (resolved()==="light"?"clair.":"sombre.") : "Le sombre est le graphite signature. Le clair garde le même rendu sur papier chaud.";
+  }
+  if(mq.addEventListener) mq.addEventListener("change",applyTheme);
+
+  /* ---------- toast ---------- */
+  var tt; function toast(m){var t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(function(){t.classList.remove("on")},3200)}
+
+  /* ---------- navigation (hash = Back système) ---------- */
+  var titles = {home:"Paramètres",appearance:"Apparence",advanced:"Avancé"};
+  var pendingScroll=null;
+  function show(name){
+    if(!titles[name]) name="home";
+    $$(".view").forEach(function(v){v.hidden = v.id!=="v-"+name});
+    $("#title").textContent = titles[name];
+    $("#back").hidden = name==="home";
+    document.title = "NOOP · " + titles[name];
+    if(pendingScroll){ var el=document.getElementById(pendingScroll); pendingScroll=null; if(el) el.scrollIntoView({block:"start"}); } else window.scrollTo(0,0);
+    $("#title").focus({preventScroll:true});
+    if(name==="advanced") syncModel();
+  }
+  function go(name,scroll){ pendingScroll=scroll||null; if(location.hash.slice(1)===name){show(name)} else location.hash=name; }
+  window.addEventListener("hashchange",function(){closeDlg(true);show(location.hash.slice(1)||"home")});
+  $("#back").addEventListener("click",function(){ if(history.length>1 && location.hash) history.back(); else location.hash="home"; });
+  document.addEventListener("click",function(e){
+    var g=e.target.closest("[data-go]"); if(g){ go(g.dataset.go,g.dataset.scroll); return; }
+    var s=e.target.closest("[data-stub]"); if(s){ var p=s.dataset.stub.split(" · "); toast("Hors prototype · ouvrirait « "+(p[1]||p[0])+" » (route "+p[0]+")"); return; }
+    var t=e.target.closest("[data-toast]"); if(t){ toast(t.dataset.toast); }
+  });
+
+  /* ---------- segmented (radiogroup) ---------- */
+  function seg(id,key,after){
+    var g=$(id); var btns=$$("button",g);
+    function set(v){ S[key]=v; btns.forEach(function(b){b.setAttribute("aria-checked",String(b.dataset.v===v));b.tabIndex=b.dataset.v===v?0:-1}); applyTheme(); if(after) after(v); }
+    btns.forEach(function(b,i){
+      b.addEventListener("click",function(){set(b.dataset.v)});
+      b.addEventListener("keydown",function(e){
+        var d = (e.key==="ArrowRight"||e.key==="ArrowDown")?1:(e.key==="ArrowLeft"||e.key==="ArrowUp")?-1:0; if(!d) return;
+        e.preventDefault(); var n=btns[(i+d+btns.length)%btns.length]; set(n.dataset.v); n.focus();
+      });
+    });
+    set(S[key]);
+  }
+  seg("#seg-theme","theme"); seg("#seg-chart","chart");
+  seg("#seg-icon","icon",function(v){ if(!seg.init) return; toast("Icône : "+(v==="blue"?"Titane bleu":"Titane")+" (le lanceur Android peut mettre un instant) · simulé"); });
+  seg("#seg-model","model",function(){syncModel(); updateSummaries()});
+  seg.init=true;
+
+  /* ---------- switches ---------- */
+  function isOn(el){return el.getAttribute("aria-checked")==="true"}
+  function setOn(el,v){el.setAttribute("aria-checked",String(v))}
+  document.addEventListener("keydown",function(e){ if((e.key===" "||e.key==="Enter") && e.target.getAttribute && e.target.getAttribute("role")==="switch"){ e.preventDefault(); e.target.click(); } });
+
+  $("#sw-daycycle").addEventListener("click",function(){ S.daycycle=!isOn(this); setOn(this,S.daycycle); applyTheme(); });
+
+  /* ---------- dialogues ---------- */
+  var lastFocus=null, onClose=null;
+  function openDlg(o){
+    lastFocus=document.activeElement; $("#dlg-title").textContent=o.title;
+    var b=$("#dlg-body"); b.innerHTML=o.body; var a=$("#dlg-acts"); a.innerHTML="";
+    o.actions.forEach(function(x){ var bt=document.createElement("button"); bt.type="button"; bt.className="btn "+(x.kind||""); bt.textContent=x.label;
+      if(x.needs){ bt.setAttribute("aria-disabled","true"); }
+      bt.addEventListener("click",function(){ if(bt.getAttribute("aria-disabled")==="true") return; closeDlg(); if(x.run) x.run(); });
+      a.appendChild(bt); x.el=bt; });
+    var chk=$("#dlg-chk"); if(chk){ chk.addEventListener("change",function(){ o.actions.forEach(function(x){ if(x.needs) x.el.setAttribute("aria-disabled",String(!chk.checked)); }); }); }
+    $("#scrim").hidden=false; onClose=o.cancel||null;
+    var first=$("#dlg-chk")||a.querySelector(".btn:last-child"); (first||a.firstChild).focus();
+  }
+  function closeDlg(silent){ if($("#scrim").hidden) return; $("#scrim").hidden=true; var c=onClose; onClose=null; if(!silent && c) c(); if(lastFocus && document.contains(lastFocus)) lastFocus.focus(); }
+  $("#scrim").addEventListener("click",function(e){ if(e.target.id==="scrim") closeDlg(); });
+  document.addEventListener("keydown",function(e){
+    if($("#scrim").hidden) return;
+    if(e.key==="Escape"){ closeDlg(); return; }
+    if(e.key==="Tab"){ var f=$$("button,input",$("#dlg")); var i=f.indexOf(document.activeElement);
+      if(e.shiftKey && i<=0){ e.preventDefault(); f[f.length-1].focus(); } else if(!e.shiftKey && i===f.length-1){ e.preventDefault(); f[0].focus(); } }
+  });
+
+  /* ---------- Expérimental ---------- */
+  var probes=$("#sw-probes"), bhr=$("#sw-bhr"), deep=$("#sw-deep"), cap=$("#sw-capture");
+  probes.addEventListener("click",function(){
+    if(isOn(probes)){ setOn(probes,false); toast("Sondes désactivées"); updateSummaries(); return; }
+    openDlg({title:"Activer les sondes 5/MG ?",
+      body:'<p><b>Expérimental, non vérifié.</b> NOOP enverra une requête de flux temps réel après la connexion et notera la réponse dans le journal.</p><ul><li>Aucun effet sur une WHOOP 4.0.</li><li>Peut ne rien faire sur votre firmware.</li><li>Désactivable à tout moment.</li></ul>',
+      actions:[{label:"Activer l'essai",kind:"primary",run:function(){setOn(probes,true);toast("Sondes activées (simulé)");updateSummaries()}},{label:"Annuler"}]});
+  });
+  bhr.addEventListener("click",function(){
+    if(isOn(bhr)){ setOn(bhr,false); toast("Diffusion FC par la sangle : désactivée (simulé)"); return; }
+    openDlg({title:"Écrire un réglage dans la sangle ?",
+      body:'<p>La sangle s\'annoncera comme capteur FC Bluetooth standard. NOOP écrit pour cela l\'indicateur <code>whoop_live_hr_in_adv_ind_pkt</code>.</p><ul><li>Réversible : décochez pour revenir.</li><li>5/MG seulement, essai non garanti.</li></ul>',
+      actions:[{label:"Activer",kind:"primary",run:function(){setOn(bhr,true);toast("Diffusion FC par la sangle : activée (simulé)")}},{label:"Annuler"}]});
+  });
+  deep.addEventListener("click",function(){
+    if(isOn(deep)){ setOn(deep,false); $("#deep-sub").hidden=true; return; }
+    openDlg({title:"Débloquer les données profondes ?",
+      body:'<p>C\'est la seule option qui <b>écrit dans la sangle</b> : une séquence d\'indicateurs que l\'appli officielle utilise aussi. Elle ne change que ce que la sangle émet.</p><p>Expérimental : peut ne rien faire sur votre firmware.</p>',
+      actions:[{label:"Activer l'option",kind:"primary",run:function(){setOn(deep,true);$("#deep-sub").hidden=false;syncSeq()}},{label:"Annuler"}]});
+  });
+  cap.addEventListener("click",function(){ setOn(cap,!isOn(cap)); toast(isOn(cap)?"Capture brute : activée. Fichier local, rien ne part sans partage (simulé)":"Capture brute : désactivée"); });
+  $("#btn-seq").addEventListener("click",function(){ if(this.getAttribute("aria-disabled")==="true"){ toast($("#seq-hint").textContent); return; } toast("Séquence R22 envoyée à la sangle : 15/15 indicateurs acceptés (exemple fictif). Pas de flux séparé : les enregistrements arrivent via la synchro normale."); });
+  function syncSeq(){
+    var ok=S.bond&&S.worn, b=$("#btn-seq"); b.setAttribute("aria-disabled",String(!ok));
+    $("#seq-hint").textContent = !S.bond ? "Lien chiffré requis : fermez l'appli WHOOP officielle et appairez la sangle à NOOP d'abord (un lien FC seule ne peut pas porter le déblocage)."
+      : !S.worn ? "Portez d'abord la sangle : le flux profond n'existe qu'au poignet."
+      : "Portez la sangle, appuyez une fois, laissez synchroniser, puis partagez votre journal.";
+  }
+  function syncModel(){
+    var five=S.model==="5mg"; $("#exp-card").hidden=!five; $("#exp-hidden").hidden=five;
+    $("#sec-exp > .overline").hidden=!five; syncSeq();
+  }
+  $("#sim-bond").addEventListener("change",function(){S.bond=this.checked;syncSeq()});
+  $("#sim-worn").addEventListener("change",function(){S.worn=this.checked;syncSeq()});
+
+  /* ---------- Diagnostics ---------- */
+  $("#sw-v2").addEventListener("click",function(){ setOn(this,!isOn(this)); toast(isOn(this)?"Stades V2 : activés, effet sur les prochaines nuits (simulé)":"Stades V2 : désactivés, stades par défaut conservés"); });
+  var exp=$("#sw-export");
+  exp.addEventListener("click",function(){ S.exportOn=!isOn(exp); setOn(exp,S.exportOn); $("#export-time-row").hidden=!S.exportOn; });
+  $("#btn-time").addEventListener("click",function(){
+    var t=this, opts=["02:00","04:00","06:00","23:30"], i=(opts.indexOf(S.exportTime)+1)%opts.length; S.exportTime=opts[i];
+    t.textContent=S.exportTime; t.setAttribute("aria-label","Heure d'export quotidien, "+S.exportTime+", modifier"); toast("Heure d'export : "+S.exportTime+" (le vrai sélecteur d'heure Android s'ouvrirait ici)");
+  });
+
+  /* ---------- Charge : recalibrer ---------- */
+  $("#btn-recal").addEventListener("click",function(){
+    openDlg({title:"Recalibrer la baseline Charge ?",
+      body:'<p>La Charge et votre baseline VFC repartent de ce soir (environ 4 nuits de montée en charge). Votre historique reste en place.</p><label class="chk"><input type="checkbox" id="dlg-chk"> <span>Je comprends que la Charge sera moins précise pendant quelques nuits.</span></label>',
+      actions:[{label:"Recalibrer",kind:"danger",needs:true,run:function(){toast("Baseline Charge réinitialisée (simulé)")}},{label:"Annuler"}]});
+    $$("#dlg-acts .btn")[0].setAttribute("aria-disabled","true");
+  });
+
+  /* ---------- Santé : opt-ins ---------- */
+  var consents={
+    Illness:{t:"Activer l'alerte de début de maladie ?",b:'<p>NOOP compare votre FC de repos, VFC et température cutanée à <b>vos</b> habitudes, sur ce téléphone, et peut afficher un message discret.</p><p><b>Ce n\'est pas un diagnostic</b> ni un avis médical.</p>'},
+    Cycle:{t:"Activer le suivi du cycle ?",b:'<p>Estimation grossière d\'une phase à partir de la température cutanée nocturne, sur l\'appareil seulement.</p><p><b>Ni contraception, ni prévision de fertilité,</b> ni service médical.</p>'},
+    Rhythm:{t:"Rythme (expérimental)",b:'<p>Une image de votre rythme battement par battement (Poincaré, régularité).</p><p><b>Ce n\'est pas un ECG</b> et cela ne détecte aucune maladie. Si vous avez un doute, consultez un professionnel de santé.</p><label class="chk"><input type="checkbox" id="dlg-chk"> <span>J\'ai lu et je comprends cet avertissement.</span></label>',need:true},
+    Coach:{t:"Partager un résumé avec le Coach ?",b:'<p>Si le Coach est configuré avec votre propre clé, un court résumé de vos tendances locales est ajouté à son contexte. <b>Aucune donnée brute</b> ne quitte le téléphone.</p><p>Le consentement propre au Coach reste requis.</p>'}
+  };
+  function healthCount(){ var n=$$("[data-health]").filter(isOn).length; return n; }
+  function updateSummaries(){
+    var n=healthCount(); var txt = n===0?"Aucun actif": n+" actif"+(n>1?"s":"");
+    $("#health-count").textContent=txt; $("#sum-health").textContent=txt;
+    var ex = (S.model==="5mg") ? (isOn(probes)?"Expérimental 5/MG activé":"Expérimental 5/MG désactivé") : "WHOOP 4.0 · sondes masquées";
+    $("#sum-advanced").textContent = ex + " · diagnostics";
+  }
+  $$("[data-health]").forEach(function(sw){
+    sw.addEventListener("click",function(){
+      var key=sw.dataset.health, on=isOn(sw);
+      if(on){ setOn(sw,false); if(key==="stress"){ $("#nudge-sub").hidden=true; var n=$('[data-health="nudge"]'); setOn(n,false);} updateSummaries(); toast("Désactivé · "+$(".ttl",sw).textContent); return; }
+      var c=sw.dataset.consent && consents[sw.dataset.consent];
+      function enable(){ setOn(sw,true); if(key==="stress") $("#nudge-sub").hidden=false; updateSummaries(); toast("Activé · "+$(".ttl",sw).textContent+" (simulé)"); }
+      if(!c){ enable(); return; }
+      openDlg({title:c.t,body:c.b,actions:[{label:c.need?"Accepter et activer":"Activer",kind:"primary",needs:c.need,run:enable},{label:"Annuler"}]});
+    });
+  });
+  function syncCycle(){ var male=$("#sim-male").checked, sw=$("#row-cycle"); sw.hidden = male && !isOn(sw); }
+  $("#sim-male").addEventListener("change",syncCycle);
+
+  /* init */
+  $$("[data-health]").forEach(function(sw){ if(sw.dataset.health==="stress" && isOn(sw)) $("#nudge-sub").hidden=false; });
+  applyTheme(); updateSummaries(); syncSeq(); syncModel(); syncCycle();
+  show(location.hash.slice(1)||"home");
+})();
+</script>
+</body>
+</html>

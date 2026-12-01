@@ -259,9 +259,10 @@ class TodayMetricTilesTest {
         rhr: Int? = null,
         spo2: Double? = null,
         resp: Double? = null,
+        skinTemp: Double? = null,
     ) = DailyMetric(
         deviceId = "my-whoop", day = day, recovery = recovery,
-        avgHrv = hrv, restingHr = rhr, spo2Pct = spo2, respRateBpm = resp,
+        avgHrv = hrv, restingHr = rhr, spo2Pct = spo2, respRateBpm = resp, skinTempDevC = skinTemp,
     )
 
     @Test
@@ -467,5 +468,39 @@ class TodayMetricTilesTest {
         assertEquals("2026-06-18", vitals?.day)
         assertEquals(50.0, vitals?.avgHrv)
         assertEquals(55, vitals?.restingHr)
+    }
+
+    @Test
+    fun lastSkinTempRow_carriesLatestReading_evenWhenRecoveryWasNotScored() {
+        val days = listOf(
+            recDay("2026-06-17", 65.0, skinTemp = -0.1),
+            recDay("2026-06-18", null, skinTemp = 0.2),
+        )
+
+        val lastScored = lastScoredRecoveryDay(
+            days, selectedDayKey = "2026-06-19",
+            isToday = true, todayScored = false, isCalibrating = false,
+            today = "2026-06-19",
+        )
+        val lastSkin = lastSkinTempRow(days, todayKey = "2026-06-19")
+
+        // The recovery card still carries the older scored day; the temperature card follows the
+        // same latest-reading rule as Health and keeps last night's actual deviation.
+        assertEquals("2026-06-17", lastScored?.day)
+        assertEquals("2026-06-18", lastSkin?.day)
+        assertEquals(0.2, lastSkin?.skinTempDevC!!, 1e-9)
+    }
+
+    @Test
+    fun lastSkinTempRow_neverCarriesAFutureDatedReading() {
+        val days = listOf(
+            recDay("2026-06-18", null, skinTemp = 0.2),
+            recDay("2999-01-01", null, skinTemp = 0.9),
+        )
+
+        val lastSkin = lastSkinTempRow(days, todayKey = "2026-06-19")
+
+        assertEquals("2026-06-18", lastSkin?.day)
+        assertEquals(0.2, lastSkin?.skinTempDevC!!, 1e-9)
     }
 }

@@ -104,7 +104,20 @@ internal fun widgetAnchorRow(days: List<DailyMetric>, logicalKey: String, localK
  * bad strap clock) can never surface. Mirrors Swift Repository.lastVitalsDay.
  */
 internal fun lastVitalsRow(days: List<DailyMetric>, todayKey: String): DailyMetric? =
-    days.lastOrNull { (it.avgHrv != null || it.restingHr != null || it.respRateBpm != null) && it.day < todayKey }
+    lastPriorMetricRow(days, todayKey) {
+        it.avgHrv != null || it.restingHr != null || it.respRateBpm != null
+    }
+
+/** The freshest strictly-prior row with a skin-temperature reading, regardless of recovery scoring. */
+internal fun lastSkinTempRow(days: List<DailyMetric>, todayKey: String): DailyMetric? =
+    lastPriorMetricRow(days, todayKey) { it.skinTempDevC != null }
+
+/** Select a real per-metric row without requiring a score or allowing a future-dated strap clock row. */
+private inline fun lastPriorMetricRow(
+    days: List<DailyMetric>,
+    todayKey: String,
+    hasMetric: (DailyMetric) -> Boolean,
+): DailyMetric? = days.lastOrNull { hasMetric(it) && it.day < todayKey }
 
 /** 04:00 local — the hour the logical day rolls. Between midnight and this hour, Today stays put. */
 internal const val LOGICAL_DAY_ROLLOVER_HOUR: Int = 4

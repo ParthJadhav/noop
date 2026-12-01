@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>NOOP · Données, sources et sauvegarde</title>
+<style>
+:root{
+  --base:#121518; --raised:#25292C; --overlay:#1C1F26; --inset:#1F2229;
+  --hair:#21304A; --hair2:#2E3C57;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --pos:#03E095; --warn:#F0A020; --crit:#E0662F;
+  --r:18px; --gap:12px;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#0b0d0f}
+body{margin:0;font:15px/1.4 var(--font);color:var(--t1);background:#0b0d0f;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Cadre mobile : plein écran < 440px, colonne centrée au-delà */
+.app{max-width:430px;min-width:320px;margin:0 auto;min-height:100vh;background:var(--base);position:relative;display:flex;flex-direction:column}
+@media (min-width:460px){.app{margin:16px auto;min-height:calc(100vh - 32px);border:1px solid var(--hair);border-radius:28px;overflow:hidden}}
+
+.protonav{display:flex;gap:4px;padding:8px 12px;background:#0f1215;border-bottom:1px solid var(--hair);position:sticky;top:0;z-index:5}
+.protonav button{flex:1;min-height:48px;border:1px solid var(--hair);background:transparent;border-radius:12px;color:var(--t2);font-size:12px;line-height:1.2;padding:4px 6px}
+.protonav button b{display:block;font-size:13px;color:var(--t1)}
+.protonav button[aria-current=page]{border-color:var(--accent);background:rgba(96,160,224,.12)}
+.protoroute{font-size:12px;color:var(--t3);padding:6px 16px 0}
+
+header.top{display:flex;align-items:center;gap:4px;padding:8px 8px 0 4px}
+.iconbtn{width:48px;height:48px;border:0;background:transparent;border-radius:24px;display:grid;place-items:center;color:var(--t1)}
+.iconbtn[disabled]{opacity:.35;cursor:not-allowed}
+main{padding:4px 16px 40px;display:flex;flex-direction:column;gap:20px;flex:1}
+h1{font-size:28px;line-height:1.15;margin:4px 0 6px;font-weight:700;letter-spacing:-.2px}
+.sub{color:var(--t2);margin:0;font-size:15px}
+.over{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:var(--t3);font-weight:600;margin:0 0 8px 4px}
+.card{background:var(--raised);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px}
+.card.tint{box-shadow:inset 0 0 0 1px rgba(96,160,224,.45)}
+.card.alert{box-shadow:inset 0 0 0 1px rgba(240,160,32,.6)}
+.card.err{box-shadow:inset 0 0 0 1px rgba(224,102,47,.7)}
+.card h2{margin:0;font-size:17px;font-weight:600}
+.card p{margin:0}
+.cap{font-size:12px;color:var(--t3)}
+.t2{color:var(--t2)}
+.stack{display:flex;flex-direction:column;gap:var(--gap)}
+.row{display:flex;align-items:center;gap:12px}
+.grow{flex:1;min-width:0}
+
+/* liste de catégories */
+.list{background:var(--raised);border-radius:var(--r);overflow:hidden}
+.item{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 14px;border:0;background:transparent;text-align:left}
+.item+.item{border-top:1px solid var(--hair)}
+.item:active{background:rgba(255,255,255,.04)}
+.item .ico{width:36px;height:36px;border-radius:10px;background:var(--inset);display:grid;place-items:center;color:var(--accent);flex:none}
+.item .tt{font-size:15px;color:var(--t1)}
+.item .ss{font-size:12px;color:var(--t2)}
+.chev{color:var(--t3);flex:none}
+
+/* pastilles : couleur + mot */
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--inset);color:var(--t2);white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--t3)}
+.pill.pos{color:var(--pos)} .pill.pos i{background:var(--pos)}
+.pill.warn{color:var(--warn)} .pill.warn i{background:var(--warn)}
+.pill.crit{color:var(--crit)} .pill.crit i{background:var(--crit)}
+.pill.acc{color:var(--accent)} .pill.acc i{background:var(--accent)}
+
+.btn{min-height:48px;border-radius:14px;padding:0 18px;border:1px solid transparent;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.full{width:100%}
+.btn.pri{background:var(--accent);color:#0b1220}
+.btn.sec{background:var(--inset);color:var(--t1);border-color:var(--hair2)}
+.btn.ghost{background:transparent;color:var(--accent)}
+.btn.dng{background:var(--crit);color:#121518}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+
+.switchrow{display:flex;align-items:center;gap:14px;min-height:48px}
+.sw{width:52px;height:32px;border-radius:16px;border:1px solid var(--hair2);background:var(--inset);position:relative;flex:none;padding:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--t2);transition:transform .15s}
+.sw[aria-checked=true]{background:var(--accent);border-color:var(--accent)}
+.sw[aria-checked=true]::after{transform:translateX(20px);background:var(--base)}
+.sw[disabled]{opacity:.4;cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.note{display:flex;gap:10px;font-size:14px;color:var(--t2);align-items:flex-start}
+.note svg{flex:none;margin-top:2px}
+.note.warn{color:var(--warn)} .note.crit{color:var(--crit)}
+.note.warn span, .note.crit span{color:var(--t1)}
+.note b{color:var(--t1)}
+ul.clean{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+ul.clean li{display:flex;gap:10px;align-items:flex-start}
+ul.clean li svg{flex:none;margin-top:2px}
+
+.snap{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;border-radius:14px;background:var(--inset);border:1px solid var(--hair);width:100%;text-align:left}
+.snap .n{font-size:12px;color:var(--t3);word-break:break-all}
+
+.bar{height:6px;border-radius:3px;background:var(--inset);overflow:hidden}
+.bar i{display:block;height:100%;width:40%;background:var(--accent);border-radius:3px;animation:slide 1.2s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+
+/* dialogues et feuilles */
+.layer{position:fixed;inset:0;background:rgba(5,7,9,.72);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.sheet{width:100%;max-width:430px;max-height:92vh;overflow:auto;background:var(--overlay);border-radius:24px 24px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;border:1px solid var(--hair)}
+.sheet.center{border-radius:24px}
+@media (min-width:460px){.layer{align-items:center}.sheet{border-radius:24px}}
+.sheet h2{margin:0;font-size:22px;font-weight:600;line-height:1.2}
+.sheet .sys{font-size:12px;color:var(--t3);border:1px dashed var(--hair2);border-radius:10px;padding:6px 10px}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;background:var(--inset);border-radius:14px;padding:12px 14px;font-size:14px}
+.facts dt{color:var(--t3)} .facts dd{margin:0;color:var(--t1);word-break:break-all}
+.consq{background:rgba(224,102,47,.08);border:1px solid rgba(224,102,47,.45);border-radius:14px;padding:14px}
+.consq h3{margin:0 0 10px;font-size:15px;color:var(--crit)}
+.check{display:flex;gap:12px;align-items:flex-start;min-height:48px;padding:8px 2px;cursor:pointer}
+.check input{width:24px;height:24px;margin:0;flex:none;accent-color:var(--accent)}
+.btns{display:flex;flex-direction:column;gap:10px}
+
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:min(400px,calc(100vw - 32px));background:#e9edf2;color:#121518;padding:12px 16px;border-radius:14px;font-size:14px;z-index:80;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.sim{border:1px dashed var(--hair2);border-radius:var(--r);padding:12px 14px;background:#0f1215}
+.sim summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--t2);font-size:13px}
+.sim .g{display:grid;grid-template-columns:1fr;gap:10px;margin-top:6px}
+.sim label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--t3)}
+.sim select{min-height:44px;background:var(--inset);color:var(--t1);border:1px solid var(--hair2);border-radius:10px;padding:0 10px;font:inherit}
+.final{position:fixed;inset:0;background:var(--base);z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+.final .box{max-width:380px;width:100%;display:flex;flex-direction:column;gap:14px;align-items:stretch}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <nav class="protonav" aria-label="Navigation du prototype (hors application)">
+    <button data-act="go" data-v="data"><b>1 · Données</b>settings/data</button>
+    <button data-act="go" data-v="sources"><b>2 · Sources</b>data_sources</button>
+    <button data-act="go" data-v="backup"><b>3 · Sauvegarde</b>backup_sync</button>
+  </nav>
+  <div class="protoroute">Prototype statique · exemples fictifs · aucun fichier lu ni écrit</div>
+  <div id="view"></div>
+</div>
+<div id="layer-root"></div>
+<div id="toast-root" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ───────────── Icônes (SVG inline, aucun réseau) ───────────── */
+const P={
+ close:'M6 6l12 12M18 6L6 18',
+ chev:'M9 6l6 6-6 6',
+ folder:'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+ up:'M12 16V4m0 0l-4 4m4-4l4 4M5 20h14',
+ down:'M12 4v12m0 0l-4-4m4 4l4-4M5 20h14',
+ restore:'M4 12a8 8 0 1 0 3-6.2M4 4v5h5M12 8v4l3 2',
+ check:'M5 12.5l4.5 4.5L19 7.5',
+ alert:'M12 4l9 16H3zM12 10v4m0 3v.01',
+ info:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 8v5m0-8v.01',
+ db:'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
+ heart:'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
+ file:'M7 3h7l5 5v13H7zM14 3v5h5',
+ lock:'M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z',
+ csv:'M5 4h10l4 4v12H5zM8 13h8M8 16h8M8 10h4'
+};
+const ic=(n,s=22,c='currentColor')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const pill=(t,tone='')=>`<span class="pill ${tone}"><i></i>${t}</span>`;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ───────────── État (tout fictif, en mémoire) ───────────── */
+const NOW_LABEL='1 déc. 2026, 08:42';
+const SNAPS_FULL=[
+ {id:'s1',name:'noop-backup-20261201-063012.noopbak',when:'1 déc. 2026 · 06:30',rel:'il y a 2 h'},
+ {id:'s2',name:'noop-backup-20261130-063004.noopbak',when:'30 nov. 2026 · 06:30',rel:'hier'},
+ {id:'s3',name:'noop-backup-20261125-063011.noopbak',when:'25 nov. 2026 · 06:30',rel:'il y a 6 jours'},
+ {id:'s4',name:'noop-backup-2026-06-30.noopbak',when:'30 juin 2026 · date du fichier',rel:'il y a 5 mois',hand:true}
+];
+const SRC=[
+ {k:'whoop',t:'Historique WHOOP',d:'Export WHOOP complet (.zip) : récupération, effort, sommeil, séances.',btn:'Importer l’export WHOOP (.zip)',n:null,unit:'jours',file:'export-whoop-exemple.zip',bad:'rapport.pdf',badMsg:'Ce fichier n’est pas un export WHOOP reconnu. Vos données sont inchangées.'},
+ {k:'apple',t:'Apple Santé',d:'FC, VFC, sommeil, SpO₂ et pas depuis un export Apple Santé.',btn:'Importer l’export Apple Santé',n:null,unit:'jours',file:'export-apple-exemple.zip',bad:'photos.zip',badMsg:'Ce fichier n’est pas un export Apple Santé reconnu. Vos données sont inchangées.',del:true},
+ {k:'nutri',t:'Nutrition (CSV)',d:'Calories, protéines, glucides, lipides et poids par jour.',btn:'Importer un CSV de nutrition',n:null,unit:'jours',file:'nutrition-exemple.csv',bad:'tableau.xlsx',badMsg:'Colonnes non reconnues dans ce CSV. Aucune ligne importée.'},
+ {k:'xiaomi',t:'Xiaomi Mi Band',d:'Historique complet d’un Mi Band / Smart Band 8, 9 ou 10.',btn:'Importer l’export Xiaomi',n:null,unit:'jours',file:'miband-exemple.zip',bad:'sauvegarde.bin',badMsg:'Ce fichier n’est pas un export Xiaomi reconnu. Vos données sont inchangées.'},
+ {k:'lift',t:'Musculation (Hevy / Liftosaur)',d:'CSV Hevy ou export Liftosaur : séances de force.',btn:'Importer un journal de force',n:null,unit:'séances',file:'hevy-exemple.csv',bad:'notes.txt',badMsg:'Fichier de musculation non reconnu. Aucune séance importée.'},
+ {k:'gpx',t:'Fichier de séance (GPX / TCX / FIT)',d:'Une séance exportée depuis Garmin, Coros, Suunto…',btn:'Importer un fichier de séance',n:null,unit:'séances',file:'sortie-velo-exemple.fit',bad:'musique.mp3',badMsg:'Format de séance non reconnu. Aucune séance importée.'},
+ {k:'wear',t:'Export Oura / Fitbit / Garmin',d:'Votre propre export de données : sommeil, FC de repos, pas.',btn:'Importer un export',n:null,unit:'jours',file:'oura-exemple.zip',bad:'releve.docx',badMsg:'Export non reconnu. Vos données sont inchangées.'}
+];
+const S={
+ view:'data',
+ sim:{folder:'none',content:'full',backupResult:'ok',restoreResult:'success',hcAvail:'perm',exportResult:'ok'},
+ folderName:null,auto:false,last:null,keep:10,
+ snaps:[],
+ busy:null,           // 'backup' | 'restore' | 'import:<k>' | 'hc' | 'csv'
+ srcN:{whoop:412,apple:null,nutri:null,xiaomi:null,lift:null,gpx:null,wear:null},
+ srcErr:{},
+ hc:{state:'none',days:null,auto:false,write:false,err:null},  // none | imported
+ restoreErr:null,backupErr:null,csvInfo:null
+};
+const snapsForFolder=()=>S.sim.content==='empty'?[]:SNAPS_FULL.slice();
+
+/* ───────────── Rendu ───────────── */
+const $view=document.getElementById('view');
+const ROUTE={data:'settings/data',sources:'data_sources',backup:'backup_sync'};
+function render(keepScroll){
+  const y=window.scrollY;
+  $view.innerHTML = ({data:vData,sources:vSources,backup:vBackup})[S.view]();
+  document.querySelectorAll('.protonav button').forEach(b=>{ if(b.dataset.v===S.view) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+  document.title='NOOP · '+({data:'Données',sources:'Sources de données',backup:'Sauvegarde et restauration'})[S.view];
+  if(keepScroll) window.scrollTo(0,y);
+}
+function head(title,sub,closeLabel){
+  return `<header class="top"><button class="iconbtn" data-act="close" aria-label="${closeLabel}" ${S.busy?'disabled aria-disabled="true"':''}>${ic('close',24)}</button></header>
+  <main><div><h1>${title}</h1><p class="sub">${sub}</p></div>`;
+}
+function simPanel(){
+  const o=(v,l,cur)=>`<option value="${v}" ${cur===v?'selected':''}>${l}</option>`;
+  const s=S.sim;
+  return `<details class="sim"><summary>Prototype · simuler des états (hors application)</summary><div class="g">
+   <label>Dossier de sauvegarde<select data-sim="folder">${o('none','Aucun dossier choisi',s.folder)}${o('ok','Dossier choisi',s.folder)}${o('lost','Accès au dossier perdu',s.folder)}</select></label>
+   <label>Contenu du dossier<select data-sim="content">${o('full','4 sauvegardes',s.content)}${o('empty','Aucune sauvegarde NOOP',s.content)}</select></label>
+   <label>Résultat « Sauvegarder maintenant »<select data-sim="backupResult">${o('ok','Réussi',s.backupResult)}${o('fail','Échec',s.backupResult)}</select></label>
+   <label>Résultat de la restauration<select data-sim="restoreResult">${o('success','Réussie (redémarrage)',s.restoreResult)}${o('damaged','Fichier endommagé',s.restoreResult)}${o('foreign','Sauvegarde Mac/iOS',s.restoreResult)}${o('schema','Schéma incompatible',s.restoreResult)}${o('strap','Sangle encore connectée',s.restoreResult)}${o('closed','Échec après fermeture de la base',s.restoreResult)}</select></label>
+   <label>Health Connect<select data-sim="hcAvail">${o('none','Non installé',s.hcAvail)}${o('perm','Permission à accorder',s.hcAvail)}${o('denied','Permission refusée au système',s.hcAvail)}</select></label>
+   <label>Export CSV<select data-sim="exportResult">${o('ok','Réussi',s.exportResult)}${o('fail','Échec',s.exportResult)}</select></label>
+   <button class="btn sec" data-act="reset">Réinitialiser le prototype</button></div></details>`;
+}
+
+/* ── Vue 1 : settings/data ── */
+function lastBackupLine(){
+  if(S.folderName && S.sim.folder==='lost') return {t:'Dossier inaccessible · choisissez-le à nouveau',tone:'crit'};
+  if(!S.folderName) return {t:'Aucune sauvegarde : aucun dossier choisi',tone:'warn'};
+  if(!S.last) return {t:'Dossier choisi · aucune sauvegarde encore',tone:'warn'};
+  return {t:'Dernière sauvegarde : '+S.last,tone:'pos'};
+}
+function srcSummary(){
+  const n=SRC.filter(s=>S.srcN[s.k]).length+(S.hc.state==='imported'?1:0);
+  return n?`${n} source${n>1?'s':''} importée${n>1?'s':''} sur ce téléphone`:'Aucune source importée';
+}
+function vData(){
+  const lb=lastBackupLine();
+  return head('Données','Tout reste sur ce téléphone. Rien n’est envoyé ni partagé sans votre choix.','Fermer et revenir aux Paramètres')+`
+  <section class="card tint" aria-label="Stockage local">
+    <div class="row"><span class="ico" style="color:var(--accent)">${ic('db',28)}</span>
+      <div class="grow"><h2>Données stockées sur ce téléphone</h2><p class="cap">Une seule base locale NOOP. Pas de compte, pas de cloud NOOP.</p></div></div>
+    <div class="row" style="flex-wrap:wrap;gap:8px">${pill('Local uniquement','acc')}${pill('Partage automatique : désactivé','')}</div>
+  </section>
+
+  <section><p class="over">Importer</p><div class="list">
+    <button class="item" data-act="go" data-v="sources"><span class="ico">${ic('down',20)}</span><span class="grow"><span class="tt">Sources de données</span><br><span class="ss">${srcSummary()}</span></span><span class="chev">${ic('chev',20)}</span></button>
+  </div></section>
+
+  <section><p class="over">Exporter</p><div class="list">
+    <button class="item" data-act="csv-open"><span class="ico">${ic('csv',20)}</span><span class="grow"><span class="tt">Exporter en CSV</span><br><span class="ss">Fichier ZIP de 4 CSV, enregistré où vous le choisissez</span></span><span class="chev">${ic('chev',20)}</span></button>
+  </div></section>
+
+  <section><p class="over">Sauvegarder et restaurer</p><div class="list">
+    <button class="item" data-act="go" data-v="backup"><span class="ico">${ic('restore',20)}</span><span class="grow"><span class="tt">Sauvegarde et restauration</span><br><span class="ss">${lb.t}</span></span><span class="chev">${ic('chev',20)}</span></button>
+  </div>
+  <p class="cap" style="margin:8px 4px 0">${pill(lb.tone==='pos'?'À jour':lb.tone==='crit'?'Erreur':'À configurer',lb.tone)} La restauration d’un fichier <b>.noopbak</b> se fait uniquement dans cet écran, avec confirmation.</p></section>
+
+  <section class="card" aria-label="Ce que NOOP ne fait pas">
+    <h2>Ce que NOOP ne fait pas</h2>
+    <ul class="clean">
+      <li>${ic('lock',18,'var(--pos)')}<span>Aucune sauvegarde complète n’est partagée ni envoyée par défaut. Elle n’existe que si vous choisissez un dossier ou un fichier.</span></li>
+      <li>${ic('alert',18,'var(--warn)')}<span>Une sauvegarde ou un export contient <b>toutes vos données de santé</b>. Si une appli cloud synchronise le dossier choisi, c’est elle qui les enverra, pas NOOP.</span></li>
+    </ul>
+  </section>
+  ${simPanel()}</main>`;
+}
+
+/* ── Vue 2 : data_sources ── */
+function hcCard(){
+  const h=S.hc, a=S.sim.hcAvail, busy=S.busy==='hc';
+  let pillH;
+  if(a==='none') pillH=pill('Non disponible','');
+  else if(busy) pillH=pill('Import en cours','acc');
+  else if(h.err) pillH=pill('Erreur','crit');
+  else if(h.state==='imported') pillH=pill('Importé','pos');
+  else pillH=pill('Jamais importé','');
+  const body = a==='none'
+   ? `<div class="note"><span class="grow">Health Connect n’est pas installé sur cet appareil. Installez-le depuis Google Play, puis revenez ici pour importer.</span></div>`
+   : `<p class="t2 cap" style="font-size:14px">${h.state==='imported'?`<b style="color:var(--t1)">${h.days} jours</b> · données Health Connect importées (exemple)`:'Aucune donnée Health Connect dans NOOP.'}</p>
+      ${h.err?`<div class="note crit" role="alert">${ic('alert',18,'var(--crit)')}<span>${esc(h.err)}</span></div>`:''}
+      <button class="btn pri full" data-act="hc-import" ${S.busy?'disabled':''}>${ic('down',20)} ${busy?'Import en cours…':h.err?'Réessayer':h.state==='imported'?'Réimporter depuis Health Connect':'Importer depuis Health Connect'}</button>
+      <div class="switchrow"><div class="grow"><div>Synchroniser périodiquement</div><div class="cap">Relit les nouvelles données à l’ouverture de NOOP. Désactivé par défaut.</div></div>
+        <button class="sw" role="switch" aria-checked="${h.auto}" aria-label="Synchroniser Health Connect périodiquement" data-act="hc-auto" ${S.busy?'disabled':''}></button></div>
+      <div class="switchrow"><div class="grow"><div>Partager en retour vers Health Connect</div><div class="cap">Écrit des métriques calculées par NOOP dans Health Connect. Demande une permission d’écriture séparée.</div></div>
+        <button class="sw" role="switch" aria-checked="${h.write}" aria-label="Partager les métriques calculées vers Health Connect" data-act="hc-write" ${S.busy?'disabled':''}></button></div>`;
+  return `<article class="card"><div class="row"><span class="ico" style="color:var(--accent)">${ic('heart',26)}</span><div class="grow"><h2>Health Connect</h2><p class="cap">Android · sans fichier · sur l’appareil</p></div>${pillH}</div>
+   <p class="t2" style="font-size:14px">Steps, FC, VFC, sommeil, SpO₂, poids et séances depuis Health Connect. N’écrase pas les données plus riches de NOOP.</p>${body}</article>`;
+}
+function srcCard(s){
+  const busy=S.busy==='import:'+s.k, n=S.srcN[s.k], err=S.srcErr[s.k];
+  const p=busy?pill('Import en cours','acc'):err?pill('Erreur','crit'):n?pill('Importé','pos'):pill('Aucune donnée','');
+  return `<article class="card"><div class="row"><span class="ico" style="color:var(--accent)">${ic('file',24)}</span><div class="grow"><h2>${s.t}</h2></div>${p}</div>
+   <p class="t2" style="font-size:14px">${s.d}</p>
+   <p class="cap" style="font-size:14px;color:var(--t2)">${n?`<b style="color:var(--t1)">${n} ${s.unit}</b> stockés (exemple)`:'Rien d’importé pour cette source.'}</p>
+   ${err?`<div class="note crit" role="alert">${ic('alert',18,'var(--crit)')}<span>${esc(err)}</span></div>`:''}
+   <button class="btn sec full" data-act="src-import" data-k="${s.k}" ${S.busy?'disabled':''}>${ic('up',20)} ${busy?'Import en cours…':err?'Réessayer avec un autre fichier':s.btn}</button>
+   ${s.del&&n?`<button class="btn ghost full" data-act="apple-del" ${S.busy?'disabled':''} style="color:var(--crit)">Supprimer les données importées…</button>`:''}</article>`;
+}
+function vSources(){
+  return head('Sources de données','Tout reste sur ce téléphone. Importez votre historique une fois, il vous appartient.','Fermer et revenir à Données')+`
+  <section><p class="over">Sans fichier</p>${hcCard()}</section>
+  <section><p class="over">Depuis un fichier</p>
+   <p class="cap" style="margin:0 4px 10px">Le sélecteur de fichiers Android s’ouvre. NOOP lit uniquement le fichier que vous choisissez.</p>
+   <div class="stack">${SRC.map(srcCard).join('')}</div></section>
+  <section class="card tint"><div class="row"><span class="ico" style="color:var(--accent)">${ic('restore',24)}</span><div class="grow"><h2>Sauvegarde complète .noopbak</h2>
+   <p class="cap" style="font-size:14px;color:var(--t2)">L’import et la restauration d’une sauvegarde NOOP se font dans un seul endroit, avec confirmation.</p></div></div>
+   <button class="btn sec full" data-act="go" data-v="backup">Sauvegarde et restauration ${ic('chev',18)}</button></section>
+  ${simPanel()}</main>`;
+}
+
+/* ── Vue 3 : backup_sync ── */
+function vBackup(){
+  const f=S.folderName, lost=f&&S.sim.folder==='lost', ok=f&&!lost, busy=S.busy;
+  const folderCard=`<article class="card ${lost?'err':''}"><h2>Dossier de sauvegarde</h2>
+   ${f?`<div class="row"><span class="ico" style="color:var(--accent)">${ic('folder',26)}</span><div class="grow"><div class="cap">Enregistrement dans</div><div style="word-break:break-all">${esc(f)}</div></div>${lost?pill('Inaccessible','crit'):pill('Local','acc')}</div>`
+      :`<div class="row"><span class="ico" style="color:var(--t3)">${ic('folder',26)}</span><div class="grow t2">Aucun dossier choisi. Rien n’est sauvegardé tant que vous n’en choisissez pas un.</div>${pill('Aucun dossier','warn')}</div>`}
+   ${lost?`<div class="note crit" role="alert">${ic('alert',18,'var(--crit)')}<span>NOOP n’a plus accès à ce dossier (permission retirée ou dossier supprimé). Choisissez-le à nouveau pour reprendre les sauvegardes.</span></div>`:''}
+   <div class="note warn">${ic('alert',18,'var(--warn)')}<span><b>Attention</b> : un dossier synchronisé par Drive, Dropbox ou une appli de sync enverra vos sauvegardes complètes hors du téléphone. C’est votre choix, NOOP n’envoie rien lui-même.</span></div>
+   <button class="btn sec full" data-act="pick-folder" ${busy?'disabled':''}>${ic('folder',20)} ${f?'Changer de dossier':'Choisir un dossier'}</button></article>`;
+
+  const lastTxt=S.last?`Dernière sauvegarde : ${S.last}`:'Aucune sauvegarde pour l’instant.';
+  const autoCard=`<article class="card ${ok&&S.auto?'tint':''}"><div class="switchrow"><div class="grow"><div>Sauvegarde automatique quotidienne</div>
+    <div class="cap">Écrit une sauvegarde fraîche dans votre dossier environ une fois par jour (garde les ${S.keep} dernières). Désactivée par défaut.</div></div>
+    <button class="sw" role="switch" aria-checked="${ok&&S.auto}" aria-label="Sauvegarde automatique quotidienne" data-act="auto" ${(!ok||busy)?'disabled':''}></button></div>
+    ${!f?'<p class="cap">Choisissez d’abord un dossier pour activer cette option.</p>':''}
+    <p class="cap" style="font-size:13px">${lastTxt}</p>
+    ${S.backupErr?`<div class="note crit" role="alert">${ic('alert',18,'var(--crit)')}<span>${esc(S.backupErr)}</span></div>`:''}
+    ${busy==='backup'?`<div class="bar" role="progressbar" aria-label="Sauvegarde en cours"><i></i></div>`:''}
+    <button class="btn pri full" data-act="backup-now" ${(!ok||busy)?'disabled':''}>${ic('up',20)} ${busy==='backup'?'Sauvegarde en cours…':S.backupErr?'Réessayer':'Sauvegarder maintenant'}</button></article>`;
+
+  const restoreCard=`<article class="card ${S.restoreErr?'err':''}"><h2>Restaurer</h2>
+   <p class="t2" style="font-size:14px">Remplace <b>toutes</b> les données de ce téléphone par celles d’une sauvegarde. Sauvegardez d’abord si vous hésitez.</p>
+   ${S.restoreErr?`<div class="note crit" role="alert">${ic('alert',20,'var(--crit)')}<span><b>${esc(S.restoreErr.title)}</b><br>${esc(S.restoreErr.body)}</span></div>`:''}
+   <button class="btn sec full" data-act="restore-start" ${busy?'disabled':''}>${ic('restore',20)} Restaurer depuis une sauvegarde…</button>
+   <button class="btn ghost full" data-act="restore-file" ${busy?'disabled':''}>Restaurer depuis un autre fichier…</button></article>`;
+
+  const exportCard=`<article class="card"><h2>Copie unique vers un fichier</h2>
+   <p class="t2" style="font-size:14px">Crée un fichier .noopbak à l’emplacement que vous choisissez (par exemple pour changer de téléphone). Rien n’est partagé : pas de menu « Partager ».</p>
+   <button class="btn sec full" data-act="noopbak-export" ${busy?'disabled':''}>${ic('down',20)} Exporter un fichier .noopbak…</button>
+   <p class="cap">Prévu : déplacé ici depuis Paramètres et Sources, pour réunir toute la sauvegarde au même endroit.</p></article>`;
+
+  return head('Sauvegarde et restauration','Sauvegardez dans un dossier que vous choisissez. Rien ne sort du téléphone sans vous.','Fermer et revenir à Données')+
+   folderCard+autoCard+restoreCard+exportCard+simPanel()+'</main>';
+}
+
+/* ───────────── Dialogues ───────────── */
+let lastFocus=null, onEsc=null;
+function openLayer(html,{center=false,cancel=null,focus='[data-focus]'}={}){
+  lastFocus=document.activeElement;
+  const root=document.getElementById('layer-root');
+  root.innerHTML=`<div class="layer" data-layer><div class="sheet ${center?'center':''}" role="dialog" aria-modal="true" aria-labelledby="dlg-t">${html}</div></div>`;
+  onEsc=cancel;
+  document.getElementById('app').setAttribute('inert','');
+  const t=root.querySelector(focus)||root.querySelector('button,input');
+  t&&t.focus();
+}
+function closeLayer(){
+  document.getElementById('layer-root').innerHTML='';
+  document.getElementById('app').removeAttribute('inert');
+  onEsc=null;
+  lastFocus&&lastFocus.isConnected&&lastFocus.focus();
+}
+let toastT=null;
+function toast(msg){
+  const r=document.getElementById('toast-root');
+  r.innerHTML=`<div class="toast">${esc(msg)}</div>`;
+  clearTimeout(toastT); toastT=setTimeout(()=>r.innerHTML='',4200);
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* Sélecteur système simulé */
+function systemPicker({title,hint,options,onPick}){
+  const html=`<h2 id="dlg-t">${title}</h2><p class="sys">Écran système Android simulé · aucun fichier réel n’est lu.</p><p class="cap">${hint||''}</p>
+   <div class="stack">${options.map((o,i)=>`<button class="snap" data-act="pick" data-i="${i}" ${i===0?'data-focus':''}>${ic(o.icon||'file',22)}<span class="grow"><span>${esc(o.label)}</span><br><span class="n">${esc(o.sub||'')}</span></span></button>`).join('')}</div>
+   <button class="btn ghost full" data-act="dlg-cancel">Annuler</button>`;
+  window.__pick=i=>{closeLayer();onPick(options[i]);};
+  openLayer(html,{cancel:()=>{closeLayer();toast('Sélection annulée : rien n’a changé.');}});
+}
+
+/* ───────────── Actions ───────────── */
+async function act(a,el){
+  switch(a){
+   case 'go': if(S.busy){toast('Opération en cours : patientez.');return;} S.view=el.dataset.v; render(); window.scrollTo(0,0); location.hash=ROUTE[S.view]; break;
+   case 'close':
+     if(S.busy){toast('Opération en cours : patientez.');return;}
+     if(S.view==='data'){toast('Dans l’app : retour à Paramètres (settings).');}
+     else {S.view='data'; render(); window.scrollTo(0,0); location.hash=ROUTE.data;}
+     break;
+   case 'reset': Object.assign(S,{sim:{folder:'none',content:'full',backupResult:'ok',restoreResult:'success',hcAvail:'perm',exportResult:'ok'},folderName:null,auto:false,last:null,snaps:[],busy:null,srcN:{whoop:412,apple:null,nutri:null,xiaomi:null,lift:null,gpx:null,wear:null},srcErr:{},hc:{state:'none',days:null,auto:false,write:false,err:null},restoreErr:null,backupErr:null}); render(); toast('Prototype réinitialisé.'); break;
+
+   /* Export CSV */
+   case 'csv-open': csvDialog(); break;
+   case 'csv-go': closeLayer(); systemPicker({title:'Enregistrer sous',hint:'Choisissez où créer le fichier ZIP. Le nom est proposé par NOOP.',options:[{label:'noop-export-2026-12-01.zip',sub:'Emplacement : Documents (exemple)',icon:'csv',ok:1}],onPick:csvRun}); break;
+
+   /* Sources */
+   case 'src-import': {
+     const s=SRC.find(x=>x.k===el.dataset.k);
+     systemPicker({title:s.t,hint:'Sélecteur de fichiers. Choisissez le fichier à importer.',options:[{label:s.file,sub:'Fichier d’exemple valide',icon:'file',good:1},{label:s.bad,sub:'Fichier d’exemple non reconnu',icon:'file',good:0}],onPick:o=>importRun(s,o)});
+     break; }
+   case 'apple-del': appleDelDialog(); break;
+   case 'apple-del-go': closeLayer(); S.srcN.apple=null; S.srcErr.apple=null; render(); toast('Données Apple Santé supprimées. Vos données de sangle sont intactes.'); break;
+   case 'hc-import': hcImport(); break;
+   case 'hc-auto': if(S.hc.auto){S.hc.auto=false;render();toast('Synchronisation périodique désactivée.');} else {hcPerm(()=>{S.hc.auto=true;render();hcImport(true);});} break;
+   case 'hc-write': if(S.hc.write){S.hc.write=false;render();toast('Partage vers Health Connect désactivé.');} else {hcPerm(()=>{S.hc.write=true;render();toast('Partage activé (permissions d’écriture accordées).');},true);} break;
+   case 'hc-allow': closeLayer(); window.__hcOk&&window.__hcOk(); break;
+   case 'hc-deny': closeLayer(); S.hc.err='Accès Health Connect non accordé. Rien n’a été importé.'; render(); toast('Accès Health Connect non accordé.'); break;
+
+   /* Sauvegarde */
+   case 'pick-folder': systemPicker({title:'Choisir un dossier',hint:'Sélecteur de dossier Android (SAF). NOOP gardera l’accès à ce seul dossier.',options:[{label:'Documents/NOOP-sauvegardes',sub:'Stockage interne · local',icon:'folder'},{label:'Téléchargements/Drive-sync',sub:'Dossier surveillé par une appli de sync (exemple)',icon:'folder'}],onPick:o=>{S.folderName=o.label;S.sim.folder='ok';S.backupErr=null;S.snaps=snapsForFolder();render();toast('Dossier choisi : '+o.label);}}); break;
+   case 'auto': S.auto=!S.auto; render(); toast(S.auto?'Sauvegarde automatique activée.':'Sauvegarde automatique désactivée.'); break;
+   case 'backup-now': backupNow(); break;
+   case 'restore-start': restoreStart(); break;
+   case 'restore-file': restoreFilePick(); break;
+   case 'snap': { const sn=S.snaps[+el.dataset.i]; closeLayer(); restoreConfirm({label:sn.when.split(' · ')[0]+' à '+(sn.when.split(' · ')[1]||''),name:sn.name,when:sn.when,rel:sn.rel,hand:sn.hand}); break; }
+   case 'noopbak-export': systemPicker({title:'Enregistrer sous',hint:'Crée un fichier .noopbak complet : toutes vos données de santé. Choisissez un emplacement de confiance.',options:[{label:'noop-backup-2026-12-01.noopbak',sub:'Emplacement : Documents (exemple)',icon:'file'}],onPick:()=>{S.busy='backup';render();sleep(1300).then(()=>{S.busy=null;S.last=NOW_LABEL;render();toast(S.sim.exportResult==='fail'?'Export impossible : le fichier n’a pas pu être écrit.':'Fichier .noopbak enregistré (simulation, rien d’écrit).');});}}); break;
+   case 'dlg-cancel': if(onEsc)onEsc(); else closeLayer(); break;
+   case 'pick': window.__pick(+el.dataset.i); break;
+   case 'chk': break;
+   case 'restore-go': restoreRun(); break;
+  }
+}
+
+/* Export CSV */
+function csvDialog(){
+  openLayer(`<h2 id="dlg-t">Exporter vos données en CSV ?</h2>
+   <p class="t2">NOOP crée un ZIP de 4 fichiers CSV (format WHOOP) avec votre historique : FC, sommeil, séances, journal.</p>
+   <ul class="clean">
+    <li>${ic('lock',18,'var(--pos)')}<span>Rien n’est envoyé par NOOP. Vous choisissez l’emplacement dans le sélecteur Android.</span></li>
+    <li>${ic('alert',18,'var(--warn)')}<span>Le fichier contient des <b>données de santé lisibles</b> par toute appli ou service qui accède à cet emplacement.</span></li>
+   </ul>
+   <div class="btns"><button class="btn pri full" data-act="csv-go" data-focus>Choisir l’emplacement…</button><button class="btn ghost full" data-act="dlg-cancel">Annuler</button></div>`,{cancel:closeLayer});
+}
+async function csvRun(){
+  S.busy='csv'; render(); toast('Export en cours…'); await sleep(1400); S.busy=null; render();
+  if(S.sim.exportResult==='fail') toast('Export impossible : le fichier n’a pas pu être écrit. Réessayez ailleurs.');
+  else toast('Export CSV enregistré (simulation : aucun fichier écrit).');
+}
+
+/* Imports */
+async function importRun(s,o){
+  S.busy='import:'+s.k; S.srcErr[s.k]=null; render(); await sleep(1500); S.busy=null;
+  if(o.good){ S.srcN[s.k]=(S.srcN[s.k]||0)+({whoop:0,apple:214,nutri:96,xiaomi:180,lift:38,gpx:1,wear:150})[s.k]; if(s.k==='whoop')S.srcN.whoop=412; render(); toast('Import terminé : '+s.t+' (exemple).'); }
+  else { S.srcErr[s.k]=s.badMsg; render(); toast('Import impossible : fichier non reconnu.'); }
+}
+function appleDelDialog(){
+  openLayer(`<h2 id="dlg-t">Supprimer les données Apple Santé importées ?</h2>
+   <div class="consq"><h3>Ce qui sera supprimé</h3><p class="t2">Tout ce qui vient d’Apple Santé : FC, VFC, sommeil, pas, séances. Vos données de sangle ne sont pas touchées. <b>Action irréversible.</b></p></div>
+   <div class="btns"><button class="btn sec full" data-act="dlg-cancel" data-focus>Annuler</button><button class="btn dng full" data-act="apple-del-go">Supprimer</button></div>`,{cancel:closeLayer});
+}
+function hcPerm(ok,write){
+  if(S.sim.hcAvail==='none'){toast('Health Connect n’est pas installé.');return;}
+  if(S.sim.hcAvail==='denied'){S.hc.err='Accès Health Connect non accordé. Rien n’a été importé.';render();toast(write?'Accès en écriture non accordé.':'Accès Health Connect non accordé.');return;}
+  window.__hcOk=ok;
+  openLayer(`<h2 id="dlg-t">Autoriser NOOP à ${write?'écrire dans':'lire'} Health Connect ?</h2><p class="sys">Écran système Android simulé.</p>
+   <p class="t2">${write?'Écriture : pas, calories actives, distance, séances calculés par NOOP.':'Lecture : pas, FC, VFC, sommeil, SpO₂, poids, séances.'}</p>
+   <div class="btns"><button class="btn pri full" data-act="hc-allow" data-focus>Autoriser</button><button class="btn sec full" data-act="hc-deny">Ne pas autoriser</button></div>`,{cancel:()=>{closeLayer();S.hc.err='Accès Health Connect non accordé. Rien n’a été importé.';render();}});
+}
+function hcImport(silent){
+  if(S.sim.hcAvail==='none'){toast('Health Connect n’est pas installé.');return;}
+  const run=async()=>{S.busy='hc';S.hc.err=null;render();await sleep(1500);S.busy=null;S.hc.state='imported';S.hc.days=(S.hc.days||0)+48;render();toast('Import Health Connect terminé (exemple).');};
+  if(silent||S.hc.state==='imported'){run();} else hcPerm(run);
+}
+
+/* Sauvegarde maintenant */
+async function backupNow(){
+  S.busy='backup'; S.backupErr=null; render(); await sleep(1500); S.busy=null;
+  if(S.sim.backupResult==='fail'){S.backupErr='Sauvegarde impossible. Choisissez à nouveau le dossier puis réessayez.'; render(); toast('Échec de la sauvegarde.');return;}
+  S.last=NOW_LABEL;
+  if(S.sim.content!=='empty'||true){ S.snaps=[{id:'s0',name:'noop-backup-20261201-084300.noopbak',when:'1 déc. 2026 · 08:43',rel:'à l’instant'}].concat(snapsForFolder()).slice(0,S.keep); S.sim.content='full'; }
+  render(); toast('Sauvegarde enregistrée dans votre dossier (simulation).');
+}
+
+/* Restauration */
+function restoreStart(){
+  S.restoreErr=null;
+  if(!S.folderName||S.sim.folder==='lost'){ if(S.sim.folder==='lost')toast('Dossier inaccessible : choisissez un fichier.'); return restoreFilePick(); }
+  const list=snapsForFolder(); S.snaps=list;
+  if(!list.length){ toast('Aucune sauvegarde NOOP dans ce dossier. Choisissez un fichier.'); return restoreFilePick(); }
+  const html=`<h2 id="dlg-t">Choisir une sauvegarde</h2><p class="cap">Les plus récentes d’abord. Rien n’est remplacé avant votre confirmation à l’étape suivante.</p>
+   <div class="stack">${list.map((s,i)=>`<button class="snap" data-act="snap" data-i="${i}" ${i===0?'data-focus':''}>${ic('restore',22)}<span class="grow"><span>${s.when}</span> <span class="cap">· ${s.rel}</span><br><span class="n">${s.name}</span></span><span class="chev">${ic('chev',18)}</span></button>`).join('')}</div>
+   <button class="btn ghost full" data-act="dlg-cancel">Annuler</button>`;
+  openLayer(html,{cancel:closeLayer});
+}
+function restoreFilePick(){
+  S.restoreErr=null;
+  systemPicker({title:'Choisir un fichier de sauvegarde',hint:'Types acceptés : .noopbak (ZIP) ou ancien SQLite. NOOP vérifie le fichier avant tout remplacement.',options:[
+   {label:'ancien-telephone.noopbak',sub:'Fichier d’exemple valide',icon:'file',force:null},
+   {label:'sauvegarde-mac.noopbak',sub:'Fichier d’exemple issu de NOOP Mac/iOS',icon:'file',force:'foreign'},
+   {label:'copie-abimee.noopbak',sub:'Fichier d’exemple endommagé',icon:'file',force:'damaged'}],
+   onPick:o=>restoreConfirm({label:'le fichier « '+o.label+' »',name:o.label,when:'Date du fichier : 12 nov. 2026',rel:'',force:o.force})});
+}
+function restoreConfirm(snap){
+  const lbl=snap.label;
+  openLayer(`<h2 id="dlg-t">Remplacer toutes les données de ce téléphone ?</h2>
+   <dl class="facts"><dt>Sauvegarde</dt><dd>${esc(snap.name)}</dd><dt>Date</dt><dd>${esc(snap.when)}${snap.rel?' · '+esc(snap.rel):''}</dd><dt>Données actuelles</dt><dd>Aujourd’hui, ${NOW_LABEL.split(', ')[1]}</dd></dl>
+   <div class="consq"><h3>Ce qui va se passer</h3><ul class="clean">
+    <li>${ic('alert',18,'var(--crit)')}<span><b>Tout est remplacé</b> : historique, sommeils, séances et données importées de ce téléphone.</span></li>
+    <li>${ic('alert',18,'var(--crit)')}<span><b>Ce qui est plus récent que la sauvegarde est perdu</b> : tout ce qui a été enregistré après sa date.</span></li>
+    <li>${ic('info',18,'var(--t2)')}<span>Le profil et les unités (âge, sexe, poids, taille, tour de taille, FC max, unités, échelle d’effort) sont aussi restaurés.</span></li>
+    <li>${ic('info',18,'var(--t2)')}<span>La sangle est déconnectée un instant, puis <b>NOOP redémarre tout seul</b>. Ne fermez pas l’app.</span></li>
+    <li>${ic('info',18,'var(--t2)')}<span>Une copie de secours <b>temporaire</b> permet de revenir en arrière si la restauration échoue. Elle est supprimée dès qu’elle réussit : <b>impossible d’annuler ensuite</b>.</span></li>
+   </ul></div>
+   ${S.folderName&&S.sim.folder==='ok'?`<button class="btn sec full" data-act="dlg-backup-first">${ic('up',20)} Sauvegarder les données actuelles d’abord</button>`:`<p class="cap">Astuce : choisissez un dossier de sauvegarde pour pouvoir sauvegarder avant de restaurer.</p>`}
+   <label class="check"><input type="checkbox" id="understand"><span>Je comprends que mes données actuelles seront remplacées et que c’est irréversible.</span></label>
+   <div class="btns"><button class="btn pri full" data-act="dlg-cancel" data-focus>Annuler, ne rien changer</button>
+   <button class="btn dng full" id="go" data-act="restore-go" disabled aria-disabled="true">Remplacer mes données</button></div>`,{cancel:closeLayer});
+  window.__snap=snap;
+  document.getElementById('understand').addEventListener('change',e=>{const b=document.getElementById('go');b.disabled=!e.target.checked;b.setAttribute('aria-disabled',String(!e.target.checked));});
+}
+async function restoreRun(){
+  const snap=window.__snap||{}; closeLayer();
+  const res=snap.force||S.sim.restoreResult;
+  S.busy='restore'; render();
+  const steps=['Mise en pause de la sangle','Vérification du fichier','Copie de secours temporaire','Remplacement des données','Vérification finale'];
+  const failAt={strap:0,damaged:1,foreign:1,schema:1,closed:3,success:99}[res];
+  const root=document.getElementById('layer-root');
+  root.innerHTML=`<div class="final" role="alertdialog" aria-modal="true" aria-labelledby="rt" aria-describedby="rd"><div class="box"><h2 id="rt" style="margin:0;font-size:22px">Restauration en cours…</h2><p id="rd" class="t2" style="margin:0">Ne quittez pas NOOP. Retour arrière bloqué pendant l’écriture.</p><div class="bar" role="progressbar" aria-label="Restauration en cours"><i></i></div><ul class="clean" id="steps" style="text-align:left"></ul></div></div>`;
+  document.getElementById('app').setAttribute('inert','');
+  const ul=document.getElementById('steps');
+  for(let i=0;i<steps.length;i++){
+    ul.insertAdjacentHTML('beforeend',`<li>${ic('info',18,'var(--accent)')}<span>${steps[i]}…</span></li>`);
+    await sleep(750);
+    if(i===failAt){ ul.lastElementChild.innerHTML=`${ic('alert',18,'var(--crit)')}<span>${steps[i]} : échec</span>`; await sleep(500); break; }
+    ul.lastElementChild.innerHTML=`${ic('check',18,'var(--pos)')}<span>${steps[i]}</span>`;
+  }
+  S.busy=null;
+  const M={
+   strap:{title:'Restauration impossible pour le moment',body:'La sangle se déconnecte encore. Réessayez dans un instant. Vos données actuelles n’ont pas été modifiées.'},
+   damaged:{title:'Fichier endommagé',body:'Ce fichier de sauvegarde est abîmé et ne peut pas être restauré. Vos données actuelles n’ont pas été modifiées. Essayez une sauvegarde plus ancienne.'},
+   foreign:{title:'Ce n’est pas une sauvegarde de cette appli',body:'Ce fichier semble venir de NOOP sur Mac ou iOS. Il ne peut pas être restauré ici. Vos données actuelles n’ont pas été modifiées.'},
+   schema:{title:'Sauvegarde incompatible',body:'Cette sauvegarde n’est pas compatible avec cette version de NOOP. Vos données actuelles n’ont pas été modifiées.'}
+  };
+  if(res==='success'){
+    root.innerHTML=`<div class="final" role="alertdialog" aria-modal="true" aria-labelledby="rt"><div class="box"><span style="color:var(--pos);align-self:center">${ic('check',48)}</span><h2 id="rt" style="margin:0;font-size:22px">Sauvegarde restaurée</h2><p class="t2" style="margin:0">NOOP redémarre pour recharger vos données…</p><div class="bar"><i></i></div><p class="cap">Simulation : dans l’app, le processus est relancé automatiquement (<code>AppRestart.relaunch</code>).</p><button class="btn pri full" data-act="restart-done" data-focus>Rouvrir le prototype</button></div></div>`;
+    root.querySelector('[data-focus]').focus();
+    return;
+  }
+  if(res==='closed'){
+    root.innerHTML=`<div class="final" role="alertdialog" aria-modal="true" aria-labelledby="rt"><div class="box"><span style="color:var(--crit);align-self:center">${ic('alert',48)}</span><h2 id="rt" style="margin:0;font-size:22px">La restauration a échoué</h2><p class="t2" style="margin:0">Le remplacement des données a été interrompu après la fermeture de la base. NOOP redémarre pour la récupérer à partir de la copie de secours.</p><button class="btn pri full" data-act="restart-fail" data-focus>Rouvrir le prototype</button></div></div>`;
+    root.querySelector('[data-focus]').focus(); return;
+  }
+  document.getElementById('layer-root').innerHTML=''; document.getElementById('app').removeAttribute('inert');
+  S.restoreErr=M[res]; render(); document.querySelector('[data-act="restore-start"]')?.scrollIntoView({block:'center'});
+  toast('Restauration refusée. Vos données actuelles sont intactes.');
+}
+window.addEventListener('keydown',e=>{ if(e.key==='Escape'&&onEsc){e.preventDefault();onEsc();} });
+
+/* délégation d’événements */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]'); if(!el||el.disabled)return;
+  const a=el.dataset.act;
+  if(a==='restart-done'){document.getElementById('layer-root').innerHTML='';document.getElementById('app').removeAttribute('inert');S.restoreErr=null;render();toast('Données restaurées (exemple). Nouvelle session simulée.');return;}
+  if(a==='restart-fail'){document.getElementById('layer-root').innerHTML='';document.getElementById('app').removeAttribute('inert');S.restoreErr={title:'La restauration a échoué',body:'NOOP a rechargé vos données depuis la copie de secours. Vérifiez que tout est présent, puis réessayez avec une autre sauvegarde.'};render();return;}
+  if(a==='dlg-backup-first'){closeLayer();backupNow().then(()=>toast('Données actuelles sauvegardées. Relancez la restauration.'));return;}
+  act(a,el);
+});
+document.addEventListener('change',e=>{
+  const k=e.target.dataset&&e.target.dataset.sim; if(!k)return;
+  S.sim[k]=e.target.value;
+  if(k==='folder'){ if(e.target.value==='none'){S.folderName=null;S.auto=false;} else if(!S.folderName){S.folderName='Documents/NOOP-sauvegardes';} }
+  if(k==='content') S.snaps=snapsForFolder();
+  render(true);
+  const d=document.querySelector('.sim'); d&&d.setAttribute('open','');
+});
+const h=location.hash.replace('#','');
+S.view=h==='data_sources'?'sources':h==='backup_sync'?'backup':'data';
+render();
+</script>
+</body>
+</html>

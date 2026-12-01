@@ -246,9 +246,7 @@ fun WorkoutsScreen(vm: AppViewModel) {
             }
             postLogNote?.let { item { PostLogNoteBanner(it) } }
             item { EffortHero(rows = windowRows, effectiveRange = resolved, groups = groups) }
-            item { SummarySection(rows = windowRows, effectiveRange = resolved, groups = groups) }
-            item { BreakdownSection(groups = groups, rows = windowRows) }
-            item { ZonesSection(windowRows) }
+            // Sessions come first (the thing people open this screen for); aggregates follow.
             item {
             SessionsSection(
                 vm = vm,
@@ -285,6 +283,9 @@ fun WorkoutsScreen(vm: AppViewModel) {
                 onDelete = { vm.deleteWorkout(it) },
             )
             }
+            item { SummarySection(rows = windowRows, effectiveRange = resolved, groups = groups) }
+            item { BreakdownSection(groups = groups, rows = windowRows) }
+            item { ZonesSection(windowRows) }
         }
     }
 
@@ -681,6 +682,12 @@ private fun EffortHero(
                     HeroStat(tr("Sessions"), "${rows.size}", Palette.effortColor, Modifier.weight(1f))
                     HeroStat(tr("Active"), oneDecimal(totalTimeH) + "h", Palette.textPrimary, Modifier.weight(1f))
                 }
+                Text(
+                    if (hasEffort) tr("The vessel is the average score of ONE session, not a total for the period.")
+                    else tr("No session Effort was captured in this window."),
+                    style = NoopType.footnote,
+                    color = Palette.textSecondary,
+                )
                 Text(
                     if (modal != null) "${tr("Mostly")} ${WorkoutEditing.displaySport(modal.sport)} (${effectiveRange.caption})."
                     else "${tr("Logged sessions across")} ${effectiveRange.caption}.",
@@ -1141,6 +1148,7 @@ private fun SessionRow(
                 else -> ". Not selected."
             }
         } else ""
+    val hrMissingNote = if (row.avgHr == null) ". ${tr("No heart rate recorded")}" else ""
     // liquidPress on the whole tappable row — it settles inward on press (the iOS LiquidPressStyle feel).
     // The SAME interactionSource drives the clickable + the press. The edit/delete overflow menu and the
     // selection glyph stay their own hit targets on top.
@@ -1158,7 +1166,7 @@ private fun SessionRow(
             }
             .height(56.dp)
             .padding(start = Metrics.cardPadding)
-            .semantics { contentDescription = rowLabel },
+            .semantics { contentDescription = rowLabel + hrMissingNote },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // #64: leading selection glyph — filled/hollow check for a mergeable row, or a lock for imported.
@@ -1281,9 +1289,11 @@ private fun WorkoutDetailSheet(vm: AppViewModel, row: WorkoutRow, onDismiss: () 
                 SourceBadge(srcLabel, tint = srcTint)
             }
             CardDivider()
+            DetailRow(tr("Source"), row.sourceBadge.first)
             DetailRow(tr("Time"), timeRangeLabel(row.startTs, row.endTs))
             DetailRow(tr("Duration"), durationLabel(row.durationS))
             if (row.avgHr != null) DetailRow(tr("Avg HR"), "${row.avgHr} bpm")
+            else DetailRow(tr("Avg HR"), tr("Not recorded"))
             if (row.maxHr != null) DetailRow(tr("Max HR"), "${row.maxHr} bpm")
             if (row.energyKcal != null) DetailRow(tr("Calories"), "${grouped(row.energyKcal)} kcal")
             if (row.distanceM != null) {
@@ -1302,6 +1312,14 @@ private fun WorkoutDetailSheet(vm: AppViewModel, row: WorkoutRow, onDismiss: () 
                 val effortScale = UnitPrefs.effortScale(LocalContext.current)
                 CardDivider()
                 SessionEffortCard(strain = strain, effortScale = effortScale)
+            }
+
+            if (row.avgHr == null && row.maxHr == null && hrCurve.size <= 1) {
+                Text(
+                    tr("No heart rate was recorded for this session by its source."),
+                    style = NoopType.footnote,
+                    color = Palette.textTertiary,
+                )
             }
 
             // HR curve over the session window (#410). A faint baseline shows under 2 points.

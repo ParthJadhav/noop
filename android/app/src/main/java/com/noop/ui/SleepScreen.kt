@@ -404,38 +404,6 @@ fun SleepScreen(
                 SleepEmptyState()
             }
         } else {
-            // REST HERO — a scenic indigo backdrop with the night's sleep-performance score as a
-            // layered BevelGauge (Rest gradient), else a big rounded hours-slept headline. Mirrors the
-            // macOS SleepView.restHero. Presentation-only — reads the existing model figures. (Bevel)
-            // The score is a full-history latest (series.last), so it reads from `tilesModel` when
-            // the selected day's model failed to build (#940): real data over a zeroed gauge.
-            item {
-                RestHero(
-                    score = (model ?: tilesModel)?.performance?.latest,
-                    asleepMin = model?.stages?.asleep,
-                    source = restHeroSource(imported, days),
-                )
-            }
-            item { Spacer(Modifier.height(Metrics.selectorTopUp)) }
-            // SLEEP MARKS — tap to log "going to sleep" / "I'm awake" (#461, Phase 1). LOGGING ONLY:
-            // a mark is persisted to the `sleep_mark` series + the shareable strap log; it never
-            // changes the detected sleep. Mirrors macOS SleepView.sleepMarkCard.
-            item {
-            SleepMarkCard(
-                onMark = { type ->
-                    val mark = SleepMark.now(type)
-                    // The shareable strap log is the human-readable surface in a debug export.
-                    vm.ble.externalLog(mark.logLine())
-                    scope.launch {
-                        runCatching {
-                            vm.repo.upsertMetricSeries(listOf(mark.metricPoint("my-whoop")))
-                        }
-                    }
-                    Toast.makeText(context, mark.confirmation(), Toast.LENGTH_SHORT).show()
-                },
-            )
-            }
-            item { Spacer(Modifier.height(Metrics.selectorTopUp)) }
             item {
             Hero(
                 display = display,
@@ -519,6 +487,15 @@ fun SleepScreen(
                 motionEpochs = night?.groupMotion ?: emptyList(),
             )
             }
+            // Put the selected night's timeline and stage breakdown first. The summary score follows
+            // the night detail, matching the user's main Sleep task: inspect last night's sleep.
+            item {
+                RestHero(
+                    score = (model ?: tilesModel)?.performance?.latest,
+                    asleepMin = model?.stages?.asleep,
+                    source = restHeroSource(imported, days),
+                )
+            }
             // Tiles / ledger / trends read the FULL-history model (#940): they stay up when only the
             // selected day's model failed to build, exactly as iOS keeps them while browsing.
             if (tilesModel != null) {
@@ -547,6 +524,22 @@ fun SleepScreen(
                 item { HoursVsNeededCard(m) }
                 item { Spacer(Modifier.height(Metrics.selectorTopUp)) }
                 item { SleepConsistencyCard(sleeps) }
+            item {
+            SleepMarkCard(
+                onMark = { type ->
+                    val mark = SleepMark.now(type)
+                    // The shareable strap log is the human-readable surface in a debug export.
+                    vm.ble.externalLog(mark.logLine())
+                    scope.launch {
+                        runCatching {
+                            vm.repo.upsertMetricSeries(listOf(mark.metricPoint("my-whoop")))
+                        }
+                    }
+                    Toast.makeText(context, mark.confirmation(), Toast.LENGTH_SHORT).show()
+                },
+            )
+            }
+
             }
         }
     }
@@ -644,54 +637,25 @@ private fun SleepUndoBanner(session: SleepSession, onUndo: () -> Unit) {
     }
 }
 
-// MARK: - Liquid hero tokens (the liquid Sleep restyle)
-//
-// The hero card the sleep-performance vessel floats on, ported from the liquid Today (TodayScreen.kt). The
-// fill is a translucent near-black (mock rgba(13,14,20,.80)) so the card floats OVER the day-of-sky and the
-// vessel + white count-up number stay crisp — the CARD does the contrast work, not a muted sky. Radius 26 +
-// a white@0.11 hairline give the frosted-glass edge. Same constants as the liquid Today heroCard.
-private val LIQUID_HERO_FILL: Color = Color(red = 13f / 255f, green = 14f / 255f, blue = 20f / 255f, alpha = 0.80f)
-private val LIQUID_HERO_RADIUS: Dp = 26.dp
-
-// MARK: - 0. REST HERO — liquid sky + sleep-performance vessel (liquid restyle)
-//
-// The Rest world's opening, restyled to the liquid pilot: a frosted translucent-black hero card floating on
-// the screen-level liquid sky (the scaffold's topBackground), carrying — when the night has a 0–100
-// sleep-performance score — a [LiquidVessel] filled to score/100 in the Rest colour with the number counting
-// up over it (the Today HeroScoreVessel idiom). No score → the big count-up hours-slept headline. A
-// [SourceBadge] states whether the score is WHOOP's imported figure or NOOP's on-device estimate. The
-// figures, fraction math and Rest tint are UNCHANGED from the BevelGauge this replaced — presentation-only.
+// MARK: - Sleep performance score
 
 @Composable
 private fun RestHero(score: Double?, asleepMin: Double?, source: String) {
     Column(verticalArrangement = Arrangement.spacedBy(Metrics.gap)) {
         SectionHeader(tr("Sleep performance"), overline = tr("Last night"), trailing = tr("Rest"))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                // The liquid hero CARD: a translucent near-black that floats over the day-of-sky so the
-                // vessel + white count-up number stay crisp. Rounded 26 corner + a faint white hairline give
-                // the frosted-glass edge of the liquid Today heroCard (fill rgba(13,14,20,.80), stroke
-                // white@0.11). Replaces the per-hero night atmosphere (the sky now lives at screen level).
-                .clip(RoundedCornerShape(LIQUID_HERO_RADIUS))
-                .background(LIQUID_HERO_FILL)
-                .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(LIQUID_HERO_RADIUS)),
-        ) {
+        NoopCard(tint = Palette.restColor) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(Metrics.space24),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Metrics.space14),
             ) {
                 if (score != null) {
-                    // The sleep-performance score as a liquid VESSEL, filled to score/100 in the Rest colour
-                    // (the SAME recovery-colour scale the BevelGauge tipColor used), with the number counting
-                    // up over it. The vessel runs live (slosh + tilt) since a real value is loaded. Mirrors
-                    // the Today HeroScoreVessel.
+                    // Match the flat Rest ring used on Today while keeping the sleep-specific score state.
                     SleepHeroVessel(
                         fraction = (score / 100.0).coerceIn(0.0, 1.0),
                         value = score,
                         tint = Palette.restColor,
-                        diameter = 184.dp,
+                        diameter = 144.dp,
                     )
                     Text(sleepScoreWord(score), style = NoopType.subhead, color = Palette.textSecondary)
                 } else {
@@ -719,31 +683,17 @@ private fun RestHero(score: Double?, asleepMin: Double?, source: String) {
 }
 
 /**
- * The sleep-performance score as a liquid VESSEL with the value counting up over it — the liquid Sleep hero
- * element, the Today `HeroScoreVessel` idiom. A [LiquidVessel] fills to [fraction] (0..1) in [tint], sized to
- * [diameter]; over it a [CountUpText] rolls the number up to [value] (white, tabular, a soft shadow so it
- * reads on the vessel). The number is hit-transparent (clearAndSetSemantics + no clickable) so a tap falls
- * THROUGH to the vessel — LiquidVessel owns its own tap→splash+haptic. `animated = true`: a real score is
- * always loaded when this is drawn (the no-score branch shows the hours headline instead).
+ * The sleep-performance score in the shared flat ring style.
  */
 @Composable
 private fun SleepHeroVessel(fraction: Double, value: Double, tint: Color, diameter: Dp) {
-    Box(modifier = Modifier.size(diameter), contentAlignment = Alignment.Center) {
-        LiquidVessel(
-            value = fraction.coerceIn(0.0, 1.0),
-            tint = tint,
-            animated = true,
-            modifier = Modifier.size(diameter),
-        )
-        // Count-up number over the vessel — white, tabular, a soft shadow for legibility, hit-transparent so
-        // the tap reaches the vessel (splash). Size ≈ diameter × 0.27 (the Today 96→26 ratio), capped.
-        val numberSp = (diameter.value * 0.27f).coerceIn(20f, 52f)
+    ScoreProgressRing(fraction = fraction, tint = tint, diameter = diameter) {
+        val numberSp = (diameter.value * 0.34f).coerceIn(24f, 52f)
         CountUpText(
             value = value,
             format = { it.roundToInt().toString() },
-            style = NoopType.number(numberSp, weight = FontWeight.Bold)
-                .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), offset = Offset(0f, 1f), blurRadius = 6f)),
-            color = Color.White,
+            style = NoopType.number(numberSp, weight = FontWeight.Bold),
+            color = Palette.textPrimary,
             modifier = Modifier.clearAndSetSemantics {},
         )
     }
@@ -2185,6 +2135,19 @@ private fun StageRow(label: String, last: Double, typical: Double?, color: Color
                 .background(Palette.surfaceInset)
                 .semantics { contentDescription = "$label ${tr("minutes vs your typical bar")}" }
                 .drawBehind {
+                    // WHOOP's reference range is a textured neutral track. Keep the actual sleep data
+                    // as the only filled color so the marker and the comparison stay easy to parse.
+                    val hatchStep = 7.dp.toPx()
+                    var hatchX = -size.height
+                    while (hatchX < size.width) {
+                        drawLine(
+                            color = Palette.textPrimary.copy(alpha = 0.09f),
+                            start = Offset(hatchX, size.height),
+                            end = Offset(hatchX + size.height, 0f),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                        hatchX += hatchStep
+                    }
                     // last-night fill
                     if (fillFrac > 0f) {
                         drawRoundRectFill(color, fillFrac)

@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>NOOP · Santé, Signes vitaux, Détail vital (prototype)</title>
+<style>
+:root{
+  --base:#121518; --raised:#25292C; --overlay:#1C1F26; --inset:#1F2229;
+  --hair:#21304A; --hair2:#2E3C57;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --pos:#03E095; --warn:#F0A020; --crit:#E0662F;
+  --cyan:#3CC4D6; --rose:#E8708A; --purple:#A58BE8; --amber:#F0A020; --charge:#03E095; --rest:#6FA8E8;
+  --r:16px; --r-sm:10px; --gutter:16px;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#0B0D0F;color:var(--t1);font-family:var(--font);font-size:15px;line-height:1.4}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+button:focus-visible,[tabindex]:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+main:focus{outline:none}
+.stage{display:flex;justify-content:center;min-height:100vh}
+.app{position:relative;width:100%;max-width:430px;min-width:320px;min-height:100vh;background:var(--base);display:flex;flex-direction:column;box-shadow:0 0 0 1px #1a1f26}
+@media (min-width:600px){.app{margin:16px 0;min-height:calc(100vh - 32px);border-radius:28px;overflow:hidden}}
+
+/* barre démo */
+.demo{background:#0F1215;border-bottom:1px solid var(--hair);font-size:13px}
+.demo summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 var(--gutter);color:var(--t3);cursor:pointer}
+.demo summary::-webkit-details-marker{display:none}
+.demo summary b{color:var(--t2);font-weight:600}
+.tag{display:inline-block;font-size:11px;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:var(--inset);color:var(--t3);border:1px solid var(--hair)}
+.demo .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px var(--gutter) 14px}
+.demo label{display:flex;flex-direction:column;gap:4px;color:var(--t3);font-size:12px}
+.demo select{min-height:48px;background:var(--inset);color:var(--t1);border:1px solid var(--hair2);border-radius:var(--r-sm);padding:0 10px;font:inherit}
+.demo .full{grid-column:1/-1}
+.demo .jump{display:flex;flex-wrap:wrap;gap:8px}
+.demo .jump button{min-height:48px;padding:0 14px;border:1px solid var(--hair2);border-radius:99px;background:var(--inset);color:var(--t2);font-size:13px}
+.demo .jump button[aria-current=true]{border-color:var(--accent);color:var(--t1)}
+
+/* barre haute */
+.bar{display:flex;align-items:center;gap:4px;padding:8px 8px 8px 4px;position:sticky;top:0;z-index:5;background:linear-gradient(var(--base) 80%,rgba(18,21,24,0))}
+.iconbtn{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:var(--t2);flex:none}
+.iconbtn:active{background:var(--inset)}
+.bar h1{font-size:22px;line-height:1.15;margin:0;font-weight:700;letter-spacing:-.01em}
+.bar .sub{color:var(--t3);font-size:13px;margin-top:1px}
+.bar .ttl{min-width:0;flex:1}
+main{padding:4px var(--gutter) 40px;display:flex;flex-direction:column;gap:22px;flex:1}
+@media (prefers-reduced-motion:no-preference){main>*{animation:rise .28s ease both}@keyframes rise{from{opacity:0;transform:translateY(6px)}}}
+
+.sec-h{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin:0 2px 10px}
+.over{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--t3)}
+.sec-h h2{margin:0;font-size:18px;font-weight:700}
+.sec-h .tr{font-size:12px;color:var(--t3);text-align:right}
+.card{background:var(--raised);border-radius:var(--r);padding:16px;border:1px solid rgba(255,255,255,.04)}
+.card.flat{padding:0;overflow:hidden}
+.cap{font-size:12px;line-height:1.4;color:var(--t3)}
+.cap.t2{color:var(--t2)}
+
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 16px;text-align:left}
+.row+.row{border-top:1px solid var(--hair)}
+.row .grow{flex:1;min-width:0}
+.row .nm{font-size:15px;font-weight:600}
+.row .as{font-size:12px;color:var(--t3)}
+.row .val{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row .val small{font-size:12px;font-weight:500;color:var(--t3);margin-left:2px}
+.row:active,.tile:active,.linkrow:active{background:rgba(255,255,255,.05)}
+.chev{color:var(--t3);flex:none}
+
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;background:var(--inset);color:var(--t2);white-space:nowrap}
+.chip.out{background:rgba(240,160,32,.14);color:var(--warn)}
+.chip.est{background:rgba(96,160,224,.14);color:var(--accent)}
+.chip.imp{background:rgba(165,139,232,.14);color:var(--purple)}
+.chip.dev{background:rgba(3,224,149,.1);color:var(--pos)}
+.chip.mute{color:var(--t3)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+.tri{display:inline-block;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:7px solid currentColor}
+
+.sum{display:flex;flex-direction:column;gap:6px;padding:16px}
+.sum .big{font-size:20px;font-weight:700;line-height:1.2}
+.sum.out .big{color:var(--warn)}
+.sum .why{font-size:13px;color:var(--t2)}
+.notdx{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:var(--t3);padding:10px 12px;border-radius:var(--r-sm);background:var(--inset);margin-top:4px}
+.notdx svg{flex:none;margin-top:1px}
+
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:339px){.tiles{grid-template-columns:1fr}}
+.tile{display:flex;flex-direction:column;gap:3px;min-height:160px;padding:14px;border-radius:var(--r);background:var(--raised);text-align:left;border:1px solid rgba(255,255,255,.04)}
+.tile .val{font-size:30px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;margin-top:auto}
+.tile .val small{font-size:12px;font-weight:500;color:var(--t3);margin-left:3px}
+.tile.out{border-color:rgba(240,160,32,.5)}
+.tile .spark{height:22px;margin:4px 0 2px}
+.tile .state{font-size:12px;font-weight:600;display:flex;gap:5px;align-items:center}
+.tile .src{font-size:11px;color:var(--t3)}
+
+.seg{display:flex;gap:4px;padding:4px;background:var(--inset);border-radius:99px}
+.seg button{flex:1;min-height:48px;border-radius:99px;text-align:center;font-weight:600;color:var(--t2);font-size:14px}
+.seg button[aria-pressed=true]{background:var(--hair2);color:var(--t1)}
+.seg button[disabled]{opacity:.35;cursor:not-allowed}
+.days{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.days button{min-height:56px;border-radius:var(--r-sm);background:var(--inset);border:1px solid var(--hair);text-align:center;display:flex;flex-direction:column;justify-content:center}
+.days button b{font-size:14px}
+.days button span{font-size:12px;color:var(--t3)}
+.days button[aria-pressed=true]{background:rgba(96,160,224,.18);border-color:var(--accent)}
+
+.hero{background:linear-gradient(160deg,#20262c 0%,#181c20 70%);border:1px solid rgba(255,255,255,.07);border-radius:24px;padding:18px}
+.hero .big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.hero .big b{font-size:52px;line-height:1;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.hero .big span{font-size:16px;color:var(--t2)}
+.hero .big .chip{margin-left:auto;font-size:12px;color:var(--accent)}
+.hero .delta{font-size:14px;color:var(--t2);margin-top:6px}
+.scale{position:relative;height:56px;margin:14px 10px 4px}
+.scale .track{position:absolute;left:0;right:0;top:26px;height:6px;border-radius:3px;background:var(--inset)}
+.scale .band{position:absolute;top:22px;height:14px;border-radius:7px;background:rgba(3,224,149,.22);border:1px solid rgba(3,224,149,.5)}
+.scale .mk{position:absolute;top:16px;width:3px;height:26px;border-radius:2px;background:var(--t1);transform:translateX(-1.5px)}
+.scale .mk2{position:absolute;top:20px;width:2px;height:18px;border-radius:2px;background:var(--t3);transform:translateX(-1px)}
+.scale .lb{position:absolute;top:0;font-size:11px;color:var(--t3);transform:translateX(-50%);white-space:nowrap}
+.scale .lb.m{color:var(--t1);font-weight:700;font-size:12px}
+.scale .lb.b{top:44px}
+.disc{font-size:12px;color:var(--t3);margin-top:12px;display:flex;gap:8px;align-items:flex-start}
+.disc svg{flex:none;margin-top:1px}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;padding:0 16px;border-radius:99px;border:1px solid var(--hair2);background:var(--inset);font-weight:600;color:var(--t1)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#0A1420}
+.btn.ghost{background:transparent;color:var(--accent);border-color:transparent;padding:0 8px}
+.btn[aria-expanded=true]{border-color:var(--accent)}
+.vo{display:flex;align-items:center;gap:10px;padding:12px;background:var(--inset);border-radius:var(--r-sm);margin-top:12px;flex-wrap:wrap}
+.vo .n{font-size:22px;font-weight:700}
+.vo .u{font-size:12px;color:var(--t3)}
+
+.check{display:flex;gap:10px;align-items:center;min-height:36px}
+.check .g{width:18px;text-align:center;font-weight:700}
+.check .nm{flex:1}
+.check .d{font-size:12px;color:var(--t3);text-align:right}
+.g.ok{color:var(--pos)} .g.part{color:var(--warn)} .g.miss{color:var(--t3)}
+
+.bars{display:flex;flex-direction:column;gap:14px}
+.bar-l{display:flex;justify-content:space-between;font-size:14px;margin-bottom:5px}
+.bar-l b{font-variant-numeric:tabular-nums}
+.bar-t{height:8px;border-radius:4px;background:var(--inset);overflow:hidden}
+.bar-t i{display:block;height:100%;border-radius:4px}
+
+.linkrow{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:12px 16px;text-align:left;border-radius:var(--r);background:var(--raised);border:1px solid rgba(255,255,255,.04)}
+.linkrow .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--inset);flex:none}
+.linkrow .grow{flex:1;min-width:0}
+.linkrow .nm{font-weight:600}
+
+.empty h3{margin:0 0 6px;font-size:17px}
+.empty p{margin:0 0 12px;color:var(--t2);font-size:14px}
+
+.skel{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--inset),#2a2f38,var(--inset));background-size:200% 100%}
+@media (prefers-reduced-motion:no-preference){.skel{animation:sh 1.2s linear infinite}@keyframes sh{to{background-position:-200% 0}}}
+
+.dhead .val{font-size:44px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.dhead .val small{font-size:16px;font-weight:500;color:var(--t3);margin-left:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chartwrap{margin-top:14px;position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.chartwrap svg{display:block;max-width:100%;overflow:visible}
+.readout{min-height:40px;margin-top:8px;font-size:13px;color:var(--t2)}
+.readout b{color:var(--t1);font-size:15px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--t3);margin-top:6px}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats div{background:var(--raised);border-radius:var(--r-sm);padding:10px 12px}
+.stats b{display:block;font-size:18px;font-variant-numeric:tabular-nums;margin-top:2px}
+.callout{border-radius:var(--r);padding:14px 16px;background:rgba(240,160,32,.1);border:1px solid rgba(240,160,32,.4)}
+.callout h3{margin:0 0 4px;font-size:15px;color:var(--warn)}
+.callout p{margin:0 0 6px;font-size:13px;color:var(--t2)}
+.callout p:last-child{margin:0}
+.kv{display:flex;justify-content:space-between;gap:16px;padding:9px 0;font-size:14px;border-top:1px solid var(--hair)}
+.kv:first-of-type{border-top:0}
+.kv span:first-child{color:var(--t3);flex:none}
+.kv span:last-child{text-align:right}
+
+.toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);max-width:min(400px,calc(100vw - 32px));background:#0b0e12;border:1px solid var(--hair2);color:var(--t1);padding:12px 16px;border-radius:14px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:20;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast code{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--accent);font-size:12px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="app" id="app">
+    <details class="demo" id="demo">
+      <summary><span class="tag">Maquette</span><b>États de démonstration</b><span style="margin-left:auto" aria-hidden="true">▾</span></summary>
+      <div class="grid">
+        <label>Historique
+          <select id="s-data">
+            <option value="full">Complet (14 mois, import + strap)</option>
+            <option value="short">Court (9 jours, calibration)</option>
+            <option value="empty">Aucune donnée</option>
+          </select></label>
+        <label>Fraîcheur
+          <select id="s-fresh">
+            <option value="fresh">À jour (aujourd’hui)</option>
+            <option value="stale">Périmé (dernière valeur il y a 3 j)</option>
+          </select></label>
+        <label>Valeurs du jour
+          <select id="s-vals">
+            <option value="in">Dans les repères</option>
+            <option value="out">Hors repères (VFC, SpO₂, temp.)</option>
+          </select></label>
+        <label>VO₂max
+          <select id="s-vo2">
+            <option value="est">Estimé NOOP (tour de taille saisi)</option>
+            <option value="import">Importé · Apple Santé (à valider)</option>
+            <option value="none">Absent (tour de taille manquant)</option>
+          </select></label>
+        <div class="full"><div class="cap" style="margin-bottom:6px">Ouvrir directement une route</div>
+          <div class="jump" id="jump"></div></div>
+        <p class="cap full" style="margin:0">Toutes les données sont fictives, générées localement. Les routes hors de ces 3 vues affichent seulement leur destination Android.</p>
+      </div>
+    </details>
+    <header class="bar" id="bar"></header>
+    <main id="view" tabindex="-1"></main>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ───────── utilitaires ───────── */
+const NB = " ";
+const MONTHS = ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
+const WD = ["dim.","lun.","mar.","mer.","jeu.","ven.","sam."];
+const TODAY = Date.UTC(2026, 11, 1); // mar. 1 déc. 2026 (date fictive)
+const dateOf = off => new Date(TODAY - off * 864e5);
+const dShort = off => { const d = dateOf(off); return d.getUTCDate() + NB + MONTHS[d.getUTCMonth()]; };
+const dLong = off => { const d = dateOf(off); return WD[d.getUTCDay()] + " " + dShort(off); };
+const fmt = (n, d = 0) => (n < 0 ? "−" : "") + Math.abs(n).toFixed(d).replace(".", ",");
+const fmtSigned = (n, d = 1) => (n >= 0 ? "+" : "−") + Math.abs(n).toFixed(d).replace(".", ",");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const $ = s => document.querySelector(s);
+
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function gauss(r) { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); }
+
+/* ───────── signes vitaux (clés = vital_detail/{key}) ───────── */
+const V = {
+  resp: { label: "Fréquence respiratoire", short: "Resp.", unit: "rpm", dec: 1, color: "var(--cyan)", mean: 14.8, sd: .5, pop: [12, 20], popTxt: "12 – 20 rpm", personal: true,
+    about: "Agrégat de la fenêtre de sommeil (strap ou import). Respirations par minute." },
+  spo2: { label: "Oxygène sanguin (SpO₂)", short: "SpO₂", unit: "%", dec: 0, color: "var(--cyan)", mean: 96.8, sd: .6, pop: [95, 100], popTxt: "95 – 100 %", personal: false,
+    about: "Agrégat de la fenêtre de sommeil. Jugé uniquement sur la plage typique : pas de repère personnel pour cette mesure." },
+  rhr: { label: "FC au repos", short: "FC repos", unit: "bpm", dec: 0, color: "var(--rose)", mean: 54, sd: 1.8, pop: [40, 60], popTxt: "40 – 60 bpm", personal: true,
+    about: "Fréquence cardiaque de repos, mise à jour chaque jour." },
+  hrv: { label: "Variabilité cardiaque (VFC)", short: "VFC", unit: "ms", dec: 0, color: "var(--purple)", mean: 62, sd: 6, pop: [40, 120], popTxt: "40 – 120 ms", personal: true,
+    about: "Variabilité nocturne, mise à jour chaque jour. Très personnelle : une valeur basse pour la population peut être normale pour vous." },
+  skin: { label: "Température cutanée", short: "Temp. cutanée", unit: "°C", dec: 1, color: "var(--amber)", mean: .1, sd: .22, pop: [-.6, .6], popTxt: "± 0,6 °C", personal: true, signed: true,
+    about: "Écart (±) par rapport à votre niveau habituel pendant le sommeil. Ce n’est pas une température absolue." },
+};
+const KEYS = ["resp", "spo2", "rhr", "hrv", "skin"];
+const SERIES = {
+  fitness_age: { label: "Fitness Age estimée NOOP", unit: "ans", color: "var(--charge)" },
+  vitality: { label: "Vitality (estimation NOOP)", unit: "/ 100", color: "var(--purple)" },
+};
+
+/* ───────── données fictives ───────── */
+const N = 420;
+let CACHE = null;
+function baseDays() {
+  if (CACHE) return CACHE;
+  const out = [], rs = {};
+  KEYS.forEach((k, i) => rs[k] = rng(1000 + i * 77));
+  const rm = rng(42);
+  for (let i = 0; i < N; i++) {
+    const off = N - 1 - i, v = {};
+    KEYS.forEach((k, ki) => {
+      const d = V[k];
+      let x = d.mean + Math.sin(i / (17 + ki * 4)) * d.sd * .7 + gauss(rs[k]) * d.sd;
+      if (k === "spo2") x = Math.min(100, x);
+      const missP = k === "skin" ? .12 : k === "spo2" ? .05 : .03;
+      v[k] = (off >= 3 && rm() < missP) ? null : +x.toFixed(d.dec === 0 ? 0 : 2);
+      if (v[k] != null && d.dec === 0) v[k] = Math.round(v[k]);
+    });
+    out.push({ off, v, src: off >= 130 ? "import" : "strap" });
+  }
+  CACHE = out; return out;
+}
+const S = { data: "full", fresh: "fresh", vals: "in", vo2: "est" };
+function getDays() {
+  if (S.data === "empty") return [];
+  let d = baseDays().map(x => ({ off: x.off, src: x.src, v: { ...x.v } }));
+  if (S.data === "short") {
+    d = d.filter(x => x.off < 9).map(x => { x.src = "strap"; if (x.off > 2) x.v.skin = null; if (x.off === 5) x.v.spo2 = null; return x; });
+  }
+  if (S.fresh === "stale") d = d.filter(x => x.off >= 3);
+  if (S.vals === "out" && d.length) {
+    const last = d[d.length - 1];
+    last.v.hrv = 33; last.v.spo2 = 93; last.v.skin = .85;
+  }
+  return d;
+}
+
+/* repères : personnels (≥ 14 nuits valides, non périmé) sinon plage typique — approximation de VitalBands */
+function bandFor(key, value, hist) {
+  const d = V[key];
+  if (value == null) return { band: "none", basis: "pop", lo: d.pop[0], hi: d.pop[1], nights: 0 };
+  const valid = hist.filter(x => x != null);
+  const recent = hist.slice(-3).some(x => x != null);
+  if (d.personal && valid.length >= 14 && recent) {
+    const w = valid.slice(-60);
+    const m = w.reduce((a, b) => a + b, 0) / w.length;
+    const sd = Math.max(Math.sqrt(w.reduce((a, b) => a + (b - m) ** 2, 0) / w.length), d.sd * .5);
+    const lo = m - 2 * sd, hi = m + 2 * sd;
+    return { band: value >= lo && value <= hi ? "in" : "out", basis: "personal", lo, hi, nights: valid.length };
+  }
+  return { band: value >= d.pop[0] && value <= d.pop[1] ? "in" : "out", basis: "pop", lo: d.pop[0], hi: d.pop[1], nights: valid.length };
+}
+function histBefore(days, key, off) { // calendrier complet (trous = null), ancien → récent, strictement avant `off`
+  const m = new Map(days.map(x => [x.off, x.v[key]]));
+  const oldest = days.length ? days[0].off : off;
+  const h = [];
+  for (let o = oldest; o > off; o--) h.push(m.has(o) ? m.get(o) : null);
+  return h;
+}
+function reading(days, key, off) {
+  const d = days.find(x => x.off === off);
+  if (!d || d.v[key] == null) return null;
+  const h = histBefore(days, key, off);
+  const prev = [...h].reverse().find(x => x != null);
+  return { off, value: d.v[key], src: d.src, band: bandFor(key, d.v[key], h), prev: prev == null ? null : prev,
+    trail: days.filter(x => x.off >= off && x.v[key] != null).slice(-14).reverse().map(x => x.v[key]).reverse() };
+}
+function latest(days, key) {
+  for (let i = days.length - 1; i >= 0; i--) if (days[i].v[key] != null) return reading(days, key, days[i].off);
+  return null;
+}
+const fv = (key, x) => V[key].signed ? fmtSigned(x, 1) : fmt(x, V[key].dec);
+function stateOf(r) {
+  if (!r) return { cls: "none", txt: "Pas de donnée", ic: "" };
+  const own = r.band.basis === "personal";
+  if (r.band.band === "in") return { cls: "in", txt: own ? "Dans votre plage" : "Dans la plage typique", ic: '<span class="dot"></span>' };
+  return { cls: "out", txt: own ? "Hors de votre plage" : "Hors de la plage typique", ic: '<span class="tri"></span>' };
+}
+function deltaTxt(key, r) {
+  if (!r || r.prev == null) return "";
+  const d = r.value - r.prev;
+  return ` (${d >= 0 ? "+" : "−"}${Math.abs(d).toFixed(V[key].dec === 0 ? 0 : 1).replace(".", ",")})`;
+}
+
+/* séries hebdomadaires estimées NOOP (calculées le samedi) */
+function weekly(kind) {
+  if (S.data !== "full") return [];
+  const out = [], r = rng(kind === "fa" ? 7 : 9);
+  for (let w = 38; w >= 0; w--) {
+    const off = 3 + w * 7; // dernier samedi = il y a 3 jours (sam. 28 nov.)
+    const t = (38 - w) / 38;
+    out.push({ off, src: "calc", v: kind === "fa" ? Math.round(37.4 - 3.4 * t + gauss(r) * .5) : Math.round(61 + 11 * t + gauss(r) * 1.4) });
+  }
+  out[out.length - 1].v = kind === "fa" ? 34 : 72;
+  return out;
+}
+const PROFILE = { age: 38 };
+
+/* ───────── état & navigation ───────── */
+const st = { stack: [{ r: "health" }], dayOff: 0, range: 1, ageOpen: false, sel: null, loading: false };
+const cur = () => st.stack[st.stack.length - 1];
+function push(r, key) { st.stack.push({ r, key }); st.range = 1; st.sel = null; }
+function back() {
+  if (st.stack.length > 1) { st.stack.pop(); st.sel = null; st.loading = false; draw(true); }
+  else toast("Retour à l’écran d’origine · <code>nav.popBackStack()</code>");
+}
+function openRoot(r, key) { st.stack = [{ r, key }]; st.dayOff = 0; st.range = 1; st.sel = null; st.loading = false; draw(true); if (key && SERIES[key]) loadSeries(); }
+let tt;
+function toast(html) { const t = $("#toast"); t.innerHTML = html; t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), 3400); }
+const ext = (route, what) => toast(`${esc(what)} → route Android <code>${esc(route)}</code> (hors de ce prototype)`);
+
+/* ───────── icônes & composants ───────── */
+const I = {
+  x: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  chev: '<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+  info: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
+  sync: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--t2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14-4M4 4v4h4M4 13a8 8 0 0 0 14 4M20 20v-4h-4"/></svg>',
+  book: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" stroke-width="2" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4z"/><path d="M8 17h11"/></svg>',
+  fuse: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>',
+  db: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--t2)" stroke-width="2"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>',
+  stress: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>',
+};
+function spark(vals, color) {
+  if (vals.length < 2) return "";
+  const w = 120, h = 22, mn = Math.min(...vals), mx = Math.max(...vals), rg = mx - mn || 1;
+  const pts = vals.map((v, i) => [i / (vals.length - 1) * (w - 6) + 3, h - 3 - (v - mn) / rg * (h - 6)]);
+  const last = pts[pts.length - 1];
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" width="100%" height="22" aria-hidden="true"><polyline fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${pts.map(p => p.map(n => n.toFixed(1)).join(",")).join(" ")}"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.6" fill="#fff"/></svg>`;
+}
+const secH = (over, title, tr) => `<div class="sec-h"><div><div class="over">${over}</div><h2>${title}</h2></div>${tr ? `<span class="tr">${tr}</span>` : ""}</div>`;
+const notDx = txt => `<div class="notdx">${I.info}<span>${txt}</span></div>`;
+const chk = (n, s, d) => `<div class="check"><span class="g ${s}" aria-hidden="true">${s === "ok" ? "✓" : s === "part" ? "⚠" : "○"}</span><span class="nm">${n}</span><span class="d">${d}</span></div>`;
+
+function bar() {
+  const c = cur();
+  let title, sub;
+  if (c.r === "health") { title = "Santé"; sub = "Signes vitaux et estimations NOOP"; }
+  else if (c.r === "vital_signs") { title = "Signes vitaux"; sub = "Mesures quotidiennes en cache"; }
+  else { const d = V[c.key] || SERIES[c.key]; title = d ? d.label : "Signe vital"; sub = "Tendance · vital_detail/" + c.key; }
+  $("#bar").innerHTML = `<button class="iconbtn" data-act="back" aria-label="Fermer">${I.x}</button><div class="ttl"><h1>${esc(title)}</h1><div class="sub">${esc(sub)}</div></div>`;
+}
+
+/* ───────── vue 1 · Santé (route health) ───────── */
+function viewHealth() {
+  const days = getDays();
+  if (!days.length) {
+    return `<div class="card empty"><h3>Aucun signe vital pour l’instant</h3>
+      <p>Importez votre export WHOOP (et Apple Santé si vous l’avez) dans Sources de données, ou portez la sangle quelques nuits.</p>
+      <div class="btnrow" style="margin:0"><button class="btn pri" data-act="ext" data-route="data_sources" data-what="Ouvrir les sources de données">Ouvrir les sources de données</button></div></div>
+      <section>${fitnessBlock()}</section><section>${vitalityBlock()}</section><section>${recordsBlock()}</section>`;
+  }
+  const lat = KEYS.map(k => ({ k, r: latest(days, k) }));
+  const withData = lat.filter(x => x.r);
+  const outs = withData.filter(x => x.r.band.band === "out");
+  const lastOff = Math.min(...withData.map(x => x.r.off));
+  const stale = lastOff > 0;
+  const head = outs.length ? `Hors de vos repères habituels · ${outs.length} sur ${withData.length}` : `Dans vos repères habituels · ${withData.length} sur ${withData.length}`;
+  const why = outs.length ? `Écart pour : ${outs.map(x => V[x.k].short).join(", ")}.` : "Aucun écart sur les dernières mesures.";
+  const basisTxt = withData.some(x => x.r.band.basis === "personal") ? "Repères : votre historique (≥ 14 nuits) ou plage typique adulte selon la mesure." : "Historique trop court : plages typiques adultes uniquement.";
+  const rows = lat.map(({ k, r }) => {
+    const s = stateOf(r);
+    return `<button class="row" data-act="detail" data-key="${k}" aria-label="${esc(V[k].label)} : ${r ? fv(k, r.value) + " " + V[k].unit + ", " + s.txt : "pas de donnée"}">
+      <span class="grow"><span class="nm">${esc(V[k].label)}</span><br><span class="as">${r ? "au " + dShort(r.off) + (r.off > 0 ? " · périmé" : "") : "Aucune valeur"}</span></span>
+      ${r ? `<span style="width:56px">${spark(r.trail, V[k].color)}</span>` : ""}
+      <span style="text-align:right"><span class="val">${r ? fv(k, r.value) : "—"}<small>${r ? V[k].unit : ""}</small></span><br>
+        <span class="chip ${s.cls === "out" ? "out" : "mute"}">${s.ic}${s.txt}</span></span>${I.chev}</button>`;
+  }).join("");
+  return `
+  <section>
+    <button class="linkrow" data-act="ext" data-route="devices" data-what="État de la synchronisation">
+      <span class="ic">${I.sync}</span>
+      <span class="grow"><span class="nm">État de la synchronisation</span><br><span class="cap">Dernières valeurs reçues : ${dLong(lastOff)}. C’est la date des données, pas une confirmation de synchronisation.</span></span>${I.chev}</button>
+  </section>
+  <section>
+    ${secH("Moniteur santé", "Derniers signes vitaux", stale ? "Données périmées" : "")}
+    <div class="card flat">
+      <div class="sum ${outs.length ? "out" : ""}">
+        <div class="big">${head}</div>
+        <div class="why">${why}</div>
+        ${outs.length ? `<div class="btnrow" style="margin:6px 0 0"><button class="btn" data-act="detail" data-key="${outs[0].k}">Voir ${esc(V[outs[0].k].short)}</button></div>` : ""}
+        ${notDx("<b style='color:var(--t2)'>Repère statistique, pas un diagnostic.</b> Une valeur hors plage signale un écart avec vos habitudes ou une plage typique. En cas de doute ou de symptômes, parlez-en à un professionnel de santé.")}
+        <div class="cap">${basisTxt}</div>
+      </div>
+      <div style="border-top:1px solid var(--hair)">${rows}</div>
+      <button class="row" data-act="signs" style="border-top:1px solid var(--hair);color:var(--accent);font-weight:600"><span class="grow">Voir tous les signes vitaux par jour</span>${I.chev}</button>
+    </div>
+  </section>
+  <section><button class="linkrow" data-act="ext" data-route="stress" data-what="Moniteur de stress"><span class="ic">${I.stress}</span>
+    <span class="grow"><span class="nm">Moniteur de stress</span><br><span class="cap">Écran dédié, hors de ce prototype.</span></span>${I.chev}</button></section>
+  <section>${fitnessBlock()}</section>
+  <section>${vitalityBlock()}</section>
+  <section>${contribBlock(days)}</section>
+  <section>${recordsBlock()}</section>`;
+}
+
+function fitnessBlock() {
+  const rhrDays = S.data === "full" ? 7 : S.data === "short" ? 3 : 0;
+  const actDays = S.data === "full" ? 6 : S.data === "short" ? 2 : 0;
+  const ready = rhrDays >= 4;
+  const sec = secH("Estimation NOOP · hebdomadaire", "Fitness Age estimée NOOP", "± 5 ans");
+  const hasWaist = S.vo2 !== "none";
+  const checklist = `<div class="card" style="margin-top:10px">
+    ${ready ? "" : `<h3 style="margin:0 0 4px;font-size:16px">Encore quelques jours</h3><p class="cap t2" style="margin:0 0 10px">Il faut au moins 4 jours de FC de repos sur les 7 derniers jours. Portez la sangle une semaine complète.</p>`}
+    <div class="over" style="margin-bottom:6px">Détermine votre Fitness Age</div>
+    ${chk("Votre âge", "ok", "Renseigné (38 ans)")}${chk("Sexe biologique", "ok", "Renseigné")}
+    ${chk("FC de repos", rhrDays >= 6 ? "ok" : rhrDays > 0 ? "part" : "miss", rhrDays + " des 7 dernières nuits")}
+    ${chk("Activité récente", actDays >= 6 ? "ok" : actDays > 0 ? "part" : "miss", actDays + " des 7 derniers jours")}
+    <div class="over" style="margin:12px 0 6px">Débloque le VO₂max estimé</div>
+    ${chk("Taille et poids", "ok", "Renseignés")}${chk("Tour de taille", hasWaist ? "ok" : "miss", hasWaist ? "Renseigné" : "Requis pour l’estimation")}
+    <div class="cap" style="margin-top:8px">Taille, poids et tour de taille ne changent pas le Fitness Age lui-même, seulement le VO₂max estimé.</div></div>`;
+  if (!ready) {
+    return sec + `<div class="card"><div class="over">Fitness Age estimée NOOP</div>
+      <div style="font-size:30px;font-weight:700;margin:4px 0 2px;color:var(--t3)" aria-label="pas de valeur">—</div>
+      <p style="margin:0 0 4px;font-size:14px;color:var(--t2)">Pas encore assez de FC de repos (${rhrDays}/4 jours).</p>
+      <p class="cap" style="margin:0">Ce sont des prérequis de données, pas une calibration à attendre.</p></div>${checklist}`;
+  }
+  const fa = 34, chrono = PROFILE.age, diff = chrono - fa;
+  const lo = 24, hi = 44, pct = v => ((v - lo) / (hi - lo) * 100).toFixed(1) + "%";
+  return sec + `<div class="hero">
+    <div class="over">Fitness Age estimée NOOP</div>
+    <div class="big" style="margin-top:6px"><b>${fa}</b><span>ans</span><span class="chip est">Estimée NOOP</span></div>
+    <div class="delta">${diff} ans de moins que votre âge (${chrono} ans) : une comparaison de forme physique.</div>
+    <div class="scale" role="img" aria-label="Fitness Age estimée 34 ans, marge du modèle de 29 à 39 ans, âge saisi 38 ans">
+      <div class="track"></div><div class="band" style="left:${pct(fa - 5)};width:${(10 / (hi - lo) * 100).toFixed(1)}%"></div>
+      <div class="mk" style="left:${pct(fa)}"></div><div class="mk2" style="left:${pct(chrono)}"></div>
+      <div class="lb" style="left:${pct(fa - 5)}">29</div><div class="lb m" style="left:${pct(fa)}">34</div><div class="lb" style="left:${pct(fa + 5)}">39</div>
+      <div class="lb b" style="left:${pct(chrono)}">votre âge ${chrono}</div></div>
+    <div class="cap t2">Marge du modèle : ± 5 ans (zone verte). Modèle Nes/HUNT non-exercice, 7 derniers jours, FC de repos ${rhrDays}/7 jours. Calculée il y a 3 jours (sam. 28 nov.).</div>
+    ${vo2Block()}
+    <div class="btnrow">
+      <button class="btn" data-act="age" aria-expanded="${st.ageOpen}">Comment est-ce calculé ? ${st.ageOpen ? "▾" : "›"}</button>
+      <button class="btn ghost" data-act="series" data-key="fitness_age">Historique ›</button></div>
+    <div class="disc">${I.info}<span>Estimation interne de NOOP, calculée sur ce téléphone. Ce n’est pas un avis médical, ni un âge biologique ou de santé.</span></div>
+  </div>${st.ageOpen ? checklist : ""}`;
+}
+function vo2Block() {
+  if (S.vo2 === "none") return `<div class="vo"><div style="flex:1;min-width:170px"><div class="over">VO₂max</div><div class="cap t2">Renseignez votre tour de taille pour estimer le VO₂max.</div></div>
+    <button class="btn" data-act="ext" data-route="settings/profile" data-what="Ouvrir le profil (tour de taille)">Ouvrir le profil</button></div>`;
+  if (S.vo2 === "import") return `<div class="vo"><div><div class="over">VO₂max</div><span class="n">47</span> <span class="u">ml/kg/min</span></div>
+    <span class="chip imp">Importé · Apple Santé</span><span class="cap" style="flex-basis:100%">Valeur fournie par la source, non recalculée par NOOP · du 24 nov. (exemple). Distincte de l’estimation NOOP.</span></div>`;
+  return `<div class="vo"><div><div class="over">VO₂max</div><span class="n">46</span> <span class="u">ml/kg/min</span></div>
+    <span class="chip est">Estimé NOOP</span><span class="cap" style="flex-basis:100%">Estimation d’après le modèle (erreur type ≈ 5 ml/kg/min), pas une mesure en laboratoire.</span></div>`;
+}
+
+function vitalityBlock() {
+  const factors = S.data === "full" ? 5 : S.data === "short" ? 2 : 0;
+  const sec = secH("Estimation NOOP · hebdomadaire", "Vitality", "non clinique");
+  if (factors < 3) return sec + `<div class="card"><div class="over">Vitality (estimation NOOP, non clinique)</div>
+    <div style="font-size:30px;font-weight:700;margin:4px 0 2px;color:var(--t3)" aria-label="pas de valeur">—</div>
+    <p style="margin:0;font-size:14px;color:var(--t2)">Pas assez de facteurs (${factors}/3).</p>
+    <p class="cap" style="margin:4px 0 0">Il faut au moins 3 facteurs sur 7 jours : FC de repos, durée et régularité du sommeil, VFC, pas.</p></div>`;
+  return sec + `<div class="hero">
+    <div class="over">Vitality (estimation NOOP, non clinique)</div>
+    <div class="big" style="margin-top:6px"><b>72</b><span>/ 100</span><span class="chip est">Estimation NOOP</span></div>
+    <div class="delta">${factors} facteurs sur 7 jours · âge Vitality estimé 35 ans (± 5)</div>
+    <div style="margin-top:10px;font-size:13px"><div style="color:var(--pos)">Aide le plus : FC de repos</div><div style="color:var(--warn);margin-top:2px">Pèse le plus : régularité du sommeil</div></div>
+    <div class="cap t2" style="margin-top:10px">Modèle Gompertz sur 7 jours. Valeur interne à NOOP : non équivalente au « WHOOP Age » et sans valeur médicale.</div>
+    <div class="btnrow"><button class="btn ghost" data-act="series" data-key="vitality">Historique ›</button></div>
+    <div class="disc">${I.info}<span>Estimation interne de NOOP, calculée sur ce téléphone. Ce n’est pas un avis médical.</span></div>
+  </div>`;
+}
+function contribBlock(days) {
+  const d = days.reduce((a, b) => (b.off < a.off ? b : a), days[0]);
+  const calib = S.data === "short";
+  const bar = (l, rd, f, c) => `<div><div class="bar-l"><span>${l}</span><b>${rd}</b></div><div class="bar-t"><i style="width:${Math.max(4, Math.min(100, f * 100)).toFixed(0)}%;background:${c}"></i></div></div>`;
+  return `<div class="sec-h"><div><div class="over">Récupération</div><h2>Contributeurs</h2></div><span class="chip ${calib ? "mute" : "est"}">${calib ? "Calibration" : "Récupération notée"}</span></div>
+  <div class="card"><div class="bars">
+    ${bar("VFC", d.v.hrv == null ? "—" : fmt(d.v.hrv) + NB + "ms", d.v.hrv == null ? 0 : (d.v.hrv - 20) / 100, "var(--cyan)")}
+    ${bar("FC au repos", d.v.rhr == null ? "—" : fmt(d.v.rhr) + NB + "bpm", d.v.rhr == null ? 0 : 1 - (d.v.rhr - 40) / 40, "var(--charge)")}
+    ${bar("Sommeil", "7 h 12", 7.2 / 8, "var(--rest)")}
+    ${bar("Respiration", d.v.resp == null ? "—" : fmt(d.v.resp, 1) + NB + "rpm", d.v.resp == null ? 0 : 1 - (d.v.resp - 12) / 8, "var(--rest)")}
+  </div><div class="cap" style="margin-top:12px">Barres lues contre une plage typique adulte (approximatif, pas un avis médical). Durée de sommeil : exemple fictif.</div></div>`;
+}
+function recordsBlock() {
+  return `${secH("Sur ce téléphone", "Enregistrements et sources")}
+  <div style="display:flex;flex-direction:column;gap:10px">
+  <button class="linkrow" data-act="ext" data-route="lab_book" data-what="Carnet de labo"><span class="ic">${I.book}</span><span class="grow"><span class="nm">Carnet de labo</span><br><span class="cap">Vos analyses, tension et mesures corporelles, gardées ici.</span></span>${I.chev}</button>
+  <button class="linkrow" data-act="ext" data-route="fused_record" data-what="Dossier fusionné"><span class="ic">${I.fuse}</span><span class="grow"><span class="nm">Dossier fusionné</span><br><span class="cap">La mesure la mieux sourcée par métrique, tous appareils.</span></span>${I.chev}</button>
+  <button class="linkrow" data-act="ext" data-route="data_sources" data-what="Sources de données"><span class="ic">${I.db}</span><span class="grow"><span class="nm">Sources de données</span><br><span class="cap">Import WHOOP CSV, Apple Santé, Health Connect.</span></span>${I.chev}</button></div>`;
+}
+
+/* ───────── vue 2 · Signes vitaux (route vital_signs) ───────── */
+function viewSigns() {
+  const days = getDays();
+  const names = { 0: "Aujourd’hui", 1: "Hier", 2: "Avant-hier" };
+  const sel = `<div class="days" role="group" aria-label="Jour affiché">${[2, 1, 0].map(o => `<button data-act="day" data-off="${o}" aria-pressed="${st.dayOff === o}"><b>${names[o]}</b><span>${dShort(o)}</span></button>`).join("")}</div>`;
+  const has = days.some(d => d.off === st.dayOff && KEYS.some(k => d.v[k] != null));
+  if (!has) {
+    const t = ["Pas de signes vitaux pour aujourd’hui", "Pas de signes vitaux pour hier", "Pas de signes vitaux pour avant-hier"][st.dayOff];
+    const last = days.length ? Math.min(...days.map(x => x.off)) : null;
+    return sel + `<div class="card empty"><h3>${t}</h3><p>${S.data === "empty" ? "Aucune donnée importée ou enregistrée pour l’instant." : "La sangle ou l’import n’a pas produit d’instantané quotidien ce jour-là."} Essayez un autre jour ci-dessus.</p>
+      <div class="btnrow" style="margin:0">${S.data === "empty" ? `<button class="btn pri" data-act="ext" data-route="data_sources" data-what="Ouvrir les sources de données">Ouvrir les sources de données</button>` : last > 2 ? `<button class="btn" data-act="detail" data-key="hrv">Ouvrir la dernière tendance (${dShort(last)})</button>` : ""}</div></div>`;
+  }
+  const tiles = KEYS.map(k => {
+    const r = reading(days, k, st.dayOff), s = stateOf(r), d = V[k];
+    return `<button class="tile ${r && s.cls === "out" ? "out" : ""}" data-act="detail" data-key="${k}" aria-label="${esc(d.label)} : ${r ? fv(k, r.value) + " " + d.unit + ", " + s.txt : "pas de donnée"}">
+      <span class="over" style="font-size:11px">${esc(d.short)}</span>
+      ${r ? spark(r.trail, d.color) : '<span style="height:28px"></span>'}
+      <span class="val" style="color:${r ? (s.cls === "out" ? "var(--warn)" : d.color) : "var(--t3)"}">${r ? fv(k, r.value) : "—"}<small>${r ? d.unit + deltaTxt(k, r) : ""}</small></span>
+      <span class="state" style="color:${s.cls === "out" ? "var(--warn)" : "var(--t2)"}">${s.ic}${s.txt}</span>
+      <span class="src">${r ? (r.src === "import" ? "Importé · WHOOP CSV" : "Strap") : "Aucune valeur ce jour"}</span></button>`;
+  }).join("");
+  const anyOut = KEYS.some(k => { const r = reading(days, k, st.dayOff); return r && r.band.band === "out"; });
+  return `${sel}
+  <section>${secH(names[st.dayOff], "Signes vitaux", "au " + dShort(st.dayOff))}<div class="tiles">${tiles}</div></section>
+  ${anyOut ? `<div class="callout"><h3>Certaines valeurs sortent de vos repères</h3><p>C’est un écart statistique, pas un diagnostic. Ouvrez la mesure pour voir sa tendance et la plage utilisée.</p></div>` : ""}
+  <div class="cap">SpO₂, fréquence respiratoire et température cutanée sont des agrégats de la fenêtre de sommeil ; FC au repos et VFC se mettent à jour chaque jour. Après 14 nuits d’historique, « dans votre plage » compare chaque mesure à votre propre référence ; avant, une plage typique d’adulte s’applique. Approximatif, pas un avis médical.</div>`;
+}
+
+/* ───────── vue 3 · détail vital (route vital_detail/{key}) ───────── */
+const RANGES = [["S", 7], ["M", 30], ["3M", 90], ["6M", 180], ["1A", 365], ["TOUT", null]];
+function unlocked(span) {
+  const u = [0];
+  for (let i = 1; i < RANGES.length; i++) { const prev = RANGES[i - 1][1]; if (prev == null) break; if (span > prev) u.push(i); else break; }
+  if (!u.includes(RANGES.length - 1)) u.push(RANGES.length - 1);
+  return u;
+}
+function coerce(idx, u) {
+  if (u.includes(idx)) return idx;
+  let best = 0; for (let i = 0; i <= idx; i++) if (RANGES[i][1] != null && u.includes(i)) best = i; return best;
+}
+function pointsFor(key) {
+  if (SERIES[key]) return weekly(key === "fitness_age" ? "fa" : "vi");
+  return getDays().filter(d => d.v[key] != null).map(d => ({ off: d.off, v: d.v[key], src: d.src }));
+}
+let CH = null;
+function viewDetail() {
+  const key = cur().key, isS = !!SERIES[key], meta = isS ? SERIES[key] : V[key];
+  if (!meta) return `<div class="card"><h3 style="margin:0">Clé inconnue</h3></div>`;
+  if (isS && st.loading) return `<div class="card"><div class="over">Chargement…</div><div class="skel" style="width:50%;height:40px;margin:10px 0"></div><div class="skel" style="width:90%;height:150px"></div><p class="cap">Lecture de l’historique de cette métrique.</p></div>`;
+  const pts = pointsFor(key);
+  if (pts.length < 2) return `<div class="card empty"><h3>Pas assez d’historique</h3><p>${isS ? (key === "fitness_age" ? "Le Fitness Age estimée NOOP n’est calculé qu’avec 4 jours de FC de repos sur 7, puis chaque samedi." : "Vitality demande au moins 3 facteurs sur 7 jours, puis se recalcule chaque semaine.") : "Cette mesure a besoin d’au moins deux relevés avant que NOOP puisse tracer une courbe."}</p>
+    <div class="btnrow" style="margin:0"><button class="btn" data-act="back">Retour</button></div></div>`;
+  const span = pts[0].off - pts[pts.length - 1].off;
+  const u = unlocked(span), eff = coerce(st.range, u), win = RANGES[eff][1];
+  const latestOff = pts[pts.length - 1].off;
+  const fl = pts.filter(p => win == null || p.off <= latestOff + win - 1);
+  const rangeBtns = `<div class="seg" role="group" aria-label="Période">${RANGES.map((r, i) => `<button data-act="range" data-i="${i}" aria-pressed="${eff === i}" ${u.includes(i) ? "" : "disabled"}>${r[0]}</button>`).join("")}</div>
+    ${u.length < RANGES.length ? `<div class="cap" style="margin-top:8px">Les périodes plus longues se débloquent avec l’historique.</div>` : ""}`;
+  if (fl.length < 2) return `<div class="card">${rangeBtns}<h3 style="margin:14px 0 4px">Pas assez de relevés sur cette période</h3><p class="cap t2">Essayez une période plus longue (3M, 6M, 1A ou TOUT).</p></div>`;
+  const vals = fl.map(p => p.v), mn = Math.min(...vals), mx = Math.max(...vals), av = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const last = fl[fl.length - 1];
+  const f = x => isS ? fmt(x, 0) : fv(key, x);
+  const unit = isS ? (key === "fitness_age" ? "ans" : "/ 100") : V[key].unit;
+  let band = null, state = null;
+  if (!isS) { const r = reading(getDays(), key, last.off); state = stateOf(r); band = r.band; }
+  const out = !isS && state.cls === "out";
+  const head = `<div class="card dhead">
+    <div class="over">${isS ? "Dernière estimation" : "Dernière valeur"}</div>
+    <div class="val" style="color:${out ? "var(--warn)" : meta.color}">${f(last.v)}<small>${unit}</small></div>
+    <div class="cap" style="margin-top:4px">${isS ? "calculée le " : "au "}${dLong(last.off)}${!isS && last.off > 0 ? " · périmé (il y a " + last.off + " j)" : ""}</div>
+    <div class="chips">
+      ${isS ? `<span class="chip est">Estimée NOOP · ${key === "fitness_age" ? "Nes/HUNT, 7 j" : "Gompertz, 7 j"}</span><span class="chip mute">Non clinique</span>`
+      : `<span class="chip ${out ? "out" : "mute"}">${state.ic}${state.txt}</span><span class="chip ${last.src === "import" ? "imp" : "dev"}">${last.src === "import" ? "Importé · WHOOP CSV" : "Strap · ce téléphone"}</span>`}
+    </div>
+    <div style="margin-top:16px">${rangeBtns}</div>
+    <div class="chartwrap" id="chart"></div>
+    <div class="readout" id="readout" aria-live="polite"></div>
+    <div class="legend" id="legend"></div></div>`;
+  CH = { pts: fl, key, isS, color: meta.color, band, unit, f };
+  const stats = `<div class="stats"><div><span class="over">Min</span><b>${f(mn)}</b></div><div><span class="over">Moy.</span><b>${f(av)}</b></div><div><span class="over">Max</span><b>${f(mx)}</b></div></div>`;
+  let extra = "";
+  if (out) {
+    extra = `<div class="callout"><h3>Hors de ${band.basis === "personal" ? "votre plage habituelle" : "la plage typique"}</h3>
+      <p>Cette valeur (${f(last.v)} ${unit}) est ${last.v < band.lo ? "en dessous" : "au-dessus"} de la plage utilisée (${f(band.lo)} à ${f(band.hi)} ${unit}).</p>
+      <p><b>Ce n’est pas un diagnostic.</b> Une seule mesure varie avec le sommeil, l’effort, l’alcool, la chaleur ou le capteur. Observez la tendance sur plusieurs jours ; si vous êtes inquiet ou avez des symptômes, parlez-en à un professionnel de santé.</p></div>`;
+  }
+  let about;
+  if (isS) {
+    about = key === "fitness_age"
+      ? [["Nature", "Estimation NOOP, non clinique"], ["Modèle", "Nes/HUNT non-exercice, 7 jours"], ["Données requises", "≥ 4 jours de FC de repos sur 7"], ["Cadence", "Recalculée chaque samedi"], ["Marge", "± 5 ans (ruban sur la courbe)"], ["À ne pas lire comme", "un âge biologique ou de santé"]]
+      : [["Nature", "Estimation NOOP, non clinique"], ["Modèle", "Gompertz, 7 jours"], ["Données requises", "≥ 3 facteurs"], ["Cadence", "Recalculée chaque semaine"], ["Équivalence", "Non équivalente à WHOOP Age"]];
+  } else {
+    const nI = fl.filter(p => p.src === "import").length, nS = fl.length - nI;
+    about = [["Plage utilisée", band.basis === "personal" ? `Votre référence · ${f(band.lo)} à ${f(band.hi)} ${unit} (≥ 14 nuits)` : `Typique adulte · ${V[key].popTxt}${V[key].personal ? ". Votre référence se construit sur 14 nuits." : ""}`],
+      ["Relevés affichés", `${fl.length} (strap ${nS} · importés ${nI})`], ["Nature de la mesure", V[key].about]];
+  }
+  const detail = `<div class="card"><div class="over" style="margin-bottom:6px">${isS ? "Estimation et source" : "Plage et sources"}</div>${about.map(a => `<div class="kv"><span>${a[0]}</span><span>${a[1]}</span></div>`).join("")}</div>`;
+  return head + stats + extra + detail + `<div class="disc">${I.info}<span>${isS ? "Estimation interne de NOOP, calculée sur ce téléphone. Ce n’est pas un avis médical." : "Repère statistique, pas un diagnostic. Approximatif."}</span></div>`;
+}
+
+function drawChart() {
+  const host = $("#chart"); if (!host || !CH) return;
+  const { pts, color, band, isS, key } = CH;
+  const W = Math.max(260, Math.round(host.clientWidth || 340)), H = 190, pl = 6, pr = 40, pt = 10, pb = 22;
+  const vals = pts.map(p => p.v);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (isS && key === "fitness_age") { lo -= 5; hi += 5; }
+  if (band) { lo = Math.min(lo, band.lo); hi = Math.max(hi, band.hi); }
+  const padv = (hi - lo) * .08 || 1; lo -= padv; hi += padv;
+  const oldest = pts[0].off, newest = pts[pts.length - 1].off, spanD = Math.max(1, oldest - newest);
+  const X = o => pl + (oldest - o) / spanD * (W - pl - pr);
+  const Y = v => pt + (hi - v) / (hi - lo) * (H - pt - pb);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Courbe de ${esc((V[key] || SERIES[key]).label)}, ${pts.length} relevés">`;
+  for (let i = 0; i < 3; i++) { const v = lo + (hi - lo) * (.1 + i * .4), y = Y(v);
+    svg += `<line x1="${pl}" x2="${W - pr}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--hair)"/><text x="${W - pr + 5}" y="${(y + 4).toFixed(1)}" fill="var(--t3)" font-size="11">${CH.f(v)}</text>`; }
+  if (band) svg += `<rect x="${pl}" y="${Y(band.hi).toFixed(1)}" width="${W - pl - pr}" height="${Math.max(2, Y(band.lo) - Y(band.hi)).toFixed(1)}" fill="${color}" opacity=".10"/><line x1="${pl}" x2="${W - pr}" y1="${Y(band.hi).toFixed(1)}" y2="${Y(band.hi).toFixed(1)}" stroke="${color}" opacity=".4" stroke-dasharray="3 4"/><line x1="${pl}" x2="${W - pr}" y1="${Y(band.lo).toFixed(1)}" y2="${Y(band.lo).toFixed(1)}" stroke="${color}" opacity=".4" stroke-dasharray="3 4"/>`;
+  if (isS && key === "fitness_age") {
+    const up = pts.map(p => `${X(p.off).toFixed(1)},${Y(p.v + 5).toFixed(1)}`), dn = pts.slice().reverse().map(p => `${X(p.off).toFixed(1)},${Y(p.v - 5).toFixed(1)}`);
+    svg += `<polygon points="${up.concat(dn).join(" ")}" fill="${color}" opacity=".12"/>`;
+  }
+  const gapMax = isS ? 9 : 2;
+  const segs = []; let seg = [];
+  pts.forEach((p, i) => { const prev = pts[i - 1];
+    if (prev && prev.off - p.off > gapMax) { segs.push(seg); seg = [p]; }
+    else if (prev && prev.src !== p.src) { segs.push(seg); seg = [prev, p]; }
+    else seg.push(p); });
+  segs.push(seg);
+  segs.forEach(s => { if (s.length < 2) return; const imp = s[s.length - 1].src === "import";
+    svg += `<polyline fill="none" stroke="${imp ? "var(--purple)" : color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${s.map(p => X(p.off).toFixed(1) + "," + Y(p.v).toFixed(1)).join(" ")}"/>`; });
+  if (pts.length <= 60) pts.forEach(p => { svg += `<circle cx="${X(p.off).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="2.4" fill="${p.src === "import" ? "var(--purple)" : color}"/>`; });
+  [pts[0], pts[Math.floor(pts.length / 2)], pts[pts.length - 1]].forEach((p, i) => svg += `<text x="${X(p.off).toFixed(1)}" y="${H - 4}" fill="var(--t3)" font-size="11" text-anchor="${i === 0 ? "start" : i === 2 ? "end" : "middle"}">${dShort(p.off)}</text>`);
+  svg += `<g id="cross" style="display:none"><line id="cl" y1="${pt}" y2="${H - pb}" stroke="var(--t2)"/><circle id="cd" r="5" fill="#fff" stroke="${color}" stroke-width="2"/></g></svg>`;
+  host.innerHTML = svg;
+  const hasImp = pts.some(p => p.src === "import"), hasStrap = pts.some(p => p.src === "strap");
+  $("#legend").innerHTML = isS
+    ? `<span><i style="background:${color}"></i>Estimation NOOP (hebdomadaire)</span>${key === "fitness_age" ? `<span><i style="background:${color};opacity:.3;height:8px"></i>Marge ± 5 ans</span>` : ""}`
+    : `${hasStrap ? `<span><i style="background:${color}"></i>Strap</span>` : ""}${hasImp ? `<span><i style="background:var(--purple)"></i>Importé (WHOOP CSV)</span>` : ""}${band ? `<span><i style="background:${color};opacity:.3;height:8px"></i>${band.basis === "personal" ? "Votre plage" : "Plage typique"}</span>` : ""}<span>Courbe interrompue = pas de donnée</span>`;
+  const sel = i => {
+    const p = pts[i]; st.sel = i;
+    $("#cross").style.display = "";
+    $("#cl").setAttribute("x1", X(p.off)); $("#cl").setAttribute("x2", X(p.off));
+    $("#cd").setAttribute("cx", X(p.off)); $("#cd").setAttribute("cy", Y(p.v));
+    let tail;
+    if (!isS) { const b = bandFor(key, p.v, histBefore(getDays(), key, p.off)); tail = " · " + (b.band === "out" ? (b.basis === "personal" ? "hors de votre plage" : "hors de la plage typique") : (b.basis === "personal" ? "dans votre plage" : "dans la plage typique")) + " · " + (p.src === "import" ? "importé" : "strap"); }
+    else tail = " · estimée NOOP";
+    $("#readout").innerHTML = `<b>${CH.f(p.v)} ${CH.unit}</b> · ${dLong(p.off)}${tail}`;
+  };
+  const at = cx => { const rc = host.getBoundingClientRect(), x = (cx - rc.left) / rc.width * W; let bi = 0, bd = 1e9; pts.forEach((p, i) => { const d = Math.abs(X(p.off) - x); if (d < bd) { bd = d; bi = i; } }); sel(bi); };
+  host.onpointerdown = e => { at(e.clientX); host.onpointermove = ev => at(ev.clientX); };
+  host.onpointerup = host.onpointerleave = () => { host.onpointermove = null; };
+  host.tabIndex = 0; host.setAttribute("role", "group"); host.setAttribute("aria-label", "Courbe : flèches gauche et droite pour parcourir les relevés");
+  host.onkeydown = e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); sel(Math.min(pts.length - 1, Math.max(0, (st.sel == null ? pts.length - 1 : st.sel) + (e.key === "ArrowLeft" ? -1 : 1)))); } };
+  sel(st.sel != null && st.sel < pts.length ? st.sel : pts.length - 1);
+}
+
+/* ───────── rendu & événements ───────── */
+function draw(reset) {
+  bar();
+  const c = cur();
+  $("#view").innerHTML = c.r === "health" ? viewHealth() : c.r === "vital_signs" ? viewSigns() : viewDetail();
+  if (c.r === "vital_detail" && $("#chart")) drawChart();
+  document.querySelectorAll("#jump button").forEach(b => b.setAttribute("aria-current", String(st.stack.length === 1 && b.dataset.r === c.r && (b.dataset.key || "") === (c.key || ""))));
+  if (reset) { window.scrollTo(0, 0); $("#view").focus({ preventScroll: true }); }
+}
+function loadSeries() { st.loading = true; draw(); setTimeout(() => { st.loading = false; if (cur().r === "vital_detail") draw(); }, 380); }
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const a = b.dataset.act;
+  if (a === "back") back();
+  else if (a === "detail") { push("vital_detail", b.dataset.key); draw(true); }
+  else if (a === "series") { push("vital_detail", b.dataset.key); draw(true); loadSeries(); }
+  else if (a === "signs") { push("vital_signs"); draw(true); }
+  else if (a === "day") { st.dayOff = +b.dataset.off; draw(); }
+  else if (a === "range") { st.range = +b.dataset.i; st.sel = null; draw(); }
+  else if (a === "age") { st.ageOpen = !st.ageOpen; draw(); }
+  else if (a === "ext") ext(b.dataset.route, b.dataset.what);
+});
+["data", "fresh", "vals", "vo2"].forEach(k => $("#s-" + k).addEventListener("change", ev => { S[k] = ev.target.value; st.sel = null; st.dayOff = 0; draw(); }));
+$("#jump").innerHTML = [["health", "", "health"], ["vital_signs", "", "vital_signs"], ["vital_detail", "hrv", "vital_detail/hrv"], ["vital_detail", "fitness_age", "vital_detail/fitness_age"]]
+  .map(x => `<button data-r="${x[0]}" data-key="${x[1]}">${x[2]}</button>`).join("");
+$("#jump").addEventListener("click", e => { const b = e.target.closest("button"); if (b) openRoot(b.dataset.r, b.dataset.key || undefined); });
+let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (cur().r === "vital_detail" && $("#chart")) drawChart(); }, 120); });
+if (!window.__NO_BOOT) draw();
+</script>
+</body>
+</html>

@@ -3,6 +3,10 @@ package com.noop.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import java.lang.reflect.Proxy
 
 /**
  * HIGH-2 READ-SPINE UNION (#814 parity, Android twin of the Swift ReadSpineActiveDeviceTests):
@@ -42,6 +46,28 @@ class ReadSpineUnionTest {
     fun reAddResolvesToActiveUnionCanonicalActiveFirst() {
         assertEquals(listOf(reAdded, "my-whoop"), WhoopRepository.importedSourceIdsFor(reAdded))
         assertEquals(listOf("$reAdded-noop", "my-whoop-noop"), WhoopRepository.computedSourceIdsFor(reAdded))
+    }
+
+    /** The freshness frontier must include canonical rows after a re-add, and report the newest stored
+     *  sample rather than treating a completed transfer as evidence of new data. */
+    @Test
+    fun latestHrFrontierCombinesActiveAndCanonicalStoredSamples() = runBlocking {
+        val observedIds = mutableListOf<String>()
+        val dao = Proxy.newProxyInstance(
+            WhoopDao::class.java.classLoader,
+            arrayOf(WhoopDao::class.java),
+        ) { _, method, args ->
+            if (method.name == "latestHrSampleTsFlow") {
+                val sourceId = args!![0] as String
+                observedIds += sourceId
+                flowOf(if (sourceId == reAdded) 10L else 20L)
+            } else {
+                error("Unexpected DAO call: ${method.name}")
+            }
+        } as WhoopDao
+
+        assertEquals(20L, WhoopRepository(dao).latestHrSampleTsFlow(reAdded).first())
+        assertEquals(listOf(reAdded, canonical), observedIds)
     }
 
     /** The core regression: imported history written under the CANONICAL id must still surface after a

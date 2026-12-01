@@ -1,0 +1,138 @@
+# NOOP Android - liste de livraison de la prochaine version
+
+Cette liste décrit le travail nécessaire avant de publier la prochaine version Android. Elle sert de suivi partagé et de contrôle de sortie. La référence fonctionnelle est [`ANDROID_REDESIGN_BOARD.md`](ANDROID_REDESIGN_BOARD.md); la direction approuvée est un fond presque noir, un accent jaune chaud, des anneaux de scores bien visibles et les quatre onglets Android existants : Accueil, Tendances, Sommeil et Plus.
+
+Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la hiérarchie et la lisibilité des références WHOOP tout en gardant le nom NOOP, ses données, ses calculs et ses fonctions. Les anciennes maquettes HTML sont des explorations, pas la définition finale du rendu.
+
+## État connu
+
+- [x] La structure principale conserve les quatre onglets Android.
+- [x] L'accueil a été réorganisé autour de la date, du statut des données, des scores et des accès quotidiens.
+- [x] Les détails de sommeil apparaissent avant les cartes de synthèse de l'onglet Sommeil.
+- [x] Les tuiles de mesures utilisent une hiérarchie plus compacte et différencient les états vides des valeurs numériques.
+- [x] Le graphe de fréquence cardiaque utilise une fenêtre temporelle, une sélection datée et des coupures pour les trous de données.
+- [x] Un premier hub de catégories a été ajouté aux Réglages; deux erreurs de compilation ont été corrigées.
+- [x] Les cartes Santé, Tendances, Séances et Stress ont reçu des retouches ciblées; leurs nouvelles chaînes ont été traduites.
+- [x] Le repository expose le dernier échantillon stocké et la fin du sommeil détecté comme faits séparés de l'heure du transfert.
+- [x] La création du snapshot de retour arrière est maintenant extraite dans un helper vérifié; un test instrumenté SQLite/WAL est ajouté.
+- [x] La protection de la sauvegarde SQLite/WAL a été revue et modifiée localement.
+- [ ] Aucun rendu de la version courante n'a encore été validé sur un téléphone ou émulateur. Aucun APK de cette refonte n'est publié.
+- **Dernière vérification locale :** après l'intégration des changements Workouts, Stress, WAL et version, 2 397 tests JVM passent, `:app:assembleFullDebug` passe et `:app:compileFullDebugAndroidTestKotlin` compile le test instrumenté. Le test instrumenté ne s'est pas exécuté faute d'appareil connecté.
+- **Revue visuelle statique finale :** halo FC recalé sur le dernier timestamp, marqueur Stress visible même à zéro, barre de navigation centrée et accessible, état Plus réservé à sa page, scores annoncés par TalkBack, teinte de sommeil harmonisée, statut de connexion neutre et libellés de période traduits. Les corrections compilent; le rendu réel reste à confirmer sur appareil.
+
+## P0 - Bloquants avant publication
+
+### P0.1 Compiler et valider les changements en cours
+
+- [x] Corriger les erreurs Kotlin/Compose rencontrées dans la navigation par catégories de `SettingsScreen.kt`.
+- [x] Relancer la suite complète de tests unitaires après les changements intégrés : 2 397 réussis, 0 échec, 0 ignoré.
+- [x] Construire l'APK debug et compiler les sources du test Android instrumenté. Le build de production signé reste à faire sur GitHub Actions.
+- [ ] Construire l'APK de production et vérifier son identifiant, sa version, sa signature et sa taille.
+- [ ] Relire le diff complet pour confirmer qu'aucune modification locale préexistante n'a été perdue et qu'aucun fichier temporaire ou secret n'est embarqué.
+- **Contrôle effectué :** `:app:assembleFullDebug` réussit et produit un APK debug local. Cela ne prouve pas que l'APK de production est signé pour la mise à jour intégrée.
+- **Acceptation :** build de production et tests terminés sans erreur; diff limité aux changements prévus.
+- **Propriétaire :** intégration Android.
+
+### P0.2 Voir et corriger le vrai rendu Android
+
+- [ ] Ouvrir la version compilée sur un émulateur Android ou sur le téléphone de l'utilisateur.
+- [ ] Capturer Accueil, Tendances, Sommeil, Plus, Réglages, détails d'un signe vital, Stress, Santé et une séance.
+- [ ] Vérifier les tailles 360 dp et 430 dp, le mode sombre, le mode clair, une grande taille de texte et la rotation si l'écran la prend en charge.
+- [ ] Corriger débordements, libellés tronqués, contrastes faibles, zones tactiles trop petites et navigation retour incohérente.
+- [ ] Vérifier au doigt et avec TalkBack les quatre onglets, les boutons de retour, les dialogues, les graphes sélectionnables et les actions principales.
+- **Acceptation :** captures relues après correction; aucun contenu essentiel coupé à 360 dp; actions principales utilisables au toucher et au lecteur d'écran.
+- **Propriétaire :** revue visuelle Android.
+- **Dépendance :** un émulateur ou un appareil doit être disponible. La compilation seule ne valide pas l'interface.
+
+### P0.3 Prouver la sauvegarde et la restauration
+
+- [ ] Confirmer le flux sûr de restauration avec le WAL actif : checkpoint réussi, writers arrêtés ou transaction exclusive, snapshot cohérent, remplacement et reprise après erreur.
+- [x] Compiler `RollbackWalSnapshotTest`; le test instrumenté avec vraie base SQLite/WAL est ajouté.
+- [ ] Exécuter `RollbackWalSnapshotTest` sur Android et contrôler le snapshot sur le runtime du téléphone ou de l'émulateur. La gate GitHub actuelle lance seulement les tests JVM; ce test instrumenté n'est pas dans la gate.
+- [ ] Vérifier qu'une erreur ne supprime ni la base active ni le seul snapshot de retour arrière.
+- [ ] Faire un essai sur une copie de base contenant des écritures récentes encore présentes dans le WAL.
+- [ ] Faire un essai de restauration réussie et un essai interrompu; contrôler ensuite l'ouverture de la base et la présence des données attendues.
+- **Acceptation :** la base avant et après l'essai est cohérente, et l'échec restaure ou conserve la copie de retour arrière.
+- **Propriétaire :** backend stockage.
+
+### P0.4 Vérifier le parcours quotidien sur appareil
+
+- [ ] Connecter le bracelet et lancer une synchronisation, puis vérifier l'heure de fin, l'heure du dernier échantillon et la nuit détectée comme trois informations distinctes.
+- [ ] Vérifier les états jamais synchronisé, synchronisation en cours, échec, bracelet hors ligne, données périmées et historique vide.
+- [ ] Vérifier Sommeil, Récupération/Charge et Effort avec une valeur réelle, un vrai zéro et une donnée absente.
+- [ ] Vérifier qu'un état « calibration » n'est utilisé que lorsqu'une calibration est réellement en cours.
+- **Acceptation :** NOOP ne dit pas qu'une nuit ou des données sont à jour sur la seule base de la fin d'un transfert; les données réelles sont visibles après synchronisation.
+- **Propriétaires :** backend synchronisation et revue produit sur appareil.
+
+## P1 - À terminer dans cette livraison si le temps le permet
+
+### P1.1 Finir l'accueil et les graphes
+
+- [ ] Aligner le graphe FC de l'accueil avec les timestamps réels, les étiquettes d'heure locales, les trous visibles et une sélection qui donne l'heure et le BPM.
+- [ ] Montrer un statut de fraîcheur compact, sans empiler plusieurs alertes ni confondre « connecté », « synchronisé » et « données jusqu'à ».
+- [ ] Vérifier la présentation de l'effort quand il vaut 0 et quand il est indisponible.
+- [ ] Garder les actions courantes accessibles : démarrer/terminer une séance, ouvrir le sommeil, synchroniser et atteindre les détails.
+- **Fichiers principaux :** `TodayScreen.kt`, `Charts.kt`, `WhoopDao.kt`, `WhoopRepository.kt`, `AppViewModel.kt`.
+
+### P1.2 Finir Tendances et Sommeil
+
+- [ ] Donner une place claire au score Sommeil/Rest dans Tendances, avec jours réellement absents laissés vides.
+- [ ] Vérifier la cohérence entre Today, Tendances et le détail de la nuit pour les valeurs reportées et leurs sources.
+- [ ] Vérifier dates, heures et fuseau du téléphone sur une nuit importée et une nuit calculée; ne pas appliquer de décalage fixe pour Dubaï.
+- [ ] Distinguer temps au lit et temps réellement dormi, afficher les stades seulement lorsqu'ils sont disponibles et garder leur provenance visible.
+- [ ] Éviter qu'une grande fenêtre de sommeil aberrante soit présentée sans contexte ou accès à la correction.
+- **Fichiers principaux :** `TrendsScreen.kt`, `SleepScreen.kt`, moteurs sommeil et résolution des sources.
+
+### P1.3 Réglages et navigation
+
+- [ ] Vérifier que chaque catégorie mène à une seule section, que le bouton retour ramène à la liste des catégories et que le retour système fait de même.
+- [ ] Garder les fonctions existantes : profil et unités, apparence, bracelet, santé, données et sauvegardes, outils avancés et informations NOOP.
+- [ ] Vérifier que chaque fonction reste persistée comme avant et que les titres et résumés de catégorie sont exacts.
+- [ ] Contrôler le français des nouveaux textes et le repli anglais, sans texte visible sous forme de clé.
+- **Fichiers principaux :** `SettingsScreen.kt`, `fr_strings.json`, `AppRoot.kt`.
+
+### P1.4 Vérifier les séances et les fonctions santé
+
+- [ ] Parcourir démarrage, séance en cours, fin, sauvegarde, détail, graphe et absence de fréquence cardiaque.
+- [ ] Vérifier que Santé et Stress ont un retour visible, que leurs mesures absentes ne sont pas affichées comme des zéros, et que leurs graphes ont des repères compréhensibles.
+- [ ] Vérifier les provenances pour les données importées, calculées par NOOP et mesurées par le bracelet.
+- **Fichiers principaux :** `WorkoutsScreen.kt`, `HealthScreen.kt`, `StressScreen.kt`, `AppRoot.kt`.
+
+## P2 - Décision de périmètre, à ne pas présenter comme déjà livré
+
+- [ ] Planificateur « Atteindre mon besoin / Améliorer mon sommeil » : besoin unique, marge d'environ une heure pour l'objectif d'amélioration, calcul d'heure de coucher, jours de semaine et états honnêtes de l'alarme de bracelet.
+- [ ] Confirmer que les capacités de réveil sur bracelet sont bien testées sur les modèles pris en charge; ne pas annoncer une alarme confirmée sur 5/MG sans preuve matérielle.
+- [ ] Vérifier si la synchronisation automatique hors de l'application est réellement assurée par Android dans les conditions d'économie d'énergie et après redémarrage.
+- [ ] Ajouter ou actualiser la documentation utilisateur : connexion, synchronisation, sauvegarde, limites des scores et procédure de mise à jour.
+- **Règle de sortie :** si ces éléments ne sont pas terminés, ils restent explicitement signalés comme indisponibles ou expérimentaux; aucune promesse d'interface ne doit les faire passer pour opérationnels.
+
+## Publication et installation
+
+- [ ] Publier une branche ou pull request dédiée avec un résumé simple des changements et la liste des vérifications réalisées.
+- [ ] Laisser réussir les checks GitHub requis pour le build Android et les tests JVM. Les releases par tag ne lancent plus les artefacts Apple; le test WAL instrumenté reste à exécuter sur appareil.
+- [ ] Vérifier la signature Android contre la dernière version distribuée avant de remplacer l'APK public.
+- [x] Incrémenter les versions locales de `8.2.11`/`270` à `8.2.12`/`271` et aligner `MARKETING_VERSION`.
+- [ ] Faire correspondre le tag de release `v8.2.12` au `versionName` et confirmer par le workflow que le `versionCode` est supérieur à l'APK `latest`.
+- [ ] Lancer la release Android uniquement après succès des checks requis et confirmation que l'APK téléchargeable est produit.
+- [ ] Installer la mise à jour via le mécanisme intégré sur un téléphone Android et contrôler le démarrage, la conservation des données, la synchronisation et les quatre onglets.
+- [ ] Fournir un patchnote en français simple, avec les changements visibles, les corrections, les limites restantes et le lien de mise à jour.
+
+## Ordre de travail et lots sans chevauchement
+
+| Lot | Responsable proposé | Zone réservée | Résultat attendu |
+|---|---|---|---|
+| A. Modèle de données et fraîcheur de synchronisation | GPT-6 Luna medium | `WhoopDao.kt`, `WhoopRepository.kt`, `AppViewModel.kt` | État pur ou flux de fraîcheur avec tests, sans modifier l'UI. |
+| B. Santé et signes vitaux | Claude Sonnet 5.5 medium | `HealthScreen.kt` uniquement | Amélioration visuelle ciblée, états chargement/vide/erreur, retour et provenance; fonctions existantes conservées. |
+| C. Tendances et graphe de tendances | Claude Sonnet 5.5 medium | `TrendsScreen.kt` uniquement | Hiérarchie visuelle et lisibilité des périodes, données absentes et écarts; pas de modification aux moteurs. |
+| D. Séances et activité | Claude Sonnet 5.5 medium | `WorkoutsScreen.kt` uniquement | Hiérarchie des séances et des efforts, provenance claire; actions métier inchangées. |
+| E. Stress et respiration | Claude Sonnet 5.5 medium | `StressScreen.kt` uniquement | Lecture plus claire du score et du graphe; valeurs et parcours existants conservés. |
+| F. Test de sauvegarde SQLite/WAL | GPT-6 Luna medium | `DataBackup.kt` et `src/androidTest/java/com/noop/data/` | Helper de snapshot vérifié et test Android sur base WAL réelle. |
+| G. Traductions et flux de release | GPT-6 Luna medium | `fr_strings.json` uniquement; `.github/workflows/release.yml` uniquement | Compléter les libellés et rendre tests/version de l'APK bloquants avant publication. |
+| H. Intégration et réglages | Agent principal | `SettingsScreen.kt`, ressources, intégration | Compiler, fusionner les lots, corriger la navigation et contrôler le diff global. |
+| I. Validation visuelle de bout en bout | Agent principal + appareil | APK, captures et parcours | Vérifier les captures et interactions; consigner les limites matérielles. |
+
+Les agents doivent respecter la zone qui leur est réservée, ne pas réécrire un fichier partagé et décrire précisément les fichiers changés. Tout changement d'architecture ou de données qui dépasse le lot doit être rapporté avant d'être appliqué.
+
+## Définition de « prêt à publier »
+
+La prochaine version est prête quand les sections P0 sont cochées, les tests Android et le build de production réussissent, la signature est correcte, les parcours essentiels ont été essayés sur Android et la release GitHub fournit un APK installable. Si aucun appareil ou émulateur n'est disponible, cette absence reste une validation manuelle clairement ouverte et la version ne doit pas être décrite comme visuellement validée.

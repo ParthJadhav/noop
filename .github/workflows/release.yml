@@ -24,7 +24,8 @@ concurrency:
 jobs:
   apple:
     name: Build Apple artifacts
-    if: ${{ github.event_name == 'push' || inputs.include_apple }}
+    # This project is shipping Android-first. Apple artifacts are opt-in, including for version tags.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_apple }}
     runs-on: macos-15
     steps:
       - name: Checkout
@@ -136,6 +137,10 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Run full Android unit tests
+        run: ./gradlew testFullDebugUnitTest
+        working-directory: android
+
       # A STABLE signing key is what lets an in-app update install over the previous version
       # (same key = "update"; a different key = Android refuses and forces an uninstall → data loss).
       # The key lives ONLY in repo secrets (never in git). One-time setup:
@@ -175,7 +180,27 @@ jobs:
           set -euo pipefail
           current_apk="android/app/build/outputs/apk/full/release/app-full-release.apk"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -x "$apksigner"
+          test -x "$aapt"
+          apk_metadata() {
+            "$aapt" dump badging "$1" | python3 -c '
+          import re, sys
+          match = re.search(r"^package:.*?\bversionCode=\x27([0-9]+)\x27.*?\bversionName=\x27([^\x27]*)\x27", sys.stdin.read(), re.M)
+          if not match:
+              raise SystemExit("Could not parse APK versionCode/versionName from aapt output")
+          print(match.group(1))
+          print(match.group(2))
+          '
+          }
+          mapfile -t current_metadata < <(apk_metadata "$current_apk")
+          test "${#current_metadata[@]}" -eq 2
+          current_code="${current_metadata[0]}"
+          current_version="${current_metadata[1]}"
+          test "$current_version" = "$VERSION" || {
+            echo "::error::Built APK versionName $current_version does not match release version $VERSION."
+            exit 1
+          }
           current_cert="$("$apksigner" verify --print-certs "$current_apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr '[:upper:]' '[:lower:]')"
           test -n "$current_cert"
           # Match the exact GitHub release endpoint the in-app updater reads. Fail closed on API,
@@ -186,6 +211,16 @@ jobs:
           gh release download "$latest_tag" --repo "$GITHUB_REPOSITORY" --pattern 'NOOP-v*.apk' --dir previous-release
           previous_apk="$(find previous-release -maxdepth 1 -type f -name 'NOOP-v*.apk' -print -quit)"
           test -n "$previous_apk" || { echo "::error::Latest release $latest_tag has no Android APK to verify against."; exit 1; }
+          mapfile -t previous_metadata < <(apk_metadata "$previous_apk")
+          test "${#previous_metadata[@]}" -eq 2
+          previous_code="${previous_metadata[0]}"
+          python3 - "$current_code" "$previous_code" <<'PY'
+          import sys
+          current, previous = map(int, sys.argv[1:])
+          if current <= previous:
+              raise SystemExit(f"::error::Android versionCode {current} must be greater than latest published APK versionCode {previous}.")
+          print(f"Verified Android versionCode {current} is greater than latest published versionCode {previous}.")
+          PY
           previous_cert="$("$apksigner" verify --print-certs "$previous_apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr '[:upper:]' '[:lower:]')"
           test -n "$previous_cert"
           test "$current_cert" = "$previous_cert" || {

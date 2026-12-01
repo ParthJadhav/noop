@@ -565,6 +565,19 @@ interface WhoopDao : DeviceRegistryDao {
     )
     suspend fun latestHrSampleTs(deviceId: String): Long?
 
+    /** Reactive HR frontier for the active strap. Room invalidates this query on either source table. */
+    @Query(
+        "SELECT MAX(ts) FROM (" +
+            "SELECT ts FROM hrSample WHERE deviceId = :deviceId " +
+            "UNION ALL " +
+            "SELECT ts FROM ppgHrSample WHERE deviceId = :deviceId)",
+    )
+    fun latestHrSampleTsFlow(deviceId: String): Flow<Long?>
+
+    /** End time of the latest detected sleep block for one computed source. */
+    @Query("SELECT MAX(endTs) FROM sleepSession WHERE deviceId = :deviceId")
+    fun latestSleepEndTsFlow(deviceId: String): Flow<Long?>
+
     @Query("SELECT COUNT(*) FROM hrSample") suspend fun countHr(): Int
     // #836: max raw-HR timestamp across all devices. Paired with countHr() as a cheap whole-history change
     // fingerprint so the 15-min idle rescore can skip when nothing new has landed (COALESCE → 0 when empty).

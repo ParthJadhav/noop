@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121518">
+  <title>NOOP · Maquettes Android</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #121518;
+      --surface: #1c2024;
+      --line: #30363c;
+      --text: #f4f6f8;
+      --muted: #b5bec8;
+      --quiet: #8995a1;
+      --accent: #78b5ed;
+      --good: #5fd4a8;
+      font-family: Inter, "Segoe UI", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    a { color: inherit; text-underline-offset: .2em; }
+    a:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+    main { width: min(920px, 100% - 40px); margin: 0 auto; padding: 48px 0 72px; }
+    header { max-width: 700px; margin-bottom: 42px; }
+    .eyebrow { margin: 0 0 12px; color: var(--accent); font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1.05; letter-spacing: -.035em; }
+    .intro { margin: 18px 0 0; color: var(--muted); font-size: 1.08rem; }
+    .notice { margin-top: 22px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; color: var(--muted); }
+    .notice strong { color: var(--text); }
+    section { margin-top: 38px; }
+    h2 { margin: 0 0 8px; font-size: 1.18rem; letter-spacing: -.01em; }
+    .section-note { margin: 0 0 12px; color: var(--quiet); font-size: .9rem; }
+    ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+    li { display: grid; grid-template-columns: minmax(150px, .7fr) 1.3fr auto; gap: 12px 20px; align-items: baseline; padding: 14px 4px; border-bottom: 1px solid var(--line); }
+    li a { font-weight: 650; text-decoration-color: #66809a; }
+    li p { margin: 0; color: var(--muted); font-size: .92rem; }
+    .readme { color: var(--quiet); font-size: .84rem; white-space: nowrap; }
+    .readme:hover { color: var(--accent); }
+    footer { margin-top: 46px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--quiet); font-size: .88rem; }
+    footer a { color: var(--accent); }
+    @media (max-width: 620px) {
+      main { width: min(100% - 32px, 500px); padding-top: 32px; }
+      li { grid-template-columns: 1fr auto; gap: 5px 12px; }
+      li p { grid-column: 1 / -1; grid-row: 2; }
+      .readme { grid-column: 2; grid-row: 1; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">NOOP · Refonte Android</p>
+      <h1>Maquettes et parcours</h1>
+      <p class="intro">Un catalogue de prototypes mobiles pour revoir l’accueil, le sommeil, les mesures et les réglages avant leur intégration dans Jetpack Compose.</p>
+      <div class="notice"><strong>À garder en tête :</strong> ces pages sont des maquettes de travail. Les données sont fictives, les actions restent dans le navigateur et le niveau de vérification visuelle varie selon les écrans. Le README de chaque lot décrit ce qui existe déjà dans Android et ce qui reste à valider.</div>
+    </header>
+
+    <section>
+      <h2>Parcours du quotidien</h2>
+      <p class="section-note">Vérifier la synchronisation, consulter la nuit et comprendre les signaux du jour.</p>
+      <ul>
+        <li><a href="home/index.html">Accueil et Today</a><p>État de la nuit, scores, FC sur 24 h, activité et raccourcis.</p><a class="readme" href="home/README.md">Notes Android</a></li>
+        <li><a href="sleep/index.html">Sommeil</a><p>Détail de nuit, stades, provenance, édition et tendances du sommeil.</p><a class="readme" href="sleep/README.md">Notes Android</a></li>
+        <li><a href="sleep-planner/index.html">Planifier ma nuit</a><p>Besoin calculé, heure de coucher suggérée et objectif avec environ une heure en plus au lit.</p><a class="readme" href="sleep-planner/README.md">Notes Android</a></li>
+        <li><a href="workouts/index.html">Séances et activité</a><p>Liste de séances, détail, suivi en direct et états du signal.</p><a class="readme" href="workouts/README.md">Notes Android</a></li>
+        <li><a href="stress/index.html">Stress et respiration</a><p>Courbe de stress, périodes, exercices et bilan d’une séance de respiration.</p><a class="readme" href="stress/README.md">Notes Android</a></li>
+        <li><a href="daily-tools/index.html">Outils du quotidien</a><p>Hydratation, rythme circadien proposé et intervalles de la sangle.</p><a class="readme" href="daily-tools/README.md">Notes Android</a></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Mesures et compréhension</h2>
+      <p class="section-note">Parcourir l’historique, comparer des mesures et distinguer les faits des estimations.</p>
+      <ul>
+        <li><a href="trends/index.html">Tendances et graphes</a><p>Périodes, exploration des signaux et graphe cardio avec les trous visibles.</p><a class="readme" href="trends/README.md">Notes Android</a></li>
+        <li><a href="health/index.html">Santé et signes vitaux</a><p>Moniteur santé, détails par mesure et estimations NOOP identifiées.</p><a class="readme" href="health/README.md">Notes Android</a></li>
+        <li><a href="insights/index.html">Analyses et observations</a><p>Observations mesurées, confiance, fenêtres de comparaison et limites.</p><a class="readme" href="insights/README.md">Notes Android</a></li>
+        <li><a href="compare-test/index.html">Comparer et diagnostiquer</a><p>Comparaison, vue couplée et outils de test séparés du parcours quotidien.</p><a class="readme" href="compare-test/README.md">Notes Android</a></li>
+        <li><a href="records/index.html">Carnet et dossier fusionné</a><p>Saisie manuelle, provenance des relevés et conflits entre sources.</p><a class="readme" href="records/README.md">Notes Android</a></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Navigation, appareils et réglages</h2>
+      <p class="section-note">Accéder aux fonctions sans cacher les contrôles importants.</p>
+      <ul>
+        <li><a href="more/index.html">Plus et navigation</a><p>Entrées regroupées, recherche et comportement Retour parent/enfant.</p><a class="readme" href="more/README.md">Notes Android</a></li>
+        <li><a href="integrations/index.html">Appareils et intégrations</a><p>État du bracelet, fraîcheur des données, Health Connect et fusion.</p><a class="readme" href="integrations/README.md">Notes Android</a></li>
+        <li><a href="settings-profile/index.html">Profil et appareils</a><p>Réglages personnels, unités, liaison et état de synchronisation.</p><a class="readme" href="settings-profile/README.md">Notes Android</a></li>
+        <li><a href="settings-data/index.html">Données et sauvegardes</a><p>Imports, exports, sauvegarde et restauration avec conséquences explicites.</p><a class="readme" href="settings-data/README.md">Notes Android</a></li>
+        <li><a href="settings-appearance/index.html">Apparence et réglages avancés</a><p>Thèmes, options expérimentales et diagnostics.</p><a class="readme" href="settings-appearance/README.md">Notes Android</a></li>
+        <li><a href="coach-support/index.html">Coach, aide et notifications</a><p>Consentement du Coach, support et préférences de notification.</p><a class="readme" href="coach-support/README.md">Notes Android</a></li>
+      </ul>
+    </section>
+
+    <footer>
+      Référence produit et navigation : <a href="../ANDROID_REDESIGN_BOARD.md">board Android</a>. Contrat commun des maquettes : <a href="README.md">README prototypes</a>.
+    </footer>
+  </main>
+</body>
+</html>

@@ -9,11 +9,11 @@
 | `Screenshot_20260804_103159_com_whoop_android_MainActivity.jpg` | [`sleep/20260804_103159_sleep.jpg`](sleep/20260804_103159_sleep.jpg) | Sleep score overview, 55% |
 | `Screenshot_20260804_103223_com_whoop_android_MainActivity.jpg` | [`sleep/20260804_103223_sleep.jpg`](sleep/20260804_103223_sleep.jpg) | Sleep duration and sleep stages |
 | `Screenshot_20260804_103234_com_whoop_android_MainActivity.jpg` | [`sleep/20260804_103234_sleep.jpg`](sleep/20260804_103234_sleep.jpg) | Sleep stress chart and zones |
-| `Screenshot_20260804_103427_com_whoop_android_MainActivity.jpg` | [`sleep-trends/20260804_103427_sleep_trends.jpg`](sleep-trends/20260804_103427_sleep_trends.jpg) | Weekly sleep trend chart |
+| `Screenshot_20260804_103427_com_whoop_android_MainActivity.jpg` | [`sleep-trends/20260804_103427_sleep_trends.jpg`](sleep-trends/20260804_103427_sleep_trends.jpg) | Full-day heart-rate chart, sleep/rest bands, recovery and effort markers (landscape) |
 | `Screenshot_20260809_100741_com_whoop_android_MainActivity.jpg` | [`sleep/20260809_100741_sleep.jpg`](sleep/20260809_100741_sleep.jpg) | Sleep duration and stages, 6 h 13 min |
 | `Screenshot_20260809_100750_com_whoop_android_MainActivity.jpg` | [`sleep/20260809_100750_sleep.jpg`](sleep/20260809_100750_sleep.jpg) | Sleep efficiency and sleep stress |
-| `Screenshot_20260811_132833_com_whoop_android_MainActivity.jpg` | [`sleep-trends/20260811_132833_sleep_trends.jpg`](sleep-trends/20260811_132833_sleep_trends.jpg) | Weekly sleep trend chart |
-| `Screenshot_20260811_132845_com_whoop_android_MainActivity.jpg` | [`sleep-trends/20260811_132845_sleep_trends.jpg`](sleep-trends/20260811_132845_sleep_trends.jpg) | Weekly sleep trend chart, second capture |
+| `Screenshot_20260811_132833_com_whoop_android_MainActivity.jpg` | [`sleep-trends/20260811_132833_sleep_trends.jpg`](sleep-trends/20260811_132833_sleep_trends.jpg) | Full-day heart-rate chart with a rest period (landscape) |
+| `Screenshot_20260811_132845_com_whoop_android_MainActivity.jpg` | [`sleep-trends/20260811_132845_sleep_trends.jpg`](sleep-trends/20260811_132845_sleep_trends.jpg) | Full-day heart-rate chart, recovery marker and post-wake readings (landscape) |
 | `Screenshot_20260811_133138_com_whoop_android_MainActivity.jpg` | [`recovery/20260811_133138_recovery.jpg`](recovery/20260811_133138_recovery.jpg) | Daily stress monitor, average 1.3 |
 | `Screenshot_20260811_133209_com_whoop_android_MainActivity.jpg` | [`sleep/20260811_133209_sleep.jpg`](sleep/20260811_133209_sleep.jpg) | Sleep duration and stages, 4 h 19 min |
 | `Screenshot_20260911_132139_com_whoop_android_MainActivity.jpg` | [`sleep/20260911_132139_sleep.jpg`](sleep/20260911_132139_sleep.jpg) | Sleep duration, stages, and restorative sleep |
