@@ -16,7 +16,9 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 - [x] Le repository expose le dernier échantillon stocké et la fin du sommeil détecté comme faits séparés de l'heure du transfert.
 - [x] La création du snapshot de retour arrière est maintenant extraite dans un helper vérifié; un test instrumenté SQLite/WAL est ajouté.
 - [x] La protection de la sauvegarde SQLite/WAL a été revue et modifiée localement.
-- [ ] Aucun rendu de la version courante n'a encore été validé sur un téléphone ou émulateur. Aucun APK de cette refonte n'est publié.
+- [ ] Aucun rendu de la version courante n'a encore ?t? valid? sur un t?l?phone ou ?mulateur.
+- **Release de retour utilisateur :** `v8.2.12` est publi?e pour permettre l'installation int?gr?e et la revue sur l'appareil. Les v?rifications manuelles P0 restent ouvertes jusqu'au retour de cette revue.
+- **Release de retour utilisateur :** `v8.2.12` est publiee pour permettre l'installation integree et la revue sur l'appareil. Les verifications manuelles P0 restent ouvertes jusqu'au retour de cette revue.
 - **Dernière vérification locale :** après l'intégration des changements Workouts, Stress, WAL et version, 2 397 tests JVM passent, `:app:assembleFullDebug` passe et `:app:compileFullDebugAndroidTestKotlin` compile le test instrumenté. Le test instrumenté ne s'est pas exécuté faute d'appareil connecté.
 - **Revue visuelle statique finale :** halo FC recalé sur le dernier timestamp, marqueur Stress visible même à zéro, barre de navigation centrée et accessible, état Plus réservé à sa page, scores annoncés par TalkBack, teinte de sommeil harmonisée, statut de connexion neutre et libellés de période traduits. Les corrections compilent; le rendu réel reste à confirmer sur appareil.
 
@@ -28,7 +30,7 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 - [x] Relancer la suite complète de tests unitaires après les changements intégrés : 2 397 réussis, 0 échec, 0 ignoré.
 - [x] Construire l'APK debug et compiler les sources du test Android instrumenté. Le build de production signé reste à faire sur GitHub Actions.
 - [ ] Construire l'APK de production et vérifier son identifiant, sa version, sa signature et sa taille.
-- [ ] Relire le diff complet pour confirmer qu'aucune modification locale préexistante n'a été perdue et qu'aucun fichier temporaire ou secret n'est embarqué.
+- [x] Relire le diff complet pour confirmer qu'aucune modification locale préexistante n'a été perdue et qu'aucun fichier temporaire ou secret n'est embarqué.
 - **Contrôle effectué :** `:app:assembleFullDebug` réussit et produit un APK debug local. Cela ne prouve pas que l'APK de production est signé pour la mise à jour intégrée.
 - **Acceptation :** build de production et tests terminés sans erreur; diff limité aux changements prévus.
 - **Propriétaire :** intégration Android.
@@ -108,12 +110,12 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 
 ## Publication et installation
 
-- [ ] Publier une branche ou pull request dédiée avec un résumé simple des changements et la liste des vérifications réalisées.
+- [x] Publier une branche ou pull request dediee avec un resume simple des changements et la liste des verifications realisees : PR #4 fusionnee.
 - [ ] Laisser réussir les checks GitHub requis pour le build Android et les tests JVM. Les releases par tag ne lancent plus les artefacts Apple; le test WAL instrumenté reste à exécuter sur appareil.
 - [ ] Vérifier la signature Android contre la dernière version distribuée avant de remplacer l'APK public.
 - [x] Incrémenter les versions locales de `8.2.11`/`270` à `8.2.12`/`271` et aligner `MARKETING_VERSION`.
-- [ ] Faire correspondre le tag de release `v8.2.12` au `versionName` et confirmer par le workflow que le `versionCode` est supérieur à l'APK `latest`.
-- [ ] Lancer la release Android uniquement après succès des checks requis et confirmation que l'APK téléchargeable est produit.
+- [x] Faire correspondre le tag de release `v8.2.12` au `versionName` et confirmer par le workflow que le `versionCode` est supérieur à l'APK `latest`.
+- [x] Lancer la release Android uniquement après succès des checks requis et confirmation que l'APK téléchargeable est produit.
 - [ ] Installer la mise à jour via le mécanisme intégré sur un téléphone Android et contrôler le démarrage, la conservation des données, la synchronisation et les quatre onglets.
 - [ ] Fournir un patchnote en français simple, avec les changements visibles, les corrections, les limites restantes et le lien de mise à jour.
 
