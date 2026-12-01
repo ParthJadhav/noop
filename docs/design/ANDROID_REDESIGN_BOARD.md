@@ -1,6 +1,6 @@
 # NOOP Android — Board de refonte (référence développeurs)
 
-> Statut : **design statique**, rédigé le 2026-12-01 à partir de la lecture du code et des captures de référence. Aucun build, test, capture d'écran NOOP ni essai sur appareil n'a été fait pour ce document (voir §11).
+> Statut : spécification écran par écran rédigée le 2026-12-01, puis complétée par l'état de livraison en §9.1.1. Les sections 2 à 8 décrivent la cible visuelle et fonctionnelle; l'implémentation et les validations récentes sont résumées en §9.1.1 et §11.
 > Périmètre : **Android uniquement**. Apple/desktop reportés.
 > Langue : français. Les textes d'interface proposés sont des libellés FR à passer par `tr(...)` / ressources `R.string.*`.
 > Maquettes cliquables : [catalogue des prototypes Android](prototypes/index.html), avec un README par groupe et les limites de correspondance au code.
@@ -10,7 +10,7 @@
 | Étiquette | Sens |
 |---|---|
 | **[Existant]** | Constaté dans le code (symbole cité). |
-| **À implémenter** | Décision de design prise ici, absente du code. Le backend/UI peut l'implémenter sans choix visuel supplémentaire. |
+| **À implémenter** | Décision de design prise pendant la rédaction. L'état actuel du code est consigné en §9.1.1; les anciennes étiquettes des sections 2 à 8 ne constituent pas un suivi à jour. |
 | **À valider** | Hypothèse ou choix produit non confirmé. Ne pas livrer comme capacité réelle avant validation. |
 | **[RÉF MANQUANTE]** | Aucune capture WHOOP disponible (détail activité/séance, détail récupération). On conçoit depuis le code, sans bloquer. |
 
@@ -463,7 +463,9 @@ Tailles : boutons pleine largeur 48–56 dp ; menus `DropdownMenu` items ≥ 48 
 
 ## 5. Graphes et cardio 24 h
 
-### 5.1 Constat du code (`HeartRateTrendCard`, `OverviewHRChart`, `HrWindow`)
+### 5.1 Constat lors de la rédaction du board (`HeartRateTrendCard`, `OverviewHRChart`, `HrWindow`, 2026-12-01)
+
+Les constats ci-dessous décrivent l'état antérieur à la refonte; ne pas les lire comme l'état actuel. Le tableau d'avancement §9.1.1 et la checklist `ANDROID_RELEASE_TODO.md` font foi pour le code livré.
 
 | Constat | Détail |
 |---|---|
@@ -476,7 +478,7 @@ Tailles : boutons pleine largeur 48–56 dp ; menus `DropdownMenu` items ≥ 48 
 
 ### 5.2 Spécification cible (**À implémenter**)
 
-**Composant** : `HeartRateTrendCard` / `OverviewHRChart`, désormais appuyés par le modèle `HrSeries`. Ce lot est partiellement implémenté; il n'est pas encore une reproduction complète du présent spec.
+**Composant** : `HeartRateTrendCard` / `OverviewHRChart`, désormais appuyés par le modèle `HrSeries`. L'axe temporel, les fenêtres, la sélection datée et les coupures de courbe sont livrés. Les éléments visuels avancés ci-dessous restent des objectifs à valider ou à implémenter; consulter §9.1.1 pour les preuves à jour.
 
 1. **Fenêtre glissante** : `[now − 24 h, now]` pour la vue par défaut « 24 h ». Déjà câblée avec des fenêtres 24 h · 12 h · 6 h · 3 h · 1 h · Jour. Pour l'instant `Jour` est la journée civile sélectionnée. Le jour passé (`selectedDay != today`) : journée civile complète, pas de pills.
 2. **Axe X proportionnel au temps** : `x = (ts − windowStart) / (windowEnd − windowStart) × plotWidth`. Interdit : positionner par index.
@@ -748,26 +750,29 @@ Source de textes existants à réutiliser : `ScoreState.noteText`-like (`ScoreSt
 
 ### 9.1 Ordre recommandé
 
-| # | Lot | Contenu | Risque |
-|---|---|---|---|
-| P0 | **Honnêteté** | Bandeau État de nuit (deux faits) ; retirer « History synced »/coche basée sur `lastSyncAt` seul (`HealthScreen.SyncStatusSection`) ; texte alarme « envoyée » ; chargement ≠ calibration pour la FC | faible |
-| P0 | **Sécurité données** | Import `.noopbak` redirigé vers `backup_sync` (confirmation) | faible |
-| P1 | **Navigation** | `navigateChild`, X sur tous les enfants (étendre le pattern local), Plus déplié, paramètres en liste | moyen (back-stack) |
-| P1 | **FC 24 h** | `HrSeries`/`Hr24hChart` : fenêtre glissante, axe temps, trous, sélection | moyen |
-| P2 | **États unifiés** | `ScoreDisplayState`, effort 0 vs null, Rest/Charge/Effort distincts | moyen (backend) |
-| P2 | **Planificateur** | `sleep_planner`, `SleepNeedProvider`, objectif « Atteindre mon besoin » ; « Améliorer mon sommeil » = besoin + 60 min de temps au lit (décision confirmée) | élevé (produit) |
-| P3 | **Heures/fuseau** | formateur « instant + fuseau appareil », diagnostic Dubai | faible |
-| P3 | **Séances** | détail en feuille, cartes empilées en grande police, confirmations | faible |
-| P4 | **Polish** | cibles 48 dp, 360 dp, grande police, Accueil réordonné | moyen |
+| # | Lot | Contenu | État au 2026-12-02 | Risque restant |
+|---|---|---|---|---|
+| P0 | **Honnêteté** | Statut de nuit, fraîcheur, alarme, chargement et calibration | Partiellement livré : accueil distingue transfert, dernier échantillon et nuit; erreurs/vides restent à valider avec le bracelet réel. | Validation appareil |
+| P0 | **Sécurité données** | Import `.noopbak`, snapshot et retour arrière | Snapshot SQLite/WAL testé en CI sur émulateur API 35; échec complet de restauration et retour arrière restent à tester. | Scénarios d'import réels |
+| P1 | **Navigation** | Quatre onglets, écrans enfants, retour, Plus et réglages | Base native intégrée; retours de pile et restauration d'état non parcourus sur appareil. | Validation appareil |
+| P1 | **FC 24 h** | Fenêtres, axe temporel, trous, sélection | Implémenté et couvert par tests ciblés; rendu et TalkBack non inspectés. | Validation visuelle |
+| P2 | **États des scores** | Zéro, absence, calibration et report | Les états principaux sont distingués dans l'accueil; les valeurs de la base de l'utilisateur doivent confirmer le cas Rest/Effort signalé. | Données appareil |
+| P2 | **Planificateur** | Besoin de sommeil et marge d'environ 60 min pour « Améliorer » | Décision produit documentée; planificateur et source unique de besoin non implémentés. | Hors version publiée |
+| P3 | **Heures/fuseau** | Heure locale appareil et diagnostic de la nuit de Dubaï | Fuseau et offset affichés pour chaque borne; cause de l'intervalle observé non prouvée sans données source. | Données appareil |
+| P3 | **Séances et Santé** | Hiérarchie, détails, provenance et états sans données | Retouches natives intégrées; revue statique disponible, parcours et rendu réels non inspectés. | Validation appareil |
+| P4 | **Polish** | Tailles, contraste, grande police, accessibilité | Revue statique des défauts majeurs faite; tailles, contraste et TalkBack restent à mesurer. | Validation visuelle |
 
 ### 9.1.1 Avancement vérifié au 2026-12-02
 
 - **Direction native appliquée en première passe** : fond graphite, cartes tonales sans contour décoratif, palette stable des scores, anneaux Accueil Sommeil/Récupération/Effort, navigation enfant avec retour système, anneau de score et jalons de stade de sommeil. Les prototypes HTML restent des références de composition, pas une preuve ni le rendu livré.
 - **Température cutanée Accueil/Santé** : défaut confirmé. Santé sélectionnait la mesure la plus récente par champ; Accueil exigeait par erreur un score Récupération sur la même ligne. Accueil sélectionne maintenant la mesure cutanée la plus récente, d'abord aujourd'hui puis dans l'historique, avec garde contre les lignes datées dans le futur. Tests ciblés `TodayMetricTilesTest` passés.
 - **Rest indisponible** : le code affichait « Calibrating » dès qu'une récupération existait sans score Rest. Aucun état de calibration Rest n'est établi par cette condition; l'accueil dit maintenant « Non calculé / pour cette nuit », sans supposer que la nuit n'a pas été suivie.
-- **Rest absent après réappairage** : cause de code identifiée, pas encore confirmée sur les données du téléphone. Plusieurs lectures de scores/séries utilisaient seulement le défaut canonique `my-whoop` ou le source calculé canonique `my-whoop-noop`, alors qu'une sangle réajoutée peut écrire sous son nouvel identifiant. Today, Tendances, Santé, Comparer et Carnet utilisent maintenant la résolution active + canonique; l'API exige explicitement l'identifiant actif, et un test vérifie que la série active gagne tout en conservant l'historique canonique. Reste à faire passer CI puis à vérifier les données de l'utilisateur.
-- **FC 24 h** : le modèle `HrSeries` et l'axe temps réel sont déjà intégrés; le sélecteur est glissant pour 24/12/6/3/1 h et « Jour » reste calendaire. Les hachures d'absence, l'annonce d'accessibilité du point sélectionné et le contrôle visuel appareil restent ouverts.
-- **Limites de validation** : compilation/tests unitaires ciblés passés. Aucun appareil ni émulateur n'est disponible sur l'hôte; aucun rendu Compose de cette version n'a donc été inspecté. Fuseau de la nuit de Dubaï non attribué faute de ligne SleepSession/export source.
+- **Rest absent après réappairage** : le correctif de résolution active + canonique est fusionné et couvert par les checks Android des PR #13/#14. Les valeurs réelles de la base du téléphone restent à confirmer. L'anneau Rest distingue maintenant valeur, report et absence de score; l'absence de score ne suffit plus à afficher « Calibrating ».
+- **FC 24 h** : `HrSeries`, axe proportionnel au temps, fenêtres glissantes 24/12/6/3/1 h, sélection datée et coupures de données sont intégrés. Le halo suit le dernier point réel, les coordonnées restent alignées après filtrage et l'état vide est distinct du chargement. La revue statique confirme ces comportements; la lisibilité et l'accessibilité visuelles restent à inspecter sur téléphone.
+- **Retour et navigation** : les quatre onglets sont conservés; la barre a largeur plafonnée, état sélectionné sémantique, indication d'appui et contrôles enfants avec retour. Le retour système et la restauration complète de pile n'ont pas été parcourus sur appareil.
+- **Contrôles ciblés confirmés dans le code** : le repère Stress reste visible à un score nul; le statut BLE est neutre et n'annonce pas une fraîcheur; les anneaux ont une description TalkBack. Ces points viennent d'une revue statique, pas d'une capture d'exécution.
+- **CI et publication** : les tests JVM et instrumentés ainsi que le build signé ont réussi dans les workflows GitHub de la PR #14 et de la release `v8.2.16` (versionName `8.2.16`, versionCode `275`). Le test SQLite/WAL a passé sur émulateur API 35 en CI. Cela vérifie le stockage et la compilation, pas le rendu Compose.
+- **Limites restantes** : aucun rendu UI de cette version n'a été inspecté sur appareil ou émulateur; ce checkout Windows n'a pas de Java, platform-tools ni AVD installés. Le fuseau est maintenant affiché par borne avec son offset local, mais la nuit précise de Dubaï reste non attribuée faute de ligne SleepSession/export de l'utilisateur.
 
 ### 9.2 Composants et interfaces UI (petits fichiers, sous `android/app/src/main/java/com/noop/ui/`)
 
@@ -835,7 +840,7 @@ Contrainte backend : `SleepNeedProvider` **remplace** les calculateurs divergent
 
 ### 9.3 Tests à écrire par le backend (hors périmètre de ce document)
 
-Tests ajoutés mais non exécutés faute de JDK : `HrSeriesTest` (bornes, tri, doublons, trous, zéro) et un cas de sélection dans un trou (`ChartSelectionLabelTest`). Restent à écrire : `resolveNightSync` (§4.1 B), `alarmStatus` (§6.4), `ScoreDisplayState` (0 ≠ null), `LocalTimeFormat` (DST, fuseau changé). Tests existants à ne pas casser : `HrWindowTest`, `SleepStageSegmentsTest`.
+Tests disponibles et exécutés par la CI Android : `HrSeriesTest` (bornes, tri, doublons, trous, zéro), `ChartSelectionLabelTest`, `DeviceSleepTimeTest` (fuseau et changement de date), `TodayMetricTilesTest`, et les tests instrumentés SQLite/WAL de §9.1.1. Les essais de données réelles, de rendu et de restauration complète après interruption restent listés dans `ANDROID_RELEASE_TODO.md`.
 
 ---
 
@@ -864,19 +869,16 @@ Une revue visuelle indépendante a ouvert les **34 captures**. Le README décrit
 
 ## 11. Limites de ce document
 
-- **Design statique** : conçu à partir de la lecture du code Kotlin et des captures de référence. **Aucun** build, test unitaire, test d'interface, capture d'écran NOOP ni essai sur appareil ou émulateur n'a été fait. Aucun rendu n'a été validé visuellement (360 dp, police 130/200 %, mode clair, TalkBack).
-- **Contrastes** : ratios estimés à la main, à vérifier avec un outil.
-- **Captures** : 3 images WHOOP examinées directement ; le reste vient de l'inventaire et du spec existant. Pas de capture d'activité/séance ni de détail récupération (**[RÉF MANQUANTE]**).
-- **Cas Dubai** : non prouvé. Pas de ligne de sommeil ni de données source inspectées ; aucune cause assignée (formatage, fenêtre détectée, fuseau d'enregistrement) ; le diagnostic §4.2.1 reste à faire.
-- **Sleep Planner WHOOP** : facteurs tirés des deux pages WHOOP liées en §6 ; formule exacte inconnue, non reproduite. « Améliorer mon sommeil » = besoin + ~60 min de temps au lit : **règle NOOP décidée par l'utilisateur, non implémentée**, sans preuve d'effet santé ; marge configurable = évolution **À valider**.
-- **Fitness Age / Vitality / VO₂max** : résumés de l'audit backend (`FitnessAgeEngine.kt`, `VitalityEngine.kt`, `VitalBands.kt`, `docs/FITNESS_AGE.md`), non relus ligne à ligne pour ce board.
-- **Alarme** : aucun accusé firmware lisible n'a été prouvé ; les libellés « commande envoyée » sont une hypothèse de prudence **À valider**.
-- **Identité Today/Trends** (Rest reporté, Effort live) non garantie par le backend.
-- **Back-stack** : `navigateChild` et les premiers X sont implémentés; le comportement n'a pas été exécuté sur appareil. Il reste à tester les parcours depuis chaque origine, les deep-links et la restauration d'état (§3.4).
-- **Chiffres de départ** : 26 destinations actuelles et 4 groupes, avec Hydratation prévue en plus dans la cible (27 entrées), 2 792 lignes de `SettingsScreen.kt`, 5 981 de `TodayScreen.kt` d'après l'état du dépôt au 2026-12-01 ; les symboles Kotlin sont cités sans numéro de ligne (fragiles).
-- **Modifications locales préexistantes** (`AppRoot.kt`, `HealthScreen.kt`, `StressScreen.kt`, bouton X) : lues, **non modifiées**, supposées destinées à être conservées.
-- **Libellés FR** : proposés, non relus ; les clés `tr()` / `R.string.*` restent à créer.
-- **Backend** : ce document ne fige pas d'implémentation ; les interfaces §9.2 sont indicatives et à confirmer.
+- **Design et preuve** : le board décrit la cible et les adaptations natives; l'implémentation a depuis été compilée et les tests JVM/instrumentés ont passé dans GitHub Actions pour la PR #14 et `v8.2.16`. Le test SQLite/WAL a tourné sur émulateur API 35. Cela ne constitue pas une inspection visuelle Compose.
+- **Rendu Android** : aucune capture NOOP ni parcours TalkBack n'a été réalisé sur téléphone ou émulateur. Les largeurs 360/430 dp, polices agrandies, contraste clair/sombre et interactions graphiques restent à contrôler. L'hôte Windows actuel n'a pas de JDK, ADB ni AVD configuré.
+- **Captures WHOOP** : l'inventaire et les 34 captures classées ont été examinés. Il ne contient pas de détail d'activité/séance ni de détail de récupération; les recommandations pour ces vues s'appuient donc sur les fonctions et données NOOP existantes.
+- **Cas Dubai** : la présentation emploie désormais le fuseau système de l'appareil et affiche l'offset de chaque borne. La nuit précise reste non diagnostiquée faute de ligne SleepSession/export et d'identifiant de fuseau pris au moment des données. Aucun décalage fixe n'est appliqué.
+- **Sleep Planner** : formule WHOOP inconnue et non reproduite. « Améliorer mon sommeil » = besoin + environ 60 min de temps au lit est une règle NOOP décidée par l'utilisateur, pas une capacité livrée ni une promesse d'effet santé.
+- **Fitness Age / Vitality / VO₂max** : les indications viennent de l'audit backend; elles ne doivent pas être présentées comme âge biologique/clinique ni comme équivalentes aux formules propriétaires WHOOP.
+- **Alarme** : aucun accusé firmware fiable n'a été établi pour confirmer l'armement; les états UI restent à vérifier sur les modèles physiques pris en charge.
+- **Données de l'utilisateur** : la résolution active + canonique est couverte par test, mais l'origine du Rest vide et de l'Effort observés sur le téléphone ne peut être confirmée sans consulter ses données et son écran après mise à jour.
+- **Back-stack** : navigation enfant, X et barre à quatre onglets sont intégrés; le comportement depuis chaque origine, les deep-links et la restauration après processus restent à essayer sur Android.
+- **Libellés et interfaces** : des chaînes ajoutées à Santé, Stress et Séances sont traduites; le parcours complet en français et les autres langues n'ont pas fait l'objet d'une relecture runtime exhaustive.
 
 ### Direction visuelle confirmée, 2026-12-01
 

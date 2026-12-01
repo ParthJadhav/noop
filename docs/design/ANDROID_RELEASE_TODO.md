@@ -20,7 +20,7 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 - **Release publiée :** [`v8.2.16`](https://github.com/MatB57/noop/releases/tag/v8.2.16) (`versionCode` 275) affiche le fuseau courant du téléphone et les offsets UTC du coucher/réveil dans Sommeil. L'APK signé et sa continuité de certificat ont été vérifiés par GitHub Actions. L'installation et l'affichage avec les données réelles restent à confirmer sur téléphone.
 - **Release précédente :** `v8.2.15` corrige la résolution des séries après réappairage en privilégiant la sangle active, avec l'historique canonique en repli.
 - **Correction incluse en v8.2.14 :** l'accueil traduit « Aujourd'hui / Hier » et formate la date selon la langue du téléphone.
-- **Rest vide après réappairage :** PR #10 est fusionnée sur `main`; la compilation debug et les tests JVM GitHub ont réussi. Le correctif suit maintenant l'identifiant de sangle actif. La validation avec les vraies données de la sangle reste à faire.
+- **Rest vide après réappairage :** la résolution suit la sangle active avec l'historique canonique en repli; le correctif est inclus dans `v8.2.16`, et les tests Android JVM/instrumentés passent dans les checks PR #14. La validation avec les vraies données de la sangle reste à faire.
 - **Dernière vérification CI :** pour `v8.2.16`, `testFullDebugUnitTest`, `connectedFullDebugAndroidTest`, l'APK signé, le `versionCode` et la continuité du certificat passent sur GitHub Actions.
 - **Revue visuelle statique finale :** halo FC recalé sur le dernier timestamp, marqueur Stress visible même à zéro, barre de navigation centrée et accessible, état Plus réservé à sa page, scores annoncés par TalkBack, teinte de sommeil harmonisée, statut de connexion neutre et libellés de période traduits. Les corrections compilent; le rendu réel reste à confirmer sur appareil.
 
@@ -30,8 +30,8 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 
 - [x] Corriger les erreurs Kotlin/Compose rencontrées dans la navigation par catégories de `SettingsScreen.kt`.
 - [x] Relancer la suite complète de tests unitaires après les changements intégrés : 2 397 réussis, 0 échec, 0 ignoré.
-- [x] Construire l'APK debug et compiler les sources du test Android instrumenté. Le build signé de production a été produit et vérifié par GitHub Actions pour v8.2.14.
-- [x] Construire l'APK de production; le workflow v8.2.14 a vérifié la version, la progression du versionCode, le certificat et l'asset publié.
+- [x] Construire l'APK debug et compiler les sources des tests Android instrumentés. Le build signé de production et le test sur émulateur API 35 ont été vérifiés par GitHub Actions pour v8.2.16.
+- [x] Construire l'APK de production; le workflow v8.2.16 a vérifié les tests, la version, la progression du versionCode, le certificat et l'asset publié.
 - [x] Relire le diff complet pour confirmer qu'aucune modification locale préexistante n'a été perdue et qu'aucun fichier temporaire ou secret n'est embarqué.
 - **Contrôle effectué :** la CI construit l'APK de production et valide sa version, son `versionCode` et son certificat avant publication.
 - **Acceptation :** build de production et tests terminés sans erreur; diff limité aux changements prévus.
@@ -51,8 +51,7 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 ### P0.3 Prouver la sauvegarde et la restauration
 
 - [ ] Confirmer le flux sûr de restauration avec le WAL actif : checkpoint réussi, writers arrêtés ou transaction exclusive, snapshot cohérent, remplacement et reprise après erreur.
-- [x] Compiler et exécuter `RollbackWalSnapshotTest` sur émulateur; le test valide une vraie base SQLite/WAL.
-- [x] Exécuter `RollbackWalSnapshotTest` sur l'émulateur Android API 35 dans la CI de la PR #14 et de la release `v8.2.16`.
+- [x] Exécuter `RollbackWalSnapshotTest` sur l'émulateur Android API 35 dans les checks de la PR #14 et de la release `v8.2.16`; il valide le snapshot d'une vraie base SQLite/WAL.
 - [ ] Vérifier qu'une erreur ne supprime ni la base active ni le seul snapshot de retour arrière.
 - [ ] Faire un essai sur une copie de base contenant des écritures récentes encore présentes dans le WAL.
 - [ ] Faire un essai de restauration réussie et un essai interrompu; contrôler ensuite l'ouverture de la base et la présence des données attendues.
@@ -68,38 +67,40 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 - **Acceptation :** NOOP ne dit pas qu'une nuit ou des données sont à jour sur la seule base de la fin d'un transfert; les données réelles sont visibles après synchronisation.
 - **Propriétaires :** backend synchronisation et revue produit sur appareil.
 
-## P1 - À terminer dans cette livraison si le temps le permet
+## P1 - Implémentation livrée, revue runtime restante
 
 ### P1.1 Finir l'accueil et les graphes
 
-- [ ] Aligner le graphe FC de l'accueil avec les timestamps réels, les étiquettes d'heure locales, les trous visibles et une sélection qui donne l'heure et le BPM.
-- [ ] Montrer un statut de fraîcheur compact, sans empiler plusieurs alertes ni confondre « connecté », « synchronisé » et « données jusqu'à ».
-- [ ] Vérifier la présentation de l'effort quand il vaut 0 et quand il est indisponible.
-- [ ] Garder les actions courantes accessibles : démarrer/terminer une séance, ouvrir le sommeil, synchroniser et atteindre les détails.
+- [x] Le graphe FC de l'accueil utilise les timestamps, les fenêtres temporelles, les étiquettes locales, les coupures aux trous et une sélection datée avec BPM.
+- [x] Le statut compact sépare liaison BLE, fin du transfert et dernière donnée; la connexion seule ne prouve pas la fraîcheur.
+- [x] Le code distingue l'Effort réel égal à 0 d'une valeur indisponible.
+- [x] Les actions existantes restent accessibles : démarrer/terminer une séance, ouvrir le sommeil, synchroniser et atteindre les détails.
+- [ ] Parcourir ces états et actions sur téléphone avec les données réelles du bracelet.
 - **Fichiers principaux :** `TodayScreen.kt`, `Charts.kt`, `WhoopDao.kt`, `WhoopRepository.kt`, `AppViewModel.kt`.
 
 ### P1.2 Finir Tendances et Sommeil
 
-- [ ] Donner une place claire au score Sommeil/Rest dans Tendances, avec jours réellement absents laissés vides.
-- [ ] Vérifier la cohérence entre Today, Tendances et le détail de la nuit pour les valeurs reportées et leurs sources.
-- [ ] Vérifier dates, heures et fuseau du téléphone sur une nuit importée et une nuit calculée; ne pas appliquer de décalage fixe pour Dubaï.
-- [ ] Distinguer temps au lit et temps réellement dormi, afficher les stades seulement lorsqu'ils sont disponibles et garder leur provenance visible.
-- [ ] Éviter qu'une grande fenêtre de sommeil aberrante soit présentée sans contexte ou accès à la correction.
+- [x] Tendances expose Rest à partir de `sleep_performance`; les jours absents ne sont pas remplacés par zéro.
+- [ ] Comparer Today, Tendances et détail de nuit sur les données réelles, notamment Rest reporté et Effort live contre persistant.
+- [x] Les heures utilisent le fuseau de l'appareil et l'offset de chaque borne; aucun décalage fixe Dubai n'est appliqué.
+- [x] Le détail sépare temps au lit et temps dormi, n'affiche que les stades disponibles et garde leur provenance.
+- [x] Les horaires de sommeil peuvent être corrigés depuis le détail; vérifier sur téléphone le parcours d'une fenêtre anormale.
 - **Fichiers principaux :** `TrendsScreen.kt`, `SleepScreen.kt`, moteurs sommeil et résolution des sources.
 
 ### P1.3 Réglages et navigation
 
-- [ ] Vérifier que chaque catégorie mène à une seule section, que le bouton retour ramène à la liste des catégories et que le retour système fait de même.
-- [ ] Garder les fonctions existantes : profil et unités, apparence, bracelet, santé, données et sauvegardes, outils avancés et informations NOOP.
-- [ ] Vérifier que chaque fonction reste persistée comme avant et que les titres et résumés de catégorie sont exacts.
-- [ ] Contrôler le français des nouveaux textes et le repli anglais, sans texte visible sous forme de clé.
+- [x] Le hub de Réglages route vers ses catégories et le bouton de fermeture revient à la liste; le retour système est branché sur la pile de navigation.
+- [x] Les destinations de profil/unités, apparence, bracelet, santé, données/sauvegardes, outils avancés et informations restent présentes.
+- [ ] Vérifier sur téléphone la restauration de pile, la persistance après redémarrage et l'exactitude des résumés de catégorie.
+- [ ] Relire le français et le repli anglais à l'exécution, sans clé brute visible.
 - **Fichiers principaux :** `SettingsScreen.kt`, `fr_strings.json`, `AppRoot.kt`.
 
 ### P1.4 Vérifier les séances et les fonctions santé
 
-- [ ] Parcourir démarrage, séance en cours, fin, sauvegarde, détail, graphe et absence de fréquence cardiaque.
-- [ ] Vérifier que Santé et Stress ont un retour visible, que leurs mesures absentes ne sont pas affichées comme des zéros, et que leurs graphes ont des repères compréhensibles.
-- [ ] Vérifier les provenances pour les données importées, calculées par NOOP et mesurées par le bracelet.
+- [x] Les parcours de séance, l'état sans FC, le détail et son graphe sont présents; Santé et Stress ont un contrôle de retour visible.
+- [x] Les mesures absentes ont un état vide distinct de zéro et les graphes exposent leurs repères disponibles.
+- [x] Les surfaces indiquent les provenances fournies par les modèles de séance et de santé.
+- [ ] Parcourir ces écrans sur téléphone, avec et sans données, au toucher et avec TalkBack.
 - **Fichiers principaux :** `WorkoutsScreen.kt`, `HealthScreen.kt`, `StressScreen.kt`, `AppRoot.kt`.
 
 ## P2 - Décision de périmètre, à ne pas présenter comme déjà livré
