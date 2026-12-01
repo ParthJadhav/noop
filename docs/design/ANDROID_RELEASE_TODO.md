@@ -17,8 +17,7 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 - [x] La création du snapshot de retour arrière est maintenant extraite dans un helper vérifié; un test instrumenté SQLite/WAL est ajouté.
 - [x] La protection de la sauvegarde SQLite/WAL a été revue et modifiée localement.
 - [ ] Aucun rendu de la version courante n'a encore ?t? valid? sur un t?l?phone ou ?mulateur.
-- **Release de retour utilisateur :** `v8.2.12` est publi?e pour permettre l'installation int?gr?e et la revue sur l'appareil. Les v?rifications manuelles P0 restent ouvertes jusqu'au retour de cette revue.
-- **Release de retour utilisateur :** `v8.2.12` est publiee pour permettre l'installation integree et la revue sur l'appareil. Les verifications manuelles P0 restent ouvertes jusqu'au retour de cette revue.
+- **Release de retour utilisateur :** `v8.2.13` est publiée. Le build Android, les tests JVM, la signature et la continuité du certificat ont réussi le 2 décembre 2026. L'installation et la revue visuelle sur téléphone restent à confirmer.
 - **Dernière vérification locale :** après l'intégration des changements Workouts, Stress, WAL et version, 2 397 tests JVM passent, `:app:assembleFullDebug` passe et `:app:compileFullDebugAndroidTestKotlin` compile le test instrumenté. Le test instrumenté ne s'est pas exécuté faute d'appareil connecté.
 - **Revue visuelle statique finale :** halo FC recalé sur le dernier timestamp, marqueur Stress visible même à zéro, barre de navigation centrée et accessible, état Plus réservé à sa page, scores annoncés par TalkBack, teinte de sommeil harmonisée, statut de connexion neutre et libellés de période traduits. Les corrections compilent; le rendu réel reste à confirmer sur appareil.
 
@@ -28,10 +27,10 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 
 - [x] Corriger les erreurs Kotlin/Compose rencontrées dans la navigation par catégories de `SettingsScreen.kt`.
 - [x] Relancer la suite complète de tests unitaires après les changements intégrés : 2 397 réussis, 0 échec, 0 ignoré.
-- [x] Construire l'APK debug et compiler les sources du test Android instrumenté. Le build de production signé reste à faire sur GitHub Actions.
-- [ ] Construire l'APK de production et vérifier son identifiant, sa version, sa signature et sa taille.
+- [x] Construire l'APK debug et compiler les sources du test Android instrumenté. Le build signé de production a été produit et vérifié par GitHub Actions pour v8.2.13.
+- [x] Construire l'APK de production; le workflow v8.2.13 a vérifié la version, la progression du versionCode, le certificat et l'asset publié.
 - [x] Relire le diff complet pour confirmer qu'aucune modification locale préexistante n'a été perdue et qu'aucun fichier temporaire ou secret n'est embarqué.
-- **Contrôle effectué :** `:app:assembleFullDebug` réussit et produit un APK debug local. Cela ne prouve pas que l'APK de production est signé pour la mise à jour intégrée.
+- **Contrôle effectué :** la CI construit l'APK de production et valide sa version, son `versionCode` et son certificat avant publication.
 - **Acceptation :** build de production et tests terminés sans erreur; diff limité aux changements prévus.
 - **Propriétaire :** intégration Android.
 
@@ -110,14 +109,14 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 
 ## Publication et installation
 
-- [x] Publier une branche ou pull request dediee avec un resume simple des changements et la liste des verifications realisees : PR #4 fusionnee.
-- [ ] Laisser réussir les checks GitHub requis pour le build Android et les tests JVM. Les releases par tag ne lancent plus les artefacts Apple; le test WAL instrumenté reste à exécuter sur appareil.
-- [ ] Vérifier la signature Android contre la dernière version distribuée avant de remplacer l'APK public.
-- [x] Incrémenter les versions locales de `8.2.11`/`270` à `8.2.12`/`271` et aligner `MARKETING_VERSION`.
-- [x] Faire correspondre le tag de release `v8.2.12` au `versionName` et confirmer par le workflow que le `versionCode` est supérieur à l'APK `latest`.
-- [x] Lancer la release Android uniquement après succès des checks requis et confirmation que l'APK téléchargeable est produit.
+- [x] Publier une branche ou pull request dédiée avec un résumé des changements et des vérifications : PR #6 fusionnée.
+- [x] Checks Android et tests JVM passés pour la PR #6 et la release v8.2.13. Les artefacts Apple sont ignorés; le test WAL instrumenté reste à exécuter sur un appareil ou émulateur.
+- [x] La signature Android de v8.2.13 correspond à celle de v8.2.12, vérifiée par GitHub Actions.
+- [x] Incrémenter les versions Android de `8.2.12`/`271` à `8.2.13`/`272` et aligner `MARKETING_VERSION`.
+- [x] Faire correspondre `v8.2.13` à `versionName` et confirmer que le `versionCode` 272 est supérieur à 271.
+- [x] Publier `v8.2.13` après réussite des tests, du build et du contrôle de signature.
 - [ ] Installer la mise à jour via le mécanisme intégré sur un téléphone Android et contrôler le démarrage, la conservation des données, la synchronisation et les quatre onglets.
-- [ ] Fournir un patchnote en français simple, avec les changements visibles, les corrections, les limites restantes et le lien de mise à jour.
+- [x] Ajouter le patchnote français à la release GitHub `v8.2.13`.
 
 ## Ordre de travail et lots sans chevauchement
 
