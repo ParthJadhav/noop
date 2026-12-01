@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOOP — Carnet, Dossier, Automatisations</title>
+<style>
+:root{
+  --base:#121518;--raised:#25292C;--overlay:#1C1F26;--inset:#1F2229;
+  --hair:#21304A;--hair2:#2E3C57;
+  --t1:#F4F6F8;--t2:#C8CFD8;--t3:#8A94A4;
+  --accent:#60A0E0;--pos:#03E095;--warn:#F0A020;--crit:#E0662F;--cyan:#3FA9C9;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#0b0d0f;color:var(--t1);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+.app{max-width:430px;min-width:320px;margin:0 auto;min-height:100vh;background:var(--base);position:relative;padding-bottom:84px}
+.sim{background:#1a2230;border-bottom:1px solid var(--hair2);color:var(--t2);font-size:12px;padding:6px 16px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+.sim b{color:var(--accent)}
+.sim button{min-height:32px;background:none;border:1px solid var(--hair2);border-radius:8px;padding:0 10px;color:var(--accent);cursor:pointer}
+header.top{display:flex;align-items:center;gap:8px;padding:12px 8px 4px 8px}
+.iconbtn{width:48px;height:48px;border:0;background:none;border-radius:50%;color:var(--t1);font-size:22px;cursor:pointer}
+.iconbtn:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,.row:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1{font-size:26px;margin:0;font-weight:700;letter-spacing:-.01em}
+.sub{padding:0 16px 8px;color:var(--t2);font-size:13px}
+main{padding:8px 16px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--raised);border-radius:18px;padding:16px}
+.over{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--t3);font-weight:600}
+.cap{font-size:12px;color:var(--t3)}
+.t2{color:var(--t2)}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.btn{min-height:48px;border-radius:14px;border:0;background:var(--accent);color:#0d1218;font-weight:600;padding:0 16px;cursor:pointer;width:100%}
+.btn.sec{background:var(--inset);color:var(--accent);border:1px solid var(--hair2)}
+.btn.danger{background:var(--crit);color:#160a04}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.link{background:none;border:0;color:var(--accent);min-height:48px;padding:0 4px;cursor:pointer;font-size:14px}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 0;border-bottom:1px solid var(--hair)}
+.row:last-child{border-bottom:0}
+.grow{flex:1;min-width:0}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;font-size:12px;padding:3px 10px;background:var(--inset);border:1px solid var(--hair2);color:var(--t2);white-space:normal}
+.pill.pos{color:var(--pos);border-color:#0b5a46}.pill.warn{color:var(--warn);border-color:#6b4a10}.pill.crit{color:var(--crit);border-color:#6b3318}.pill.acc{color:var(--accent);border-color:#2b4a70}
+.self{border:1px dashed var(--cyan);color:var(--cyan);background:transparent}
+.sensor{border:1px solid var(--accent);color:var(--accent)}
+.val{font-size:18px;font-weight:600;white-space:nowrap}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--hair2);background:var(--inset);color:var(--t2);cursor:pointer}
+.chip[aria-pressed=true]{background:#1d3550;color:var(--t1);border-color:var(--accent)}
+nav.bar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;background:#181b1fee;border-top:1px solid var(--hair);display:flex;padding:4px 8px calc(4px + env(safe-area-inset-bottom));backdrop-filter:blur(8px);z-index:5}
+nav.bar button{flex:1;min-height:56px;background:none;border:0;color:var(--t3);cursor:pointer;border-radius:12px;font-size:12px}
+nav.bar button[aria-selected=true]{color:var(--accent);background:#1d2a3a}
+nav.bar span{display:block;font-size:20px}
+.proto{position:absolute;top:-1px;right:8px;font-size:9px;color:var(--t3)}
+.scrim{position:fixed;inset:0;background:#000a;z-index:10;display:none;align-items:flex-end;justify-content:center}
+.scrim.on{display:flex}
+.sheet{background:var(--overlay);width:100%;max-width:430px;max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:18px 16px 28px}
+.sheet.center{border-radius:20px;margin:auto 12px}
+.scrim.center{align-items:center}
+label.f{display:block;margin:12px 0 4px}
+.in{width:100%;min-height:48px;border-radius:10px;border:1px solid var(--hair2);background:var(--inset);padding:0 12px;color:var(--t1)}
+.in.bad{border-color:var(--crit)}
+.err{color:var(--crit);font-size:12px;min-height:16px;margin-top:4px}
+.hint{color:var(--t3);font-size:12px;margin-top:4px}
+.sw{position:relative;width:52px;height:32px;flex:none;border-radius:16px;background:var(--inset);border:1px solid var(--hair2);cursor:pointer;padding:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--t2);transition:.15s}
+.sw[aria-checked=true]{background:var(--accent);border-color:var(--accent)}
+.sw[aria-checked=true]::after{left:23px;background:#0d1218}
+.sw:disabled{opacity:.4}
+.step{display:flex;align-items:center;gap:4px}
+.step button{width:48px;height:48px;border-radius:50%;border:0;background:var(--inset);color:var(--accent);font-size:20px;cursor:pointer}
+.step button:disabled{color:var(--t3);opacity:.5}
+.step output{min-width:64px;text-align:center}
+.toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:#e9eef4;color:#10151b;border-radius:12px;padding:10px 14px;max-width:min(400px,92vw);font-size:13px;z-index:20;display:none}
+.toast.on{display:block}
+.mrow{border-bottom:1px solid var(--hair);padding:12px 0;display:block;width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0;cursor:pointer;min-height:56px}
+.cmp{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:12px 0;border-bottom:1px solid var(--hair);align-items:center}
+.stale{color:var(--warn)}
+.autoh{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px;margin:8px 0}
+.autoh dt{color:var(--t3)} .autoh dd{margin:0;color:var(--t2)}
+.sim-panel{display:grid;gap:6px}
+.sim-panel .row{min-height:48px}
+@media (prefers-reduced-motion:reduce){.sw::after{transition:none}}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="sim"><span><b>Simulation</b> · données fictives, rien n'est enregistré</span><button id="reset">Réinitialiser</button></div>
+  <div id="view"></div>
+  <nav class="bar" aria-label="Sélecteur de prototype (pas la navigation réelle)">
+    <button data-v="lab" aria-selected="true"><span>📓</span>Carnet de labo</button>
+    <button data-v="fuse"><span>⛓</span>Dossier fusionné</button>
+    <button data-v="auto"><span>⚡</span>Automatisations</button>
+  </nav>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="scrim" id="scrim"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+
+<script>
+"use strict";
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const TODAY=new Date("2026-12-01T12:00:00");
+const todayISO="2026-12-01";
+const fmtDate=iso=>{const [y,m,d]=iso.split("-");const M=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];return +d+" "+M[+m-1]+" "+y};
+const fmtNum=(v,dec)=>Number(v).toFixed(dec).replace(".",",");
+
+/* ---------- Catalogue (sous-ensemble de MarkerCatalog.builtIn) ---------- */
+const CAT={blood:"Bilan sanguin",bp:"Tension",body:"Corps",other:"Perso"};
+const CATALOG=[
+ {k:"ldl",n:"LDL cholestérol",c:"blood",u:"mmol/L",d:2,alt:{u:"mg/dL",f:1/38.67}},
+ {k:"hdl",n:"HDL cholestérol",c:"blood",u:"mmol/L",d:2,alt:{u:"mg/dL",f:1/38.67}},
+ {k:"fasting_glucose",n:"Glycémie à jeun",c:"blood",u:"mmol/L",d:1,alt:{u:"mg/dL",f:1/18}},
+ {k:"ferritin",n:"Ferritine",c:"blood",u:"µg/L",d:0},
+ {k:"vitamin_d",n:"Vitamine D",c:"blood",u:"nmol/L",d:0},
+ {k:"tsh",n:"TSH",c:"blood",u:"mIU/L",d:2},
+ {k:"bp_systolic",n:"Tension artérielle (sys./dia.)",c:"bp",u:"mmHg",d:0},
+ {k:"weight",n:"Poids",c:"body",u:"kg",d:1},
+ {k:"waist",n:"Tour de taille",c:"body",u:"cm",d:1},
+];
+const def=k=>CATALOG.find(x=>x.k===k);
+const mname=k=>def(k)?def(k).n:(k==="bp_diastolic"?"Tension (diastolique)":k.replace(/^custom_/,"").replace(/_/g," ").replace(/^./,c=>c.toUpperCase()));
+
+const SEED_LABS=()=>[
+ {id:1,k:"ldl",v:3.4,u:"mmol/L",date:"2026-06-12",src:"manual",ref:"< 3,0 (rapport)",note:"à jeun"},
+ {id:2,k:"ldl",v:3.1,u:"mmol/L",date:"2026-09-03",src:"csv",ref:"< 3,0 (rapport)",note:""},
+ {id:3,k:"ldl",v:2.9,u:"mmol/L",date:"2026-11-20",src:"manual",ref:"< 3,0 (rapport)",note:""},
+ {id:4,k:"ferritin",v:48,u:"µg/L",date:"2026-11-20",src:"manual",ref:"",note:""},
+ {id:5,k:"weight",v:72.4,u:"kg",date:"2026-11-28",src:"manual",ref:"",note:"balance maison"},
+ {id:6,k:"weight",v:72.9,u:"kg",date:"2026-10-30",src:"manual",ref:"",note:""},
+];
+const SEED_NAPS=()=>[{id:1,t:"13:10–13:32 · ~22 min",d:"Calme et posé, FC moy. ~58 bpm."},{id:2,t:"15:40–16:05 · ~25 min",d:"Calme et posé."}];
+const SEED_AUTO=()=>({tap:"NONE",zone:false,zrec:false,inact:false,thr:45,ren:30,loops:2,worn:true,hours:false,from:"08:00",to:"20:00",nap:false,ill:true,batt:true,
+  sim:{bonded:true,master:false,worn:true}});
+let S;
+function fresh(){S={view:S?S.view:"lab",labs:SEED_LABS(),nextId:100,naps:SEED_NAPS(),auto:SEED_AUTO(),fuse:{filter:"all",single:false},detail:null}}
+
+/* ---------- UI helpers ---------- */
+let toastT;
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),3200)}
+let lastFocus=null;
+function openSheet(html,center){lastFocus=document.activeElement;const sc=$("#scrim");sc.classList.toggle("center",!!center);$("#sheet").classList.toggle("center",!!center);$("#sheet").innerHTML=html;sc.classList.add("on");const f=$("#sheet").querySelector("input,button,select");f&&f.focus()}
+function closeSheet(){$("#scrim").classList.remove("on");lastFocus&&lastFocus.focus&&lastFocus.focus()}
+$("#scrim").addEventListener("click",e=>{if(e.target.id==="scrim")closeSheet()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeSheet()});
+function head(title,sub){return `<header class="top"><button class="iconbtn" data-act="back" aria-label="Fermer">✕</button><h1>${title}</h1></header><p class="sub">${sub}</p>`}
+
+/* =========================================================
+   VUE 1 — Carnet de labo (lab_book)
+   ========================================================= */
+function groups(){const g={};S.labs.forEach(r=>{(g[r.k]=g[r.k]||[]).push(r)});Object.values(g).forEach(a=>a.sort((x,y)=>x.date<y.date?-1:1));return g}
+function srcBadge(r){return `<span class="pill self" title="Valeur saisie ou importée par vous">${r.src==="csv"?"Import CSV":"Saisie manuelle"}</span>`}
+function labView(){
+  const g=groups();const keys=Object.keys(g);
+  const cats={};keys.forEach(k=>{const c=def(k)?def(k).c:(k.startsWith("bp_")?"bp":"other");(cats[c]=cats[c]||[]).push(k)});
+  let list="";
+  if(!keys.length)list=`<div class="card"><div style="font-weight:600">Gardez vos propres chiffres ici</div><p class="t2">Saisissez une tension ou un taux de cholestérol de votre dernier rendez-vous. Il reste sur ce téléphone.</p></div>`;
+  for(const c of ["blood","bp","body","other"]){ if(!cats[c])continue;
+    list+=`<div class="over" style="margin:6px 4px 0">${CAT[c]} · ${cats[c].length} marqueur${cats[c].length>1?"s":""}</div><div class="card" style="padding:4px 16px">`+
+    cats[c].sort().map(k=>{const a=g[k],l=a[a.length-1];const d=def(k)?def(k).d:1;
+      return `<button class="mrow" data-act="detail" data-k="${k}" aria-label="${esc(mname(k))}, dernier relevé ${fmtNum(l.v,d)} ${esc(l.u)}, ${fmtDate(l.date)}">
+      <div style="display:flex;gap:10px;align-items:center"><div class="grow"><div style="font-weight:600">${esc(mname(k))}</div><div class="cap">relevé le ${fmtDate(l.date)} · ${a.length} relevé${a.length>1?"s":""}</div></div>
+      <div class="val num">${fmtNum(l.v,d)} <span class="cap">${esc(l.u)}</span></div><span class="cap">›</span></div>
+      <div style="margin-top:6px">${srcBadge(l)}</div></button>`}).join("")+`</div>`;
+  }
+  const bpPairNote="";
+  return head("Carnet de labo","Vos analyses, tension et mesures corporelles. Privé, sur ce téléphone.")+`<main>
+  <div class="card">
+    <div style="display:flex;gap:10px;align-items:center"><div class="grow"><div style="font-weight:600" class="num">${keys.length} marqueur${keys.length>1?"s":""} suivi${keys.length>1?"s":""} · ${S.labs.length} relevé${S.labs.length>1?"s":""}</div>
+    <div class="cap">Tout reste sur ce téléphone. Rien n'est envoyé.</div></div>
+    <button class="iconbtn" data-act="about" aria-label="Ce qu'est le Carnet de labo (et ce qu'il n'est pas)">ⓘ</button></div>
+    <p class="t2" style="font-size:14px">C'est un carnet, pas un laboratoire. NOOP aligne les chiffres que vous saisissez ; il ne les mesure, ne les lit ni ne les juge. Ce n'est pas un avis médical.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><span class="pill self">Pointillé = saisi par vous</span><span class="pill sensor">Trait plein = capteur de la sangle</span></div>
+    <button class="btn" data-act="add">＋ Ajouter un relevé</button>
+  </div>
+  <div class="card"><div style="font-weight:600">Importer des relevés</div>
+    <p class="t2" style="font-size:14px">CSV : date, marqueur, valeur, unité. Les lignes illisibles sont ignorées et comptées, jamais devinées.</p>
+    <button class="btn sec" data-act="csv">Choisir un CSV…</button><div id="csvmsg" class="hint" role="status"></div></div>
+  ${list}
+  <p class="cap">Le Carnet de labo est un carnet privé, pas un service médical. Il ne teste, ne lit, ne diagnostique ni ne conseille. Fiez-vous à votre médecin ou pharmacien pour interpréter vos résultats.</p>
+  <button class="link" data-act="about">Lire la note complète</button></main>`;
+}
+function openAbout(){openSheet(`<h2 style="margin:0 0 8px">À propos du Carnet</h2><p class="t2">Un carnet privé, pas un service médical.</p>
+ <ul class="t2"><li>NOOP stocke et aligne les chiffres que vous saisissez. Il ne vous teste pas et ne pose aucun diagnostic.</li><li>NOOP ne décide jamais si une valeur est « normale », « haute » ou « basse ». La plage affichée est exactement celle que vous avez recopiée de votre rapport.</li><li>Vos relevés ne quittent jamais ce téléphone dans le Carnet : pas de compte, pas de cloud.</li><li>Une association avec un signal de la sangle n'est ni une cause ni un constat médical.</li></ul><button class="btn" data-act="close">Compris</button>`)}
+
+/* ----- éditeur ----- */
+let ED;
+function newEd(){ED={sel:null,custom:false,cname:"",cunit:"",search:"",val:"",dia:"",unitIdx:0,date:todayISO,note:"",ref:"",touched:{}}}
+function parseNum(s){const t=String(s).trim().replace(",",".");if(t===""||!/^-?\d+(\.\d+)?$/.test(t))return null;return Number(t)}
+function validate(){
+  const e={};
+  if(ED.custom){ if(!ED.cname.trim())e.cname="Nom requis."; if(!ED.cunit.trim())e.cunit="Unité requise."; }
+  else if(!ED.sel)e.sel="Choisissez un marqueur.";
+  const bp=ED.sel&&ED.sel.k==="bp_systolic"&&!ED.custom;
+  const v=parseNum(ED.val);
+  if(ED.val.trim()==="")e.val=bp?"Systolique requise.":"Valeur requise.";
+  else if(v===null)e.val="Nombre attendu (ex. 3,1).";
+  else if(v<=0)e.val="La valeur doit être supérieure à 0.";
+  if(bp){const d=parseNum(ED.dia);
+    if(ED.dia.trim()==="")e.dia="Diastolique requise.";else if(d===null)e.dia="Nombre attendu.";else if(d<=0)e.dia="Doit être > 0.";
+    else if(v!==null&&d>=v)e.dia="La diastolique doit être inférieure à la systolique.";}
+  if(!ED.date)e.date="Date requise.";else if(ED.date>todayISO)e.date="La date ne peut pas être dans le futur.";
+  return e;
+}
+function unitOpts(){if(ED.custom||!ED.sel)return [ED.cunit||"—"];const s=ED.sel;return s.alt?[s.u,s.alt.u]:[s.u]}
+function renderEd(keepFocus){
+  const e=validate(),t=ED.touched;const bp=ED.sel&&ED.sel.k==="bp_systolic"&&!ED.custom;
+  const show=k=>t[k]&&e[k]?`<div class="err" id="e_${k}">${e[k]}</div>`:`<div class="err"></div>`;
+  const uo=unitOpts(),au=uo[ED.unitIdx]||uo[0];
+  let picker="";
+  if(ED.custom){picker=`<label class="f over" for="cn">Nom</label><input id="cn" class="in ${t.cname&&e.cname?"bad":""}" data-f="cname" value="${esc(ED.cname)}" placeholder="ex. Magnésium" autocomplete="off">${show("cname")}
+    <label class="f over" for="cu">Unité</label><input id="cu" class="in ${t.cunit&&e.cunit?"bad":""}" data-f="cunit" value="${esc(ED.cunit)}" placeholder="ex. mmol/L" autocomplete="off">${show("cunit")}
+    <button class="link" data-act="edlist">Retour à la liste</button>`}
+  else if(ED.sel){picker=`<div class="row"><div class="grow"><div style="font-weight:600">${esc(ED.sel.n)}</div><div class="cap">${CAT[ED.sel.c]}</div></div><button class="link" data-act="edchange">Changer</button></div>`}
+  else{const q=ED.search.trim().toLowerCase();const items=CATALOG.filter(x=>!q||x.n.toLowerCase().includes(q)||x.k.includes(q));
+    picker=`<input id="sr" class="in" data-f="search" value="${esc(ED.search)}" placeholder="Rechercher (ex. LDL, ferritine)" aria-label="Rechercher un marqueur" autocomplete="off" enterkeyhint="search">`+
+    items.map(x=>`<button class="mrow" data-act="edpick" data-k="${x.k}" style="min-height:56px"><div style="display:flex"><div class="grow"><div>${esc(x.n)}</div><div class="cap">${CAT[x.c]}</div></div><span class="cap num">${esc(x.u)}</span></div></button>`).join("")+
+    (items.length?"":`<p class="cap">Aucun résultat. Ajoutez-le comme marqueur perso.</p>`)+
+    (t.sel&&e.sel?`<div class="err">${e.sel}</div>`:"")+`<button class="link" data-act="edcustom">＋ Ajouter un marqueur perso</button>`}
+  let reading="";
+  if(ED.sel||ED.custom){
+    const conv=!ED.custom&&ED.sel&&ED.sel.alt&&ED.unitIdx===1&&parseNum(ED.val)!==null&&parseNum(ED.val)>0?`<div class="hint num">≈ ${fmtNum(parseNum(ED.val)*ED.sel.alt.f,ED.sel.d)} ${ED.sel.u} — enregistré en ${ED.sel.u}.</div>`:"";
+    reading=`<div class="over" style="margin-top:16px">Relevé</div>`+
+    (bp?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div><label class="f over" for="v1">Systolique</label><input id="v1" class="in num ${t.val&&e.val?"bad":""}" data-f="val" value="${esc(ED.val)}" inputmode="decimal" placeholder="ex. 120" autocomplete="off" enterkeyhint="next" aria-describedby="e_val">${show("val")}</div>
+      <div><label class="f over" for="v2">Diastolique</label><input id="v2" class="in num ${t.dia&&e.dia?"bad":""}" data-f="dia" value="${esc(ED.dia)}" inputmode="decimal" placeholder="ex. 80" autocomplete="off" enterkeyhint="next" aria-describedby="e_dia">${show("dia")}</div></div><div class="hint">mmHg · saisis ensemble, enregistrés comme deux marqueurs.</div>`
+    :`<label class="f over" for="v1">Valeur (${esc(au)})</label>`+
+      (uo.length>1?`<div class="chips" role="group" aria-label="Unité" style="margin-bottom:8px">${uo.map((u,i)=>`<button class="chip" data-act="unit" data-i="${i}" aria-pressed="${i===ED.unitIdx}">${esc(u)}</button>`).join("")}</div>`:"")+
+      `<input id="v1" class="in num ${t.val&&e.val?"bad":""}" data-f="val" value="${esc(ED.val)}" inputmode="decimal" placeholder="ex. 3,1" autocomplete="off" enterkeyhint="next" aria-describedby="e_val">${show("val")}${conv}`)+
+    `<label class="f over" for="dt">Date du relevé</label><input id="dt" type="date" class="in ${t.date&&e.date?"bad":""}" data-f="date" value="${ED.date}" max="${todayISO}">${show("date")}
+     <label class="f over" for="nt">Note (facultatif)</label><input id="nt" class="in" data-f="note" value="${esc(ED.note)}" placeholder="ex. à jeun, prise de sang du matin" autocomplete="off" enterkeyhint="next">
+     <label class="f over" for="rf">Plage de mon rapport (facultatif)</label><input id="rf" class="in" data-f="ref" value="${esc(ED.ref)}" placeholder="ex. 2,0–5,0 (plage de votre rapport)" autocomplete="off" enterkeyhint="done">
+     <div class="hint">NOOP ne remplit jamais ce champ : il renvoie exactement ce que vous recopiez de votre rapport.</div>
+     <div class="row" style="margin-top:8px"><div class="grow"><div class="cap">Source</div><div>Saisie manuelle <span class="pill self">saisi par vous</span></div></div></div>`;
+  }
+  const ok=Object.keys(e).length===0;
+  const html=`<h2 style="margin:0 0 6px">Ajouter un relevé</h2><p class="t2" style="margin:0 0 8px">Recopiez un chiffre de votre propre rapport. Il reste sur ce téléphone.</p><div class="over">Marqueur</div>${picker}${reading}
+   <p class="cap" style="margin-top:14px">Le Carnet garde vos chiffres ; il ne les teste, ne les lit ni ne les juge.</p>
+   <div style="display:flex;gap:10px;margin-top:8px"><button class="btn sec" data-act="close" style="flex:1">Annuler</button><button class="btn" data-act="save" style="flex:1;${ok?'':'opacity:.5'}" ${ok?'':'aria-disabled="true"'}>Enregistrer</button></div>
+   <div class="hint" id="savehint" role="status">${ok?"":"Complétez les champs en erreur pour enregistrer."}</div>`;
+  const ae=document.activeElement,id=ae&&ae.id,pos=ae&&ae.selectionStart;
+  $("#sheet").innerHTML=html;
+  if(keepFocus&&id){const n=document.getElementById(id);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}}}
+}
+function openEditor(){newEd();lastFocus=document.activeElement;$("#scrim").classList.remove("center");$("#sheet").classList.remove("center");$("#scrim").classList.add("on");renderEd(false)}
+function saveEd(){
+  const e=validate();ED.touched={sel:1,cname:1,cunit:1,val:1,dia:1,date:1};
+  if(Object.keys(e).length){renderEd(false);const f=$("#sheet .bad")||$("#sheet .err:not(:empty)");f&&f.scrollIntoView({block:"center"});toast("Corrigez les champs en rouge.");return}
+  const v=parseNum(ED.val),bp=ED.sel&&ED.sel.k==="bp_systolic"&&!ED.custom;
+  const base={date:ED.date,src:"manual",ref:ED.ref.trim(),note:ED.note.trim()};
+  if(bp){S.labs.push({...base,id:S.nextId++,k:"bp_systolic",v,u:"mmHg"},{...base,id:S.nextId++,k:"bp_diastolic",v:parseNum(ED.dia),u:"mmHg"})}
+  else if(ED.custom){S.labs.push({...base,id:S.nextId++,k:"custom_"+ED.cname.trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"),v,u:ED.cunit.trim()})}
+  else{const uo=unitOpts();const stored=uo[ED.unitIdx]!==ED.sel.u&&ED.sel.alt?v*ED.sel.alt.f:v;S.labs.push({...base,id:S.nextId++,k:ED.sel.k,v:stored,u:ED.sel.u})}
+  closeSheet();render();toast("Simulation : relevé ajouté en mémoire (rien d'écrit sur disque).");
+}
+/* ----- détail ----- */
+function openDetail(k){
+  S.detail=k;const a=(groups()[k]||[]);if(!a.length){closeSheet();return}
+  const d=def(k)?def(k).d:1,u=a[a.length-1].u;
+  const nums=a.map(r=>r.v);
+  let sentence;
+  if(a.length<2)sentence=`Un seul relevé : ${fmtNum(nums[0],d)} ${u}. Ajoutez-en pour voir une évolution.`;
+  else{const last3=nums.slice(-3);const dir=last3[last3.length-1]>last3[0]?"en hausse":last3[last3.length-1]<last3[0]?"en baisse":"stable";sentence=`Vos ${last3.length} derniers relevés : ${last3.map(x=>fmtNum(x,d)).join(" → ")} ${u}, ${dir}.`}
+  const ref=[...a].reverse().find(r=>r.ref);
+  const spark=nums.length>1?sparkSvg(nums):"";
+  const hist=[...a].reverse().map(r=>`<div class="row"><div class="grow"><div class="val num">${fmtNum(r.v,d)} ${esc(r.u)}</div><div class="cap">${fmtDate(r.date)}${r.note?" · "+esc(r.note):""}</div><div style="margin-top:4px">${srcBadge(r)}</div></div><button class="iconbtn" data-act="del" data-id="${r.id}" aria-label="Supprimer ce relevé du ${fmtDate(r.date)}" style="color:var(--crit);font-size:18px">🗑</button></div>`).join("");
+  openSheet(`<div style="display:flex;align-items:center"><h2 class="grow" style="margin:0">${esc(mname(k))}</h2><button class="iconbtn" data-act="close" aria-label="Fermer">✕</button></div>
+   <p class="t2">${a.length} relevé${a.length>1?"s":""} · vos propres saisies</p>
+   <div class="card" style="background:var(--raised)"><div class="over">Évolution</div>${spark}<p class="t2" style="margin:8px 0 0">${sentence}</p>${ref?`<p class="cap" style="margin:6px 0 0"><span class="pill self">de votre rapport</span> ${esc(ref.ref)}</p>`:""}</div>
+   <div class="over" style="margin:16px 0 6px">Comparer avec un signal</div>
+   <div class="card" id="cmpbox">${cmpHtml(k)}</div>
+   <div class="over" style="margin:16px 0 0">Historique</div><div>${hist}</div>
+   <p class="cap">Ce sont vos propres chiffres. NOOP ne décide pas si une valeur est normale, haute ou basse.</p>`);
+}
+function sparkSvg(v){const w=300,h=56,lo=Math.min(...v),hi=Math.max(...v),sp=hi-lo||1;const pts=v.map((x,i)=>[4+i/(v.length-1)*(w-8),4+(1-(x-lo)/sp)*(h-8)]);
+ return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" role="img" aria-label="Courbe de ${v.length} relevés saisis par vous" style="margin-top:8px"><polyline fill="none" stroke="#3FA9C9" stroke-width="2" stroke-dasharray="5 4" stroke-linecap="round" points="${pts.map(p=>p.join(",")).join(" ")}"/>${pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#25292C" stroke="#3FA9C9" stroke-width="2"/>`).join("")}</svg>`}
+let CMP={sig:"",win:14};
+const SIGS=[["rhr","FC de repos"],["hrv","VFC"],["recovery","Charge"],["sleep_perf","Repos"],["weight","Poids"]];
+function cmpHtml(k){
+  const n=(groups()[k]||[]).length;
+  const pairs=Math.max(0,n-(CMP.sig==="weight"?0:0));
+  let res;
+  if(!CMP.sig)res=`<p class="cap">Choisissez un signal de la sangle ; NOOP en fait la moyenne sur la fenêtre précédant chaque relevé.</p>`;
+  else if(pairs<4)res=`<p class="t2">${pairs} relevé${pairs>1?"s":""} aligné${pairs>1?"s":""} pour l'instant : pas assez pour lire une tendance (NOOP attend 4).</p>`;
+  else res=`<p class="t2"><b>Exemple fictif</b> · r = −0,42 sur ${pairs} relevés. Quand la valeur saisie est plus haute, le signal tend à être plus bas.</p><p class="cap">Association, pas cause. Ce n'est pas un constat médical.</p>`;
+  return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><select class="in" id="sigsel" aria-label="Signal à comparer" style="flex:1;min-width:160px"><option value="">Choisir un signal…</option>${SIGS.map(s=>`<option value="${s[0]}" ${CMP.sig===s[0]?"selected":""}>${s[1]}</option>`).join("")}</select></div>
+   <div class="chips" role="group" aria-label="Fenêtre">${[7,14,30].map(w=>`<button class="chip" data-act="win" data-w="${w}" aria-pressed="${CMP.win===w}">${w} j</button>`).join("")}</div>
+   <div style="margin-top:10px">${CMP.sig?`<span class="pill sensor">Signal capteur · ${SIGS.find(s=>s[0]===CMP.sig)[1]}</span>`:""}${res}</div>`}
+function confirmDelete(id){
+  const r=S.labs.find(x=>x.id===id);if(!r)return;
+  openSheet(`<h2 style="margin:0 0 8px">Supprimer ce relevé ?</h2><p class="t2">${esc(mname(r.k))} · ${fmtNum(r.v,def(r.k)?def(r.k).d:1)} ${esc(r.u)} · ${fmtDate(r.date)}. Cette action est irréversible (dans l'app réelle, aucune annulation n'existe).</p>
+  <div style="display:flex;gap:10px"><button class="btn sec" data-act="canceldel" style="flex:1">Annuler</button><button class="btn danger" data-act="dodel" data-id="${id}" style="flex:1">Supprimer</button></div>`,true);
+}
+
+/* =========================================================
+   VUE 2 — Dossier fusionné (fused_record)
+   ========================================================= */
+const SRC={whoop:"WHOOP",noop:"NOOP",hc:"Health Connect",mi:"Mi Band"};
+const FUSE=[
+ {m:"rhr",l:"FC de repos",ag:"conflict",u:"bpm",c:[{s:"whoop",v:"52 bpm",r:"capteur direct",age:"ce matin"},{s:"hc",v:"61 bpm",r:"agrégat du téléphone",age:"ce matin"}],tol:"Accord ±3, écart mineur ≤ 8 (bpm)"},
+ {m:"hrv",l:"VFC",ag:"agree",c:[{s:"whoop",v:"64 ms",r:"capteur direct",age:"ce matin"},{s:"noop",v:"60 ms",r:"calculé sur l'appareil",age:"ce matin"}],tol:"Accord ±8, écart mineur ≤ 20 (ms)"},
+ {m:"sleep_total_min",l:"Sommeil total",ag:"minor",c:[{s:"whoop",v:"7 h 12 min",r:"meilleur découpage",age:"ce matin"},{s:"hc",v:"7 h 58 min",r:"tranches de sommeil du téléphone",age:"il y a 2 j",stale:true}],tol:"Accord ±20 min, écart mineur ≤ 60 min"},
+ {m:"steps",l:"Pas",ag:"conflict",c:[{s:"mi",v:"8 420",r:"compte directement",age:"il y a 12 min"},{s:"whoop",v:"5 200",r:"estimation de pas",age:"il y a 12 min"}],tol:"Accord ±10 %, écart mineur ≤ 30 %"},
+ {m:"skin_temp",l:"Température cutanée",ag:"single",c:[{s:"whoop",v:"34,1 °C",r:"capteur porté",age:"ce matin"}],tol:""},
+ {m:"energy_kcal",l:"Calories actives",ag:"agree",c:[{s:"whoop",v:"612 kcal",r:"capteur direct",age:"hier"},{s:"hc",v:"655 kcal",r:"agrégat du téléphone",age:"hier"}],tol:"Accord ±15 %, écart mineur ≤ 40 %"},
+ {m:"spo2",l:"SpO₂",ag:"none",c:[],tol:""},
+];
+function fuseView(){
+  const single=S.fuse.single;
+  const rows=FUSE.map(r=>single?{...r,c:r.c.slice(0,1),ag:r.c.length?"single":"none"}:r);
+  const conf=rows.filter(r=>r.ag==="conflict"),minor=rows.filter(r=>r.ag==="minor");
+  const f=S.fuse.filter;
+  const vis=rows.filter(r=>f==="all"||(f==="conflict"&&r.ag==="conflict")||(f==="diff"&&(r.ag==="conflict"||r.ag==="minor")));
+  const body=vis.map(r=>{const w=r.c[0];
+    if(!w)return `<div class="cmp" style="opacity:.85"><div><div style="font-weight:600">${r.l}</div><div class="cap">Aucune source n'a de valeur aujourd'hui</div></div><div class="val">—</div></div>`;
+    let line="";
+    if(!single&&r.ag==="agree")line=`<div class="cap">${SRC[r.c[1].s]} concorde : ${r.c[1].v}</div>`;
+    if(!single&&r.ag==="minor")line=`<div><span class="pill">Diffère légèrement</span> <span class="cap">${SRC[r.c[1].s]} : ${r.c[1].v}</span></div>`;
+    if(!single&&r.ag==="conflict")line=`<div><span class="pill warn">⚠ Sources divergentes</span> <span class="cap">${SRC[r.c[1].s]} dit ${r.c[1].v}.</span></div>`;
+    const tap=(!single&&r.ag!=="single")?`<button class="link" data-act="cmp" data-m="${r.m}" style="min-height:48px;padding:0">${r.ag==="conflict"?"Comparer les sources ›":"Voir les sources ›"}</button>`:"";
+    return `<div class="cmp"><div><div style="font-weight:600">${r.l}</div></div><div class="val num">${w.v}</div>
+     <div style="grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill acc">de ${SRC[w.s]}</span><span class="cap">${w.r}${w.stale?' · <span class="stale">périmé ('+w.age+')</span>':""}</span></div>
+     ${single?"":`<div style="grid-column:1/-1">${line}</div>`}${tap?`<div style="grid-column:1/-1">${tap}</div>`:""}</div>`}).join("");
+  return head("Vos données, réunies","Aujourd'hui · la meilleure source par métrique, parmi "+(single?"1 source":"3 sources")+". Tout reste sur cet appareil.")+`<main>
+  ${single?"":`<div class="card" style="display:flex;gap:10px;align-items:center"><span aria-hidden="true">✔</span><div class="grow">Scores du jour détenus par <b>WHOOP</b></div></div>`}
+  ${!single&&conf.length?`<div class="card" style="border:1px solid #6b4a10"><div style="font-weight:600;color:var(--warn)">${conf.length} conflit${conf.length>1?"s":""} entre sources</div><p class="t2" style="margin:4px 0 8px;font-size:14px">NOOP n'en fait jamais la moyenne : il affiche la source la plus fiable pour cette métrique et vous montre les autres.</p><button class="btn sec" data-act="filter" data-f="conflict">Voir uniquement les conflits</button></div>`:""}
+  <div class="chips" role="group" aria-label="Filtrer">
+   <button class="chip" data-act="filter" data-f="all" aria-pressed="${f==="all"}">Tout (${rows.length})</button>
+   <button class="chip" data-act="filter" data-f="diff" aria-pressed="${f==="diff"}">Écarts (${conf.length+minor.length})</button>
+   <button class="chip" data-act="filter" data-f="conflict" aria-pressed="${f==="conflict"}">Conflits (${conf.length})</button></div>
+  <div class="card" style="padding:0 16px">${body||`<p class="t2">Aucune métrique pour ce filtre.</p>`}</div>
+  <div class="card"><div class="over">Simuler</div><div class="row"><div class="grow">Une seule source disponible<div class="cap">Comportement réel : pas de bruit de provenance, enregistrement simple.</div></div><button class="sw" role="switch" aria-checked="${single}" aria-label="Simuler une seule source" data-act="single"></button></div></div>
+  <p class="cap">🔒 Fusionné sur cet appareil. Rien n'en sort : pas de compte, pas de cloud.</p>
+  <p class="cap">NOOP choisit le chiffre le mieux sourcé et montre d'où vient chacun. C'est pour le bien-être et la curiosité ; cela ne diagnostique pas et ne remplace pas un avis médical.</p></main>`;
+}
+function openCmp(m){
+  const r=FUSE.find(x=>x.m===m);
+  openSheet(`<div style="display:flex;align-items:center"><div class="grow"><div class="over">${r.ag==="conflict"?"Sources divergentes":"Sources"}</div><h2 style="margin:0">${r.l}</h2></div><button class="iconbtn" data-act="close" aria-label="Fermer">✕</button></div>
+  <p class="t2">Vos appareils rapportent des chiffres différents. Voici chaque source et celle que NOOP utilise.</p>
+  ${r.c.map((x,i)=>`<div class="cmp" aria-label="${SRC[x.s]}, ${x.v}${i===0?", utilisé":""}"><div><span class="pill ${i===0?"acc":""}">${SRC[x.s]}</span> ${i===0?'<span class="pill pos">Utilisé</span>':""}<div class="cap" style="margin-top:4px">${x.r} · ${x.age}${x.stale?' · <span class="stale">périmé</span>':""}</div></div><div class="val num" style="${i?"color:var(--t2)":""}">${x.v}</div></div>`).join("")}
+  <div class="card" style="margin-top:12px;background:var(--inset)"><p class="t2" style="margin:0;font-size:14px">ⓘ NOOP affiche la valeur de <b>${SRC[r.c[0].s]}</b> parce qu'elle est « ${r.c[0].r} » pour cette métrique : une source plus fiable ici, pas un verdict disant que les autres ont tort.</p>${r.tol?`<p class="cap" style="margin:8px 0 0">Seuils : ${r.tol}.</p>`:""}</div>
+  <button class="btn" data-act="close" style="margin-top:12px">Terminé</button>`);
+}
+
+/* =========================================================
+   VUE 3 — Automatisations (automations) — actions RÉELLES uniquement
+   ========================================================= */
+const TAPS={NONE:"Rien",BUZZ_BACK:"Buzz de retour (confirmation)",MARK_MOMENT:"Marquer un moment",SLEEP_MARK:"Consigner un repère de sommeil",HAPTIC_CLOCK:"Faire vibrer l'heure"};
+function sw(on,key,label,dis){return `<button class="sw" role="switch" aria-checked="${on}" aria-label="${label}" data-act="tog" data-k="${key}" ${dis?"disabled":""}></button>`}
+function trig(rows){return `<dl class="autoh">${rows.map(r=>`<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join("")}</dl>`}
+function status(t,c){return `<span class="pill ${c}" role="status">${t}</span>`}
+function stepper(key,val,suffix,min,max,st,label){return `<div class="row"><div class="grow">${label}</div><div class="step"><button data-act="step" data-k="${key}" data-d="-${st}" aria-label="Diminuer ${label}" ${val<=min?"disabled":""}>−</button><output class="num" aria-live="polite">${val} ${suffix}</output><button data-act="step" data-k="${key}" data-d="${st}" aria-label="Augmenter ${label}" ${val>=max?"disabled":""}>＋</button></div></div>`}
+function tog(label,help,on,key){return `<div class="row"><div class="grow"><div>${label}</div><div class="cap">${help}</div></div>${sw(on,key,label)}</div>`}
+function autoView(){
+  const a=S.auto,s=a.sim;
+  const link=!s.bonded;
+  const tapSt=a.tap==="NONE"?status("Désactivé","") : (s.bonded?status("Actif · en attente d'un double-tap","pos"):status("Sangle non connectée : aucun geste reçu","warn"));
+  const zoneSt=!a.zone?status("Désactivé",""):(s.bonded?status("Actif · surveille la FC en direct","pos"):status("Sangle non connectée : aucune FC reçue","warn"));
+  let inSt;if(!a.inact)inSt=status("Désactivé","");else if(!s.master)inSt=status("Bloqué : notifications coupées","warn");else if(link)inSt=status("En attente : évalué à la prochaine synchro","warn");else inSt=status("Actif · évalué à chaque synchro de l'historique","pos");
+  const napSt=a.nap?status("Actif · évalué à chaque synchro","pos"):status("Désactivé","");
+  const illSt=a.ill?status("Actif","pos"):status("Désactivé","");
+  const batSt=a.batt?status("Actif","pos"):status("Désactivé","");
+  return head("Automatisations","Faites agir la sangle : un geste, une zone de FC, un rappel.")+`<main>
+  <div class="card"><div class="over">Simuler l'environnement</div><p class="cap" style="margin:4px 0 0">Ces trois interrupteurs n'existent pas dans l'app : ils servent à voir les statuts.</p>
+   <div class="sim-panel">
+    <div class="row"><div class="grow">Sangle connectée et appairée</div>${sw(s.bonded,"sim.bonded","Simuler sangle connectée")}</div>
+    <div class="row"><div class="grow">Notifications : interrupteur principal<div class="cap">Réglage de Paramètres → Notifications</div></div>${sw(s.master,"sim.master","Simuler notifications principales")}</div>
+   </div>
+   <p class="cap" style="margin:8px 0 0">Le statut indique le réglage et ses prérequis. L'app n'expose pas d'historique de déclenchements : on ne peut pas dire « s'est déclenché à 14:02 ».</p></div>
+
+  <div class="card"><div class="over">Automatisation</div><div style="font-size:20px;font-weight:600">Double-tap</div>
+   ${trig([["Déclencheur","Geste double-tap détecté sur la sangle (un seul geste exposé)"],["Conditions","Sangle connectée ; un événement récent à chaque fois"],["Action",TAPS[a.tap]],["Statut",tapSt]])}
+   <div class="row"><div class="grow">Quand je double-tape</div><select class="in" style="width:auto;max-width:210px" id="tapsel" aria-label="Action du double-tap">${Object.entries(TAPS).map(([k,v])=>`<option value="${k}" ${a.tap===k?"selected":""}>${v}</option>`).join("")}</select></div>
+   <button class="btn sec" data-act="tap-test" ${a.tap==="NONE"?"disabled":""}>▶ Tester l'action</button>
+   ${a.tap==="NONE"?'<div class="hint">Choisissez une action pour activer le test.</div>':""}</div>
+
+  <div class="card"><div class="over">Automatisation</div><div style="font-size:20px;font-weight:600">Coaching par zone de FC</div>
+   ${trig([["Déclencheur","FC en direct entre en zone 5 (≥ 162 bpm pour une FC max de 180)"],["Conditions","Sangle connectée ; FC max issue de Paramètres"],["Action","Triple vibration de la sangle"],["Statut",zoneSt]])}
+   ${tog("Coaching par zone de FC","Vibre quand vous montez dans votre zone haute.",a.zone,"zone")}
+   ${a.zone?tog("Vibration de récupération","Une vibration quand la FC redescend en zone 1.",a.zrec,"zrec"):""}</div>
+
+  <div class="card"><div class="over">Automatisation</div><div style="font-size:20px;font-weight:600">Rappel d'inactivité</div>
+   ${trig([["Déclencheur","Assis plus longtemps que le seuil, déduit du mouvement à chaque synchro de l'historique (retard d'une synchro ou deux)"],["Conditions","Notifications principales activées"+(a.worn?" · sangle portée":"")+(a.hours?" · entre "+a.from+" et "+a.to:"")],["Action","Vibration de la sangle ("+a.loops+"×)"],["Statut",inSt]])}
+   ${tog("Activer le rappel d'inactivité","Vibre quand vous restez assis au-delà du seuil.",a.inact,"inact")}
+   ${a.inact&&!s.master?`<div class="row"><div class="grow" style="color:var(--warn);font-size:13px">Les notifications sont coupées : le rappel ne peut pas vibrer. Activez l'interrupteur principal dans Paramètres → Notifications.</div><button class="link" data-act="go" data-r="notifications">Ouvrir ›</button></div>`:""}
+   ${a.inact?stepper("thr",a.thr,"min",15,120,15,"Assis depuis")+stepper("ren",a.ren,"min",15,120,15,"Relancer toutes les")+stepper("loops",a.loops,"×",1,4,1,"Force de vibration")+tog("Seulement si portée","Pas de vibration quand la sangle n'est pas au poignet.",a.worn,"worn")+tog("Seulement aux heures actives","Ne relance que pendant vos heures actives.",a.hours,"hours")+
+     (a.hours?`<div class="row"><div class="grow">De</div><input type="time" class="in" style="width:auto" id="tfrom" value="${a.from}" aria-label="Début des heures actives"><span>à</span><input type="time" class="in" style="width:auto" id="tto" value="${a.to}" aria-label="Fin des heures actives"></div>`:""):""}</div>
+
+  <div class="card"><div class="over">Automatisation</div><div style="font-size:20px;font-weight:600">Détection de siestes</div>
+   ${trig([["Déclencheur","Synchro de l'historique avec un moment calme et posé dans la journée"],["Conditions","Option activée ; une sieste n'est jamais ajoutée sans votre accord"],["Action","Propose la sieste à valider ci-dessous"],["Statut",napSt]])}
+   ${tog("Détecter les siestes courtes","NOOP vous propose la sieste ; vous la gardez ou l'ignorez.",a.nap,"nap")}
+   ${a.nap?(S.naps.length?S.naps.map(n=>`<div class="row"><div class="grow"><div class="num">${n.t}</div><div class="cap">${n.d}</div></div><button class="iconbtn" data-act="nap-keep" data-id="${n.id}" aria-label="Garder cette sieste" style="color:var(--pos)">✓</button><button class="iconbtn" data-act="nap-skip" data-id="${n.id}" aria-label="Ignorer cette sieste" style="color:var(--t3)">✕</button></div>`).join(""):`<p class="cap">Aucune sieste à examiner. Les siestes détectées apparaissent ici après une synchro.</p>`):""}</div>
+
+  <div class="card"><div class="over">Automatisation</div><div style="font-size:20px;font-weight:600">Alerte précoce de maladie</div>
+   ${trig([["Déclencheur","Au moins deux signaux (FC repos, VFC, température cutanée, respiration) s'écartent ensemble de votre base sur 28 jours"],["Conditions","Au moins 14 jours d'historique"],["Action","Bannière sur Aujourd'hui + notification, au plus une par jour"],["Statut",illSt]])}
+   ${tog("Surveiller les signes précoces","Informatif et approximatif, pas un diagnostic.",a.ill,"ill")}</div>
+
+  <div class="card"><div class="over">Automatisation</div><div style="font-size:20px;font-weight:600">Alertes batterie</div>
+   ${trig([["Déclencheur","Batterie de la sangle à 15 % ou charge complète"],["Conditions","Au plus une fois par cycle de charge"],["Action","Notification"],["Statut",batSt]])}
+   ${tog("Notifier batterie faible et pleine","Pour recharger avant la nuit.",a.batt,"batt")}</div>
+
+  <div class="card"><div class="row" role="button" tabindex="0" data-act="go" data-r="smart_alarm"><div class="grow"><div style="font-weight:600">Alarme de la sangle</div><div class="cap">Déplacée dans Alarmes : tous les réglages de réveil sont au même endroit.</div></div><span class="cap">›</span></div></div>
+  </main>`;
+}
+
+/* ---------- rendu + événements ---------- */
+function render(){
+  const v=S.view;$("#view").innerHTML=v==="lab"?labView():v==="fuse"?fuseView():autoView();
+  document.querySelectorAll("nav.bar button").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===v));
+}
+const ROUTES={notifications:"notifications",smart_alarm:"smart_alarm"};
+document.addEventListener("click",e=>{
+  const nb=e.target.closest("nav.bar button");if(nb){S.view=nb.dataset.v;render();window.scrollTo(0,0);return}
+  if(e.target.id==="reset"){fresh();closeSheet();render();toast("Simulation réinitialisée.");return}
+  const el=e.target.closest("[data-act]");if(!el)return;const a=el.dataset.act;
+  switch(a){
+   case "back":toast("X = popBackStack() → retour à l'écran d'origine (Plus).");break;
+   case "close":closeSheet();break;
+   case "about":openAbout();break;
+   case "add":openEditor();break;
+   case "csv":{S.labs.push({id:S.nextId++,k:"tsh",v:2.1,u:"mIU/L",date:"2026-11-15",src:"csv",ref:"",note:""},{id:S.nextId++,k:"tsh",v:2.4,u:"mIU/L",date:"2026-08-02",src:"csv",ref:"",note:""});render();const m=$("#csvmsg");if(m){m.textContent="Simulation : 2 relevés importés, 1 ligne illisible ignorée (jamais devinée).";}toast("Sélecteur de fichiers simulé : un CSV d'exemple a été « lu ».");break}
+   case "detail":CMP={sig:"",win:14};openDetail(el.dataset.k);break;
+   case "edpick":ED.sel=def(el.dataset.k);ED.unitIdx=0;ED.touched={};renderEd(false);break;
+   case "edchange":ED.sel=null;ED.val="";ED.dia="";ED.unitIdx=0;renderEd(false);break;
+   case "edcustom":ED.custom=true;ED.sel=null;renderEd(false);break;
+   case "edlist":ED.custom=false;renderEd(false);break;
+   case "unit":ED.unitIdx=+el.dataset.i;renderEd(false);break;
+   case "save":saveEd();break;
+   case "del":confirmDelete(+el.dataset.id);break;
+   case "canceldel":openDetail(S.detail);break;
+   case "dodel":S.labs=S.labs.filter(r=>r.id!==+el.dataset.id);render();if(groups()[S.detail])openDetail(S.detail);else closeSheet();toast("Simulation : relevé supprimé en mémoire.");break;
+   case "win":CMP.win=+el.dataset.w;$("#cmpbox").innerHTML=cmpHtml(S.detail);break;
+   case "filter":S.fuse.filter=el.dataset.f;render();break;
+   case "single":S.fuse.single=!S.fuse.single;render();break;
+   case "cmp":openCmp(el.dataset.m);break;
+   case "tog":{const k=el.dataset.k;if(k.startsWith("sim.")){S.auto.sim[k.slice(4)]=!S.auto.sim[k.slice(4)]}else{S.auto[k]=!S.auto[k];if(k==="zone"&&!S.auto.zone)S.auto.zrec=false}render();break}
+   case "step":{const k=el.dataset.k,lim={thr:[15,120],ren:[15,120],loops:[1,4]}[k];S.auto[k]=Math.min(lim[1],Math.max(lim[0],S.auto[k]+ +el.dataset.d));render();break}
+   case "tap-test":toast(S.auto.sim.bonded?"Simulation : l'action « "+TAPS[S.auto.tap]+" » s'exécuterait maintenant.":"Simulation : sangle non connectée ; les actions vers la sangle ne partiraient pas.");break;
+   case "nap-keep":S.naps=S.naps.filter(n=>n.id!==+el.dataset.id);render();toast("Simulation : sieste ajoutée comme séance de sommeil (rien d'écrit).");break;
+   case "nap-skip":S.naps=S.naps.filter(n=>n.id!==+el.dataset.id);render();toast("Sieste ignorée ; elle ne sera pas reproposée.");break;
+   case "go":toast("Navigation vers la route `"+el.dataset.r+"` (écran enfant, X pour revenir).");break;
+  }
+});
+document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches('.row[role=button]')){e.preventDefault();e.target.click()}});
+document.addEventListener("input",e=>{const f=e.target.dataset&&e.target.dataset.f;if(f&&ED&&$("#scrim").classList.contains("on")){ED[f]=e.target.value;ED.touched[f]=1;if(f==="search"||f==="cname"||f==="cunit"||f==="val"||f==="dia"||f==="date")renderEd(true)}});
+document.addEventListener("change",e=>{
+  if(e.target.id==="tapsel"){S.auto.tap=e.target.value;render()}
+  if(e.target.id==="sigsel"){CMP.sig=e.target.value;$("#cmpbox").innerHTML=cmpHtml(S.detail)}
+  if(e.target.id==="tfrom"){S.auto.from=e.target.value||S.auto.from;render()}
+  if(e.target.id==="tto"){S.auto.to=e.target.value||S.auto.to;render()}
+});
+fresh();render();
+</script>
+</body>
+</html>

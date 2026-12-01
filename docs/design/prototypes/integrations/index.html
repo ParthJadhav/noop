@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOOP · Intégrations</title>
+<style>
+:root{
+  --base:#121518; --raised:#25292C; --overlay:#1C1F26; --inset:#1F2229;
+  --hair:#21304A; --hair-strong:#2E3C57;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --pos:#03E095; --warn:#F0A020; --crit:#E0662F;
+  --cyan:#5CC8E8; --purple:#A78BDA;
+  --r:18px; --gap:12px; --pad:16px;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--base);color:var(--t1);font-size:15px;line-height:1.4;
+  padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.app{max-width:430px;margin:0 auto}
+.num{font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.top{padding:20px 16px 8px}
+.top h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.2px}
+.top p{margin:4px 0 0;color:var(--t2);font-size:13px}
+.proto{display:inline-block;margin-top:8px;font-size:12px;color:var(--t3);border:1px dashed var(--hair-strong);border-radius:8px;padding:2px 8px}
+main{padding:8px 16px 24px;display:flex;flex-direction:column;gap:var(--gap)}
+.view{display:none;flex-direction:column;gap:var(--gap)}
+.view.on{display:flex}
+.card{background:var(--raised);border-radius:var(--r);padding:var(--pad);display:flex;flex-direction:column;gap:12px}
+.card.hero{background:rgba(13,14,20,.8);border:1px solid rgba(255,255,255,.11);border-radius:26px;padding:18px}
+.over{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:var(--t3);font-weight:600;margin:0}
+h2{margin:0;font-size:17px;font-weight:600}
+.row{display:flex;align-items:center;gap:10px}
+.sp{flex:1;min-width:0}
+.cap{font-size:12px;color:var(--t3)}
+.sub{font-size:13px;color:var(--t2)}
+.body{font-size:15px;color:var(--t1)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--inset);color:var(--t2);white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+.pill.pos{color:var(--pos);background:rgba(3,224,149,.12)}
+.pill.warn{color:var(--warn);background:rgba(240,160,32,.13)}
+.pill.crit{color:var(--crit);background:rgba(224,102,47,.14)}
+.pill.acc{color:var(--accent);background:rgba(96,160,224,.14)}
+.pill.pulse i{animation:p 1.2s ease-in-out infinite}
+@keyframes p{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.pill.pulse i{animation:none}.bar>span{transition:none!important}}
+.btn{min-height:48px;border-radius:14px;border:1px solid rgba(96,160,224,.4);background:rgba(96,160,224,.14);color:var(--accent);font-weight:600;padding:0 14px;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+.btn.pri{background:var(--accent);color:#0c1116;border-color:var(--accent)}
+.btn.dng{color:var(--crit);border-color:rgba(224,102,47,.45);background:rgba(224,102,47,.1)}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.help{display:flex;gap:8px;font-size:13px;color:var(--t2);background:var(--inset);border-radius:12px;padding:10px 12px}
+.help.w{color:var(--warn)} .help.c{color:var(--crit)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:baseline}
+.kv dt{color:var(--t2);font-size:13px} .kv dd{margin:0;text-align:right;font-size:15px;font-weight:600}
+.kv .n{grid-column:1/-1;margin:0 0 8px;font-size:12px;color:var(--t3)}
+.bar{height:10px;border-radius:6px;background:var(--inset);overflow:hidden}
+.bar>span{display:block;height:100%;background:var(--accent);border-radius:6px;transition:width .4s}
+.sw{display:flex;align-items:center;gap:14px;min-height:56px}
+.sw .t{flex:1;min-width:0}
+.sw .t b{display:block;font-weight:500;font-size:15px}
+.sw .t span{font-size:12px;color:var(--t3)}
+.tg{appearance:none;-webkit-appearance:none;width:52px;height:32px;border-radius:16px;background:var(--inset);border:1px solid var(--hair);position:relative;flex:none;cursor:pointer;margin:0}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--t2);transition:transform .15s}
+.tg:checked{background:var(--accent);border-color:var(--accent)}
+.tg:checked::after{transform:translateX(20px);background:var(--base)}
+.tg[disabled]{opacity:.4}
+.seg{display:flex;background:var(--inset);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;min-height:44px;border:0;background:transparent;border-radius:10px;color:var(--t2);font-size:14px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--t1);box-shadow:0 0 0 1px var(--hair-strong)}
+hr{border:0;border-top:1px solid var(--hair);margin:0}
+.nav{position:fixed;left:0;right:0;bottom:0;background:rgba(18,21,24,.94);backdrop-filter:blur(12px);border-top:1px solid var(--hair);padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
+.nav div{max-width:430px;margin:0 auto;display:flex;gap:4px}
+.nav button{flex:1;min-height:56px;border:0;background:transparent;color:var(--t3);border-radius:14px;font-size:12px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.nav button svg{width:22px;height:22px}
+.nav button[aria-selected=true]{color:var(--accent);background:rgba(96,160,224,.12)}
+.demo{background:transparent;border:1px dashed var(--hair-strong);border-radius:var(--r);padding:0}
+.demo summary{min-height:48px;display:flex;align-items:center;padding:0 var(--pad);color:var(--t3);font-size:13px;cursor:pointer}
+.demo .in{padding:0 var(--pad) var(--pad);display:flex;flex-direction:column;gap:10px}
+.demo select{min-height:48px;background:var(--inset);color:var(--t1);border:1px solid var(--hair);border-radius:12px;padding:0 10px;font:inherit;width:100%}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:13px;color:var(--t2)}
+.chk input{width:20px;height:20px;accent-color:var(--accent)}
+.src{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:8px;border:1px solid var(--hair-strong);color:var(--t2)}
+.src.use{color:var(--accent);border-color:rgba(96,160,224,.5)}
+.frow{padding:14px var(--pad);display:flex;flex-direction:column;gap:6px;background:none;border:0;text-align:left;width:100%}
+.frow+.frow{border-top:1px solid var(--hair)}
+.frow .top2{display:flex;align-items:center;gap:8px}
+.frow .v{font-size:20px;font-weight:700}
+.frow[data-c="1"]{cursor:pointer}
+.list{padding:0;gap:0;overflow:hidden}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:20;display:none;align-items:flex-end;justify-content:center}
+.ov.on{display:flex}
+.sheet{background:var(--overlay);width:100%;max-width:430px;max-height:88vh;overflow:auto;border-radius:24px 24px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.sheet h3{margin:0;font-size:22px;font-weight:600}
+.sheet .acts{display:flex;gap:10px}
+.sheet .acts .btn{flex:1}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));max-width:398px;margin:0 auto;background:var(--overlay);border:1px solid var(--hair-strong);border-radius:14px;padding:12px 14px;font-size:14px;z-index:30;display:none}
+.toast.on{display:block}
+.perm{display:flex;gap:10px;align-items:center;font-size:14px;min-height:36px}
+.perm::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.tag{font-size:11px;color:var(--t3)}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1 id="title">Appareil</h1>
+    <p id="subtitle"></p>
+    <span class="proto">Maquette · données fictives · aucune permission réelle</span>
+  </header>
+  <main>
+    <!-- ============ VUE 1 : APPAREIL ============ -->
+    <section class="view on" id="v-dev" aria-labelledby="title"></section>
+    <!-- ============ VUE 2 : SOURCES ============ -->
+    <section class="view" id="v-src"></section>
+    <!-- ============ VUE 3 : DOSSIER FUSIONNÉ ============ -->
+    <section class="view" id="v-fus"></section>
+
+    <details class="demo" id="demo">
+      <summary>Panneau de démo (hors produit)</summary>
+      <div class="in">
+        <label class="cap" for="scn">Scénario de l'appareil</label>
+        <select id="scn"></select>
+        <label class="chk"><input type="checkbox" id="failNext"> La prochaine synchronisation échoue</label>
+        <label class="chk"><input type="checkbox" id="hcInstalled" checked> Health Connect est installé sur ce téléphone</label>
+        <button class="btn" id="resetAll">Réinitialiser la maquette</button>
+        <p class="cap">L'horloge de la maquette est fixée au 1 déc. 2026, 08:12. Les réglages simulés sont gardés dans ce navigateur uniquement (localStorage), jamais envoyés.</p>
+      </div>
+    </details>
+  </main>
+</div>
+
+<nav class="nav" aria-label="Sections">
+  <div role="tablist">
+    <button role="tab" id="t-dev" aria-selected="true" data-v="dev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="3"/><path d="M9 7h6M9 17h6"/></svg>Appareil</button>
+    <button role="tab" id="t-src" aria-selected="false" data-v="src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Sources</button>
+    <button role="tab" id="t-fus" aria-selected="false" data-v="fus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg>Dossier</button>
+  </div>
+</nav>
+
+<div class="ov" id="ov" role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+"use strict";
+/* ---------- Horloge fictive : minutes depuis le 1 déc. 00:00 (négatif = veille) ---------- */
+var NOW = 8*60+12;
+function hm(m){var d=0;while(m<0){m+=1440;d--;}m=m%1440;return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");}
+function dayWord(m){return m<0?" (hier)":"";}
+function ago(m){var d=NOW-m;if(d<1)return "à l'instant";if(d<60)return "il y a "+d+" min";var h=Math.floor(d/60);if(h<24)return "il y a "+h+" h "+String(d%60).padStart(2,"0");return "il y a "+Math.floor(h/24)+" j";}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+
+/* ---------- Scénarios appareil (fictifs) ---------- */
+var SCN = {
+  ok:      {n:"Connectée · nuit détectée",         conn:"live",    bonded:true,  bat:76,   last:7*60+44, thru:7*60+42, night:[22*60+50-1440,6*60+48], err:null},
+  nonight: {n:"Synchronisée · aucune nuit détectée",conn:"live",   bonded:true,  bat:76,   last:7*60+44, thru:2*60+10, night:null, err:null},
+  stale:   {n:"Synchronisée · données anciennes",   conn:"live",   bonded:true,  bat:41,   last:7*60+44, thru:21*60+3-1440, night:null, err:null},
+  offline: {n:"Sangle non connectée",               conn:"offline",bonded:true,  bat:null, last:7*60+44, thru:7*60+42, night:[22*60+50-1440,6*60+48], err:null},
+  never:   {n:"Jamais synchronisée",                conn:"live",   bonded:true,  bat:90,   last:null,    thru:null,    night:null, err:null},
+  error:   {n:"Dernière synchro en erreur",         conn:"live",   bonded:true,  bat:76,   last:7*60+44, thru:7*60+42, night:[22*60+50-1440,6*60+48], err:"Connexion perdue pendant le transfert. Rapprochez le téléphone de la sangle puis réessayez."},
+  pairing: {n:"Appairage en cours",                 conn:"live",   bonded:false, bat:null, last:null,    thru:null,    night:null, err:null},
+  nobat:   {n:"Batterie non rapportée",             conn:"live",   bonded:true,  bat:null, last:7*60+44, thru:7*60+42, night:[22*60+50-1440,6*60+48], err:null}
+};
+
+/* ---------- État ---------- */
+var S;
+function fresh(){return {
+  scn:"ok", dev:null, syncing:false, chunks:0,
+  hc:{installed:true, perm:false, imported:false, days:0, workouts:0, auto:false, hours:12, last:0, wb:false, wperm:false},
+  ap:{imported:false, days:0, workouts:0, to:null},
+  wh:{days:412, workouts:38},
+  fday:1
+};}
+function load(){
+  var s=fresh();
+  try{var j=localStorage.getItem("noop-proto-integrations");if(j){var o=JSON.parse(j);for(var k in o)s[k]=o[k];}}catch(e){}
+  s.dev=JSON.parse(JSON.stringify(SCN[s.scn]||SCN.ok));s.syncing=false;return s;
+}
+function save(){try{var c=JSON.parse(JSON.stringify(S));delete c.dev;delete c.syncing;delete c.chunks;localStorage.setItem("noop-proto-integrations",JSON.stringify(c));}catch(e){}}
+S=load();
+function setScn(k){S.scn=k;S.dev=JSON.parse(JSON.stringify(SCN[k]));S.syncing=false;save();render();}
+
+/* ---------- Statut de sync : fonction pure (miroir du tableau §4.1 B du board) ---------- */
+function nightStatus(d){
+  var tone,l1,l2,l3="";
+  var nightTxt=d.night?("Nuit "+hm(d.night[0])+"–"+hm(d.night[1])+" détectée"):null;
+  if(S.syncing){return {tone:"acc",pulse:true,pill:"En cours",l1:"Synchronisation en cours…",l2:S.chunks+" paquets reçus"};}
+  if(d.err){return {tone:"crit",pill:"Échec",l1:"Synchronisation échouée",l2:d.err};}
+  if(d.conn!=="live"){return {tone:"",pill:"Hors ligne",l1:"Sangle non connectée",l2:d.last==null?"Dernière synchronisation : jamais":"Dernière synchronisation terminée à "+hm(d.last)+" ("+ago(d.last)+")"};}
+  if(!d.bonded){return {tone:"warn",pill:"Appairage",l1:"Finalisation de l'appairage…",l2:"La synchronisation reste indisponible tant que l'appairage n'est pas terminé."};}
+  if(d.last==null){return {tone:"",pill:"Aucune",l1:"Pas encore de synchronisation terminée",l2:"Gardez la sangle à proximité et ouvrez NOOP."};}
+  if(!d.night){
+    if(d.thru!=null&&d.last-d.thru>120){return {tone:"warn",pill:"Données anciennes",l1:"Synchronisée à "+hm(d.last),l2:"Les données s'arrêtent à "+hm(d.thru)+dayWord(d.thru)+". Aucune nuit détectée."};}
+    return {tone:"warn",pill:"Pas de nuit",l1:"Synchronisée à "+hm(d.last),l2:"Aucune nuit détectée pour l'instant. Les données vont jusqu'à "+hm(d.thru)+"."};
+  }
+  return {tone:"pos",pill:"Nuit détectée",l1:"Synchronisée à "+hm(d.last)+" ("+ago(d.last)+")",l2:nightTxt+" · données jusqu'à "+hm(d.thru)};
+}
+function canSync(d){return d.conn==="live"&&d.bonded&&!S.syncing;}
+
+/* ---------- Synchroniser maintenant (simulation) ---------- */
+var syncTimer=null;
+function syncNow(){
+  var d=S.dev; if(!canSync(d))return;
+  S.syncing=true;S.chunks=0;d.err=null;render();
+  var n=0;
+  syncTimer=setInterval(function(){
+    n++;S.chunks+=17+n*3;
+    if(n<4){render();return;}
+    clearInterval(syncTimer);S.syncing=false;
+    if(document.getElementById("failNext").checked){
+      document.getElementById("failNext").checked=false;
+      d.err="Connexion perdue pendant le transfert. Rapprochez le téléphone de la sangle puis réessayez.";
+      toast("Synchronisation échouée. Aucune donnée n'est déclarée à jour.");
+    }else{
+      NOW+=2;d.last=NOW;d.thru=NOW-3;d.err=null;
+      if(!d.night&&d.thru>5*60){d.night=[22*60+50-1440,6*60+48];}
+      toast("Synchronisation terminée à "+hm(d.last)+". Données jusqu'à "+hm(d.thru)+".");
+    }
+    render();
+  },700);
+  render();
+}
+
+/* ---------- Rendu : VUE APPAREIL ---------- */
+function renderDev(){
+  var d=S.dev, st=nightStatus(d), live=d.conn==="live"&&d.bonded;
+  var connPill = d.conn!=="live" ? '<span class="pill"><i></i>Hors ligne</span>'
+               : !d.bonded ? '<span class="pill warn pulse"><i></i>Appairage</span>'
+               : '<span class="pill pos pulse"><i></i>Active · Live</span>';
+  var bat = d.bat==null ? '<span class="cap">Batterie : — <span class="tag">(non rapportée : jamais 0 %)</span></span>'
+        : '<div class="row" role="img" aria-label="Batterie '+d.bat+' pour cent"><span class="cap">Batterie</span><div class="bar sp"><span style="width:'+d.bat+'%"></span></div><span class="num sub">'+d.bat+' %</span></div>';
+  var seen = d.conn==="live" ? "Connectée maintenant" : "Vu pour la dernière fois : "+(d.last==null?"jamais":ago(d.last));
+  var btn;
+  if(S.syncing){btn='<button class="btn" disabled>Synchronisation en cours…</button>';}
+  else if(canSync(d)){btn='<button class="btn pri" data-a="sync">Synchroniser maintenant</button>';}
+  else{btn='<div class="help"><span aria-hidden="true">ⓘ</span><span>'+(d.conn!=="live"?"Connectez la sangle (Bluetooth, à portée) pour pouvoir synchroniser.":"Terminez l'appairage pour pouvoir synchroniser.")+"</span></div>";}
+  var errBlock = d.err&&!S.syncing ? '<div class="help c" role="alert"><span aria-hidden="true">!</span><span>'+esc(d.err)+'</span></div>' : "";
+  var retry = d.err&&canSync(d) ? '' : '';
+  return ''
+  +'<div class="card hero" aria-label="Appareil actif">'
+    +'<div class="row"><div class="sp"><h2>WHOOP 4.0</h2><div class="sub">Sangle principale · FW 41.16.0 <span class="tag">(fictif)</span></div></div>'+connPill+'</div>'
+    +bat
+    +'<div class="cap">'+seen+'</div>'
+    +'<button class="btn" data-a="menu" style="min-height:48px">Actions de l\'appareil ⋮</button>'
+  +'</div>'
+  +'<div class="card" aria-labelledby="sync-h">'
+    +'<div class="row"><p class="over sp" id="sync-h">Synchronisation</p><span class="pill '+st.tone+(st.pulse?' pulse':'')+'"><i></i>'+st.pill+'</span></div>'
+    +'<div class="body">'+esc(st.l1)+'</div>'
+    +'<div class="sub">'+esc(st.l2)+'</div>'
+    +'<dl class="kv" style="margin:0">'
+      +'<dt>Dernière synchro terminée</dt><dd class="num">'+(d.last==null?"jamais":hm(d.last))+'</dd>'
+      +'<dt>Données réellement jusqu\'à</dt><dd class="num">'+(d.thru==null?"—":hm(d.thru)+dayWord(d.thru))+'</dd>'
+      +'<dt>Nuit détectée</dt><dd class="num">'+(d.night?hm(d.night[0])+"–"+hm(d.night[1]):"aucune")+'</dd>'
+      +'<p class="n">Ce sont trois faits distincts : l\'heure de fin d\'un transfert ne prouve ni que les données sont à jour, ni qu\'une nuit a été trouvée.</p>'
+    +'</dl>'
+    +errBlock+btn
+  +'</div>'
+  +'<div class="card"><p class="over">Ce que cet appareil enregistre</p>'
+    +'<div class="sub">Fréquence cardiaque · VFC · Temp. cutanée* · Fréq. respiratoire* · Sommeil · Effort · Batterie</div>'
+    +'<div class="cap">* estimation sur l\'appareil. Pas de SpO₂ en % depuis la sangle ; pas de pas via Bluetooth sur une 4.0.</div></div>'
+  +'<div class="card"><button class="btn" data-a="add">Ajouter un appareil</button>'
+    +'<div class="cap">WHOOP est la bande principale de NOOP. Les autres capteurs de FC sont une addition en développement : FC et VFC en direct, sans sommeil ni récupération.</div></div>';
+}
+
+/* ---------- Rendu : VUE SOURCES ---------- */
+function permPill(on){return on?'<span class="pill pos"><i></i>Autorisée (lecture)</span>':'<span class="pill warn"><i></i>Non autorisée</span>';}
+function renderSrc(){
+  var h=S.hc, a=S.ap, w=S.wh;
+  var hasHc=h.imported;
+  var out='';
+  /* WHOOP */
+  out+='<div class="card"><div class="row"><h2 class="sp">WHOOP · historique et sangle</h2><span class="pill pos"><i></i>Sur ce téléphone</span></div>'
+    +'<div class="sub">Sangle en Bluetooth direct : pas de compte, pas de cloud. L\'historique d\'export (.zip) est importé une fois.</div>'
+    +'<div class="cap num">'+w.days+' jours · '+w.workouts+' séances stockées <span class="tag">(fictif)</span></div>'
+    +'<div class="cap">État de la connexion : onglet Appareil. Aucune autorisation Android n\'est demandée ici.</div></div>';
+
+  /* Health Connect */
+  out+='<div class="card" id="hc"><div class="row"><h2 class="sp">Health Connect</h2></div>';
+  if(!h.installed){
+    out+='<div class="help w"><span aria-hidden="true">!</span><span>Health Connect n\'est pas installé sur ce téléphone. Installez-le depuis Google Play puis revenez ici.</span></div>';
+  }else{
+    out+='<div class="row" style="flex-wrap:wrap"><span class="cap">Autorisation</span>'+permPill(h.perm)
+      +'<span class="cap">Données</span>'+(hasHc?'<span class="pill acc"><i></i>Importé</span>':'<span class="pill"><i></i>Rien d\'importé</span>')+'</div>';
+    out+='<div class="sub">Lit pas, FC, VFC, sommeil, SpO₂, poids et séances dans Health Connect, sans fichier. Ne remplace jamais des données WHOOP plus riches.</div>';
+    if(hasHc){out+='<div class="cap num">'+h.days+' jours · '+h.workouts+' séances importés <span class="tag">(fictif)</span></div>';}
+    out+='<button class="btn pri" data-a="hc-import">'+(h.perm?'Importer depuis Health Connect':'Autoriser et importer…')+'</button>';
+    out+='<hr>'
+      +'<div class="sw"><div class="t"><b>Vérifier périodiquement</b><span>À l\'ouverture de NOOP, si le délai ci-dessous est dépassé. Pas de tâche en arrière-plan : si vous n\'ouvrez pas NOOP, rien n\'est lu.</span></div><input type="checkbox" class="tg" id="hc-auto" '+(h.auto?'checked':'')+' aria-label="Vérifier Health Connect à l\'ouverture de NOOP"></div>';
+    if(h.auto){
+      out+='<div class="row"><span class="cap">Délai</span><div class="seg sp" role="group" aria-label="Délai">'
+        +[6,12,24].map(function(x){return '<button aria-pressed="'+(h.hours===x)+'" data-a="hc-h" data-h="'+x+'">'+x+' h</button>';}).join("")+'</div></div>'
+        +'<div class="cap">Dernier import : '+(h.last?ago(h.last)+' ('+hm(h.last)+')':'pas encore')+'</div>';
+    }
+    out+='<hr>'
+      +'<div class="sw"><div class="t"><b>Partager en retour vers Health Connect</b><span>Désactivé par défaut. Seules les valeurs d\'origine capteur de la sangle sont écrites ; importées, inconnues et anciennes sont exclues.</span></div><input type="checkbox" class="tg" id="hc-wb" '+(h.wb?'checked':'')+' aria-label="Partager en retour vers Health Connect"></div>';
+    out+='<div class="cap">Écriture : '+(h.wb&&h.wperm?'<b>autorisée</b>':'non autorisée')+'</div>';
+    if(h.perm||h.wperm){out+='<button class="btn" data-a="hc-manage">Gérer les autorisations dans Health Connect (simulé)</button>';}
+  }
+  out+='</div>';
+
+  /* Apple Santé */
+  out+='<div class="card" id="ap"><div class="row"><h2 class="sp">Apple Santé · import de fichier</h2>'
+    +(a.imported?'<span class="pill acc"><i></i>Importé</span>':'<span class="pill"><i></i>Rien d\'importé</span>')+'</div>'
+    +'<div class="sub">Sur Android, Apple Santé n\'est pas une connexion : vous choisissez un export <b>.zip</b> fait sur un iPhone (Santé → votre photo → Exporter toutes les données de santé).</div>'
+    +'<div class="help"><span aria-hidden="true">ⓘ</span><span>Pas d\'autorisation, pas de synchro : l\'import est un instantané. Les jours postérieurs à l\'export n\'existent pas dans NOOP tant que vous n\'importez pas un nouvel export.</span></div>';
+  if(a.imported){out+='<div class="cap num">'+a.days+' jours · '+a.workouts+' séances · jusqu\'au '+esc(a.to)+' <span class="tag">(fictif)</span></div>';}
+  out+='<button class="btn pri" data-a="ap-import">Choisir un export Apple Santé…</button>';
+  if(a.imported){out+='<button class="btn dng" data-a="ap-del">Retirer les données importées</button>';}
+  out+='</div>';
+  out+='<p class="cap" style="padding:0 4px">Ces sources restent séparées ici. Elles ne sont comparées et fusionnées que dans l\'onglet Dossier.</p>';
+  return out;
+}
+
+/* ---------- Dossier fusionné ---------- */
+/* Valeurs fictives par jour et par source. Tolérances = MetricArbitrationPolicy.tolerance (réelles). */
+var MET=[
+ {k:"rhr",  l:"FC de repos",   u:" bpm", tol:{a:3,m:8,pc:false}, order:["whoop","hc","ap"], r:{whoop:"capteur direct",hc:"agrégat téléphone",ap:"agrégat téléphone"}},
+ {k:"hrv",  l:"VFC",           u:" ms",  tol:{a:8,m:20,pc:false},order:["whoop","hc","ap"], r:{whoop:"capteur direct",hc:"agrégat téléphone",ap:"agrégat téléphone"}},
+ {k:"spo2", l:"SpO₂",          u:" %",   tol:{a:2,m:4,pc:false}, order:["hc","ap"],         r:{hc:"agrégat téléphone",ap:"agrégat téléphone"}},
+ {k:"sleep",l:"Sommeil",       u:"dur",  tol:{a:20,m:60,pc:false},order:["whoop","hc","ap"],r:{whoop:"meilleur stager",hc:"tranches de sommeil téléphone",ap:"tranches de sommeil téléphone"}},
+ {k:"steps",l:"Pas",           u:"int",  tol:{a:.10,m:.30,pc:true},order:["hc","ap","whoop"],r:{hc:"compte directement",ap:"compte directement",whoop:"estimation de pas"}}
+];
+var VAL={
+ 1:{rhr:{whoop:52,hc:54},hrv:{whoop:68,hc:61},spo2:{hc:96},sleep:{whoop:442,hc:395},steps:{hc:6420,whoop:5100}},
+ 0:{rhr:{whoop:51,hc:55,ap:63},hrv:{whoop:71,hc:64,ap:50},spo2:{hc:97,ap:96},sleep:{whoop:455,hc:430,ap:428},steps:{hc:9210,ap:9480,whoop:7600}}
+};
+var SRCN={whoop:"WHOOP (sangle)",hc:"Health Connect",ap:"Apple Santé (import)"};
+function fmt(m,v){if(m.u==="dur"){return Math.floor(v/60)+" h "+String(Math.round(v%60)).padStart(2,"0");}if(m.u==="int"){return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g," ");}return Math.round(v)+m.u;}
+function included(){
+  var inc={whoop:true};
+  if(S.hc.installed&&S.hc.perm&&S.hc.imported)inc.hc=true;
+  if(S.ap.imported)inc.ap=true;
+  return inc;
+}
+function resolveAll(day){
+  var inc=included(), rows=[], srcs={};
+  MET.forEach(function(m){
+    var vals=(VAL[day]||{})[m.k]||{}, con=[];
+    m.order.forEach(function(s){if(inc[s]&&vals[s]!=null){con.push({s:s,v:vals[s]});srcs[s]=1;}});
+    if(!con.length)return;
+    var win=con[0], st="SINGLE";
+    if(con.length>1){
+      st="AGREE";
+      con.slice(1).forEach(function(c){
+        var dlt=Math.abs(c.v-win.v), ae=m.tol.pc?m.tol.a*win.v:m.tol.a, me=m.tol.pc?m.tol.m*win.v:m.tol.m;
+        var s=dlt<=ae?"AGREE":dlt<=me?"MINOR":"CONFLICT";
+        if(s==="CONFLICT"||(s==="MINOR"&&st==="AGREE"))st=s;
+      });
+    }
+    rows.push({m:m,con:con,win:win,st:st});
+  });
+  return {rows:rows,n:Object.keys(srcs).length,srcs:srcs};
+}
+function renderFus(){
+  var day=S.fday, R=resolveAll(day), multi=R.n>1;
+  var dayLbl=day===1?"Aujourd'hui · 1 déc.":"28 nov.";
+  var o='<div class="seg" role="group" aria-label="Jour">'
+    +'<button aria-pressed="'+(day===1)+'" data-a="fday" data-d="1">1 déc.</button><button aria-pressed="'+(day===0)+'" data-a="fday" data-d="0">28 nov.</button></div>';
+  /* provenance : qui contribue ? */
+  var inc=included();
+  o+='<div class="card"><p class="over">Sources prises en compte</p>'
+    +'<div class="row" style="flex-wrap:wrap;gap:6px">'
+    +'<span class="pill pos"><i></i>WHOOP</span>'
+    +(inc.hc?'<span class="pill pos"><i></i>Health Connect</span>':'<span class="pill"><i></i>Health Connect : '+(!S.hc.installed?'absent':!S.hc.perm?'non autorisé':'rien importé')+'</span>')
+    +(inc.ap?'<span class="pill acc"><i></i>Apple Santé</span>':'<span class="pill"><i></i>Apple Santé : rien importé</span>')
+    +'</div>'
+    +(inc.ap&&day===1?'<div class="help w"><span aria-hidden="true">!</span><span>L\'import Apple Santé s\'arrête au '+esc(S.ap.to)+' : aucune valeur Apple pour aujourd\'hui. Choisissez le 28 nov. pour la voir.</span></div>':'')
+    +'<div class="cap">Modifiez ces états dans l\'onglet Sources : le dossier se recalcule.</div></div>';
+
+  if(!R.rows.length){
+    o+='<div class="card"><h2>Rien à fusionner pour ce jour</h2><div class="sub">Aucune des sources actives n\'a de valeur pour le '+dayLbl+'.</div></div>';
+  }else{
+    o+='<div class="cap" style="padding:0 4px">'+dayLbl+' · '+(multi?'meilleur signal par métrique, '+R.n+' sources.':'votre dossier, sur ce téléphone.')+' Tout reste sur cet appareil.</div>';
+    o+='<div class="card list">';
+    R.rows.forEach(function(r,i){
+      var m=r.m, w=r.win, other=r.con[1];
+      var prov='';
+      if(multi){
+        prov+='<div class="top2" style="flex-wrap:wrap"><span class="src use">de '+SRCN[w.s]+'</span><span class="cap">'+m.r[w.s]+'</span></div>';
+        if(r.st==="AGREE"&&other)prov+='<div class="cap">'+SRCN[other.s]+' concorde : '+fmt(m,other.v)+'</div>';
+        if(r.st==="MINOR"&&other)prov+='<div class="top2"><span class="pill">Diffère légèrement</span><span class="cap">'+SRCN[other.s]+' : '+fmt(m,other.v)+'</span></div>';
+        if(r.st==="CONFLICT"&&other)prov+='<div class="top2"><span class="pill warn">Sources divergentes</span><span class="cap">'+SRCN[other.s]+' indique '+fmt(m,other.v)+' · Comparer ›</span></div>';
+      }
+      o+='<button class="frow" data-c="'+(r.st==="CONFLICT"?1:0)+'" data-a="cmp" data-i="'+i+'" '+(r.st==="CONFLICT"?'':'tabindex="-1" style="cursor:default"')+'>'
+        +'<div class="top2"><span class="sp body" style="font-weight:600">'+m.l+'</span><span class="v num">'+fmt(m,w.v)+'</span></div>'+prov+'</button>';
+    });
+    o+='</div>';
+  }
+  o+='<div class="help"><span aria-hidden="true">🔒</span><span>Fusionné sur ce téléphone. Rien n\'en sort : ni compte, ni cloud.</span></div>'
+    +'<div class="cap" style="padding:0 4px">NOOP choisit le nombre de meilleure source et montre d\'où il vient. C\'est pour le bien-être et la curiosité, pas un diagnostic ni un avis médical. Une source « de meilleure confiance » pour une métrique ne dit pas que les autres ont tort.</div>';
+  window.__R=R;
+  return o;
+}
+
+/* ---------- Feuilles / dialogues ---------- */
+function sheet(html){document.getElementById("sheet").innerHTML=html;document.getElementById("ov").classList.add("on");var f=document.querySelector("#sheet button");if(f)f.focus();}
+function closeSheet(){document.getElementById("ov").classList.remove("on");}
+function toast(t){var e=document.getElementById("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(function(){e.classList.remove("on");},4200);}
+
+var HC_READ=["Pas","Fréquence cardiaque","Variabilité de la FC","Sommeil","Saturation en oxygène","Poids","Séances d'exercice"];
+function permSheet(kind,after){
+  var read=kind==="read";
+  var list=(read?HC_READ:["Écrire : FC, VFC, SpO₂, sommeil, température","Écrire : séances d'exercice et distance"]);
+  sheet('<p class="over">Simulation de la fenêtre système · aucune vraie permission</p>'
+    +'<h3>Autoriser NOOP à '+(read?'lire':'écrire')+' dans Health Connect ?</h3>'
+    +list.map(function(x){return '<div class="perm">'+x+'</div>';}).join("")
+    +'<div class="cap">'+(read?'NOOP lit ces données puis les garde sur ce téléphone. Rien n\'est envoyé.':'Seules les valeurs d\'origine capteur de la sangle seraient écrites. Refuser laisse le partage désactivé.')+'</div>'
+    +'<div class="acts"><button class="btn" data-a="perm-no">Refuser</button><button class="btn pri" data-a="perm-yes">Autoriser</button></div>');
+  permSheet.cb=after;
+}
+
+function doHcImport(){
+  toast("Import Health Connect (simulé)…");
+  setTimeout(function(){
+    S.hc.imported=true;S.hc.days=87;S.hc.workouts=14;S.hc.last=NOW;save();render();
+    toast("Health Connect : 87 jours et 14 séances importés (fictif).");
+  },700);
+}
+
+/* ---------- Actions ---------- */
+document.addEventListener("click",function(e){
+  var t=e.target.closest("[data-a]"); if(!t)return;
+  var a=t.getAttribute("data-a");
+  switch(a){
+   case "sync": syncNow(); break;
+   case "menu": sheet('<h3>Actions de WHOOP 4.0</h3><div class="sub">Menu de l\'écran Appareils existant. Maquette : actions non exécutées.</div>'
+        +'<button class="btn" data-a="close">Renommer</button><button class="btn dng" data-a="forget">Retirer cet appareil…</button><button class="btn" data-a="close">Fermer</button>'); break;
+   case "forget": sheet('<h3>Retirer cet appareil ?</h3><div class="sub">NOOP cessera de s\'y connecter. Les données enregistrées sont conservées ; vous pourrez le rajouter.</div><div class="acts"><button class="btn" data-a="close">Annuler</button><button class="btn dng" data-a="forget-ok">Retirer</button></div>'); break;
+   case "forget-ok": closeSheet(); toast("Maquette : rien n'a été retiré."); break;
+   case "add": sheet('<h3>Ajouter un appareil</h3><div class="sub">Assistant à étapes existant (famille WHOOP · capteur de FC). Non reproduit dans cette maquette.</div><button class="btn" data-a="close">Fermer</button>'); break;
+   case "close": closeSheet(); break;
+   case "hc-import":
+     if(S.hc.perm){doHcImport();}else{permSheet("read",function(ok){if(ok){S.hc.perm=true;save();render();doHcImport();}else{toast("Accès Health Connect non accordé. Rien n'a été lu.");}});}
+     break;
+   case "perm-yes": closeSheet(); if(permSheet.cb)permSheet.cb(true); break;
+   case "perm-no": closeSheet(); if(permSheet.cb)permSheet.cb(false); break;
+   case "hc-h": S.hc.hours=+t.getAttribute("data-h");save();render(); break;
+   case "hc-manage": sheet('<h3>Gérer dans Health Connect</h3><div class="sub">Sur Android, la révocation se fait dans les réglages système de Health Connect, pas dans NOOP. Simulation : cela retire les autorisations.</div><div class="acts"><button class="btn" data-a="close">Annuler</button><button class="btn dng" data-a="hc-revoke">Tout retirer</button></div>'); break;
+   case "hc-revoke": S.hc.perm=false;S.hc.wperm=false;S.hc.wb=false;S.hc.auto=false;save();closeSheet();render();toast("Autorisations retirées (simulé). Les données déjà importées restent sur ce téléphone."); break;
+   case "ap-import": sheet('<p class="over">Simulation du sélecteur de fichiers</p><h3>Choisir un fichier</h3><div class="sub">Aucun fichier réel n\'est lu. Choisissez un export fictif :</div>'
+        +'<button class="btn pri" data-a="ap-file">export.zip · Apple Santé · jusqu\'au 28 nov. 2026</button><button class="btn" data-a="ap-bad">notes.txt · fichier non reconnu</button><button class="btn" data-a="close">Annuler</button>'); break;
+   case "ap-file": closeSheet(); toast("Import Apple Santé (simulé)…"); setTimeout(function(){S.ap={imported:true,days:640,workouts:92,to:"28 nov. 2026"};save();render();toast("Apple Santé : 640 jours et 92 séances importés (fictif).");},700); break;
+   case "ap-bad": closeSheet(); toast("Import échoué : fichier non reconnu comme export Apple Santé. Rien n'a été modifié."); break;
+   case "ap-del": sheet('<h3>Retirer les données Apple Santé importées ?</h3><div class="sub">Cela supprime définitivement tout ce qui a été importé d\'Apple Santé : FC, VFC, sommeil, pas, séances… Les données de votre sangle ne sont pas touchées. Action irréversible.</div><div class="acts"><button class="btn" data-a="close">Annuler</button><button class="btn dng" data-a="ap-del-ok">Retirer</button></div>'); break;
+   case "ap-del-ok": S.ap={imported:false,days:0,workouts:0,to:null};save();closeSheet();render();toast("Données Apple Santé importées retirées."); break;
+   case "fday": S.fday=+t.getAttribute("data-d");save();render(); break;
+   case "cmp": if(t.getAttribute("data-c")==="1"){compare(+t.getAttribute("data-i"));} break;
+  }
+});
+document.addEventListener("change",function(e){
+  var t=e.target;
+  if(t.id==="hc-auto"){
+    S.hc.auto=t.checked;save();
+    if(t.checked&&!S.hc.perm){permSheet("read",function(ok){if(ok){S.hc.perm=true;save();render();doHcImport();}else{S.hc.auto=false;save();render();toast("Accès non accordé : la vérification périodique reste désactivée.");}});}
+    else if(t.checked){doHcImport();}
+    render();
+  }
+  if(t.id==="hc-wb"){
+    if(t.checked){
+      S.hc.wb=true;save();
+      permSheet("write",function(ok){if(ok){S.hc.wperm=true;S.hc.wb=true;toast("Partage activé : seules les valeurs capteur de la sangle sont écrites.");}else{S.hc.wb=false;S.hc.wperm=false;toast("Accès en écriture non accordé : le partage est resté désactivé.");}save();render();});
+    }else{S.hc.wb=false;save();render();toast("Partage désactivé. Rien de nouveau n'est écrit.");}
+    render();
+  }
+  if(t.id==="hcInstalled"){S.hc.installed=t.checked;save();render();}
+  if(t.id==="scn"){setScn(t.value);}
+});
+document.getElementById("ov").addEventListener("click",function(e){if(e.target.id==="ov")closeSheet();});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closeSheet();});
+document.getElementById("resetAll").addEventListener("click",function(){try{localStorage.removeItem("noop-proto-integrations");}catch(e){}S=fresh();S.dev=JSON.parse(JSON.stringify(SCN.ok));NOW=8*60+12;document.getElementById("hcInstalled").checked=true;document.getElementById("scn").value="ok";render();toast("Maquette réinitialisée.");});
+
+function compare(i){
+  var r=window.__R.rows[i], m=r.m;
+  sheet('<p class="over">Sources divergentes</p><h3>'+m.l+'</h3>'
+   +'<div class="sub">Vos sources indiquent des nombres différents. Voici chacune, et celle que NOOP affiche.</div>'
+   +r.con.map(function(c,j){return '<div class="row" style="padding:10px 0;border-top:1px solid var(--hair)"><div class="sp"><span class="src '+(j===0?'use':'')+'">'+SRCN[c.s]+'</span> '+(j===0?'<span class="pill acc">Utilisée</span>':'')+'<div class="cap">'+m.r[c.s]+'</div></div><span class="num" style="font-size:18px;font-weight:700;color:'+(j===0?'var(--t1)':'var(--t2)')+'">'+fmt(m,c.v)+'</span></div>';}).join("")
+   +'<div class="help"><span aria-hidden="true">ⓘ</span><span>NOOP affiche la lecture de '+SRCN[r.win.s]+' car elle est '+m.r[r.win.s]+' pour cette métrique : une source de meilleure confiance ici, pas un verdict disant que les autres ont tort.</span></div>'
+   +'<button class="btn" data-a="close">Terminé</button>');
+}
+
+/* ---------- Navigation + rendu ---------- */
+var VIEWS={dev:["Appareil","Connexion, batterie et dernière synchronisation de votre sangle."],src:["Sources","Health Connect et Apple Santé, séparés. Tout reste sur ce téléphone."],fus:["Dossier fusionné","Meilleur signal par métrique, avec sa provenance."]};
+var cur="dev";
+function show(v){cur=v;render();window.scrollTo(0,0);}
+document.querySelectorAll(".nav button").forEach(function(b){b.addEventListener("click",function(){show(b.getAttribute("data-v"));});});
+function render(){
+  ["dev","src","fus"].forEach(function(k){
+    document.getElementById("v-"+k).classList.toggle("on",k===cur);
+    document.getElementById("t-"+k).setAttribute("aria-selected",k===cur);
+  });
+  document.getElementById("title").textContent=VIEWS[cur][0];
+  document.getElementById("subtitle").textContent=VIEWS[cur][1];
+  var el=document.getElementById("v-"+cur);
+  el.innerHTML = cur==="dev"?renderDev():cur==="src"?renderSrc():renderFus();
+  document.getElementById("hcInstalled").checked=S.hc.installed;
+}
+var sel=document.getElementById("scn");
+Object.keys(SCN).forEach(function(k){var o=document.createElement("option");o.value=k;o.textContent=SCN[k].n;sel.appendChild(o);});
+sel.value=S.scn;
+render();
+})();
+</script>
+</body>
+</html>

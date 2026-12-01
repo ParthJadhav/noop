@@ -8,6 +8,7 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.activity.result.PickVisualMediaRequest
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BugReport
@@ -63,6 +65,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -316,6 +319,18 @@ class ProfileStore(private val prefs: SharedPreferences) {
     }
 }
 
+// MARK: - Settings categories
+
+private enum class SettingsArea(val title: String, val description: String, val icon: ImageVector) {
+    PROFILE("Profile and units", "Your profile and how measurements are shown.", Icons.Outlined.Person),
+    APPEARANCE("Appearance", "Theme, chart colors, and app icon.", Icons.Filled.Palette),
+    DEVICE("Strap", "Connection and background sync for your WHOOP strap.", Icons.Filled.Sensors),
+    HEALTH("Health", "Optional wellness features and your Charge baseline.", Icons.Filled.Favorite),
+    DATA("Data and backups", "Import, export, and protect your NOOP history.", Icons.Filled.Storage),
+    ADVANCED("Advanced tools", "Diagnostics, experiments, and developer tools.", Icons.Filled.BugReport),
+    ABOUT("About NOOP", "Version, help, and how NOOP works.", Icons.Filled.Info),
+}
+
 // MARK: - Screen
 
 @Composable
@@ -326,6 +341,8 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var selectedArea by remember { mutableStateOf<SettingsArea?>(null) }
+    BackHandler(enabled = selectedArea != null) { selectedArea = null }
     val live by vm.live.collectAsStateWithLifecycle()
 
     // The profile store is stable for the lifetime of this screen; a version counter
@@ -558,8 +575,18 @@ fun SettingsScreen(
     }
 
     ScreenScaffold(
-        title = tr("Settings"),
-        subtitle = tr("Your numbers, your strap, and how NOOP works. All on this phone."),
+        title = tr(selectedArea?.title ?: "Settings"),
+        subtitle = selectedArea?.let { tr(it.description) }
+            ?: tr("Your health data, organized by what you want to change."),
+        leading = if (selectedArea == null) null else {{
+            IconButton(onClick = { selectedArea = null }) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = tr("Back to settings"),
+                    tint = Palette.textPrimary,
+                )
+            }
+        }},
         // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the static time-of-day sky settles
         // into the theme canvas behind the top of the list, exactly like the liquid Today. This is a long,
         // scroll-heavy list with NO hero gauge, so the liquid finish here is just the sky + liquidPress on
@@ -571,6 +598,19 @@ fun SettingsScreen(
         // (SharedPreferences is not observable; `mutate` bumps `rev` after each write).
         @Suppress("UNUSED_VARIABLE") val tick = rev
 
+        if (selectedArea == null) {
+            SettingsHome(
+                onSelect = { area ->
+                    selectedArea = area
+                    if (area == SettingsArea.ADVANCED && !advancedOpen) {
+                        advancedOpen = true
+                        SettingsDisclosurePrefs.write(NoopPrefs.of(context), true)
+                    }
+                },
+            )
+        }
+
+        if (selectedArea == SettingsArea.PROFILE) {
         // --- Profile photo (optional, on-device) ---
         // Split into its own section ahead of the body-numbers Profile card, mirroring the iOS
         // SettingsView `profilePhotoCard` (person.crop.circle, the offline blurb). A large avatar + a
@@ -886,6 +926,9 @@ fun SettingsScreen(
             }
         }
 
+        }
+
+        if (selectedArea == SettingsArea.APPEARANCE) {
         // --- Appearance (Theme) ---
         SettingsSection(
             icon = Icons.Filled.Brightness6,
@@ -976,6 +1019,9 @@ fun SettingsScreen(
             }
         }
 
+        }
+
+        if (selectedArea == SettingsArea.DEVICE) {
         // --- Strap ---
         SettingsSection(
             icon = Icons.Filled.Sensors,
@@ -1315,6 +1361,9 @@ fun SettingsScreen(
             }
         }
 
+        }
+
+        if (selectedArea == SettingsArea.ADVANCED) {
         // Lower-frequency sections collapse behind a single default-closed disclosure (S3) so the
         // screen opens at the everyday handful instead of the full wall of cards. Nothing is removed;
         // the experimental probes, diagnostics, raw-capture export and Trends report all stay one tap
@@ -1725,6 +1774,9 @@ fun SettingsScreen(
         } // end Advanced disclosure content Column
         } // end SettingsDisclosure("Advanced")
 
+        }
+
+        if (selectedArea == SettingsArea.HEALTH) {
         // --- Health & wellness (v5 opt-in toggles) ---
         SettingsSection(
             icon = Icons.Filled.Science,
@@ -1853,6 +1905,9 @@ fun SettingsScreen(
             }
         }
 
+        }
+
+        if (selectedArea == SettingsArea.ADVANCED) {
         // --- Test Centre (the diagnostic home, #507/#509) ---
         // A nav row into the Test Centre: the single home for the diagnostic, log and test controls (spec
         // section 7). The strap log, recalibrate, scheduled export and experimental toggles also live there
@@ -1871,6 +1926,9 @@ fun SettingsScreen(
             )
         }
 
+        }
+
+        if (selectedArea == SettingsArea.HEALTH) {
         // --- Charge (Recovery) advanced ---
         // A manual reset for the personal Charge baseline. If a bad first week poisons it — worn while
         // sick, or the first few nights read high (a common cold-start artefact) — the baseline anchors
@@ -1949,6 +2007,9 @@ fun SettingsScreen(
             )
         }
 
+        }
+
+        if (selectedArea == SettingsArea.DATA) {
         SettingsSection(
             icon = Icons.Filled.Storage,
             title = tr("Backup & restore"),
@@ -2019,6 +2080,9 @@ fun SettingsScreen(
             }
         }
 
+        }
+
+        if (selectedArea == SettingsArea.ABOUT) {
         // --- About ---
         SettingsSection(
             icon = Icons.Filled.Info,
@@ -2422,6 +2486,8 @@ fun SettingsScreen(
             }
         }
 
+        }
+
         // What's new sheet, opened from the About row above. Full-screen Dialog so it
         // covers the whole screen like the macOS .sheet; closing just hides it.
         if (showWhatsNew) {
@@ -2604,6 +2670,69 @@ internal object SettingsDisclosurePrefs {
 
     fun read(prefs: SharedPreferences): Boolean = prefs.getBoolean(KEY, DEFAULT_OPEN)
     fun write(prefs: SharedPreferences, open: Boolean) { prefs.edit().putBoolean(KEY, open).apply() }
+}
+
+@Composable
+private fun SettingsHome(onSelect: (SettingsArea) -> Unit) {
+    NoopCard(tint = Palette.accent) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = { onSelect(SettingsArea.PROFILE) })
+                .semantics { contentDescription = tr("Open profile and units") },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            ProfileAvatar(size = 48.dp)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(tr("Profile"), style = NoopType.headline, color = Palette.textPrimary)
+                Text(tr("Age, body measurements, and units"), style = NoopType.footnote, color = Palette.textSecondary)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Palette.textTertiary)
+        }
+    }
+    NoopCard(padding = 0.dp) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            SettingsArea.entries.filter { it != SettingsArea.PROFILE }.forEachIndexed { index, area ->
+                SettingsAreaRow(area = area, onClick = { onSelect(area) })
+                if (index < SettingsArea.entries.count { it != SettingsArea.PROFILE } - 1) {
+                    RowDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsAreaRow(area: SettingsArea, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 68.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "${tr(area.title)}. ${tr(area.description)}" }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(Palette.accent.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(area.icon, contentDescription = null, tint = Palette.accent, modifier = Modifier.size(20.dp))
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(tr(area.title), style = NoopType.headline, color = Palette.textPrimary)
+            Text(tr(area.description), style = NoopType.footnote, color = Palette.textSecondary)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Palette.textTertiary)
+    }
 }
 
 // MARK: - Advanced disclosure (S3, ports SettingsView's SettingsDisclosureGroup)

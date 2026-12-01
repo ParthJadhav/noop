@@ -1,0 +1,793 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOOP · Accueil (prototype)</title>
+<style>
+:root{
+  --base:#121518; --raised:#25292C; --overlay:#1C1F26; --inset:#1F2229;
+  --hair:#21304A; --hair2:#2E3C57;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --rest:#83A0B8; --effort:#4090E0; --stress:#F0A020;
+  --pos:#03E095; --warn:#F0A020; --crit:#E0662F;
+  --rec-red:#E0463C; --rec-yel:#F9DF4A; --rec-grn:#03E095;
+  --fs:1; --pw:430px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#0b0d0f;color:var(--t1);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;gap:8px;padding:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+button:focus-visible,[tabindex]:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- laboratoire (hors app) ---------- */
+.lab{width:min(100%,560px);background:#15181c;border-bottom:1px solid #262b31;font-size:13px;color:var(--t2)}
+.lab summary{min-height:44px;display:flex;align-items:center;padding:0 16px;cursor:pointer;font-weight:600;color:var(--t1)}
+.lab .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 16px 14px}
+.lab label{display:flex;flex-direction:column;gap:4px}
+.lab select,.lab button.lb{min-height:44px;background:#0f1215;color:var(--t1);border:1px solid #333a42;border-radius:10px;padding:0 10px;font:inherit}
+.lab .wide{grid-column:1/-1}
+.lab p{margin:0;grid-column:1/-1;color:var(--t3);line-height:1.4}
+
+/* ---------- téléphone ---------- */
+.phone{position:relative;width:min(100%,var(--pw));min-height:780px;background:var(--base);overflow:visible;font-size:calc(15px*var(--fs));display:flex;flex-direction:column}
+@media(min-width:520px){.phone{border:1px solid #2a3037;border-radius:28px;box-shadow:0 24px 80px #0008}}
+.screen{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 16px 24px;scroll-behavior:smooth}
+.wrap{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--raised);border-radius:18px;padding:16px}
+.over{font-size:.8em;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--t2)}
+.cap{font-size:.8em;color:var(--t3);line-height:1.35}
+.cap2{font-size:.8em;color:var(--t2);line-height:1.35}
+.row{display:flex;align-items:center;gap:8px}
+.sp{flex:1}
+.link{color:var(--accent);font-weight:600;min-height:48px;display:flex;align-items:center;gap:4px}
+.chev{color:var(--t3);font-size:1.1em}
+.sk{background:linear-gradient(90deg,var(--inset),#2a2f38,var(--inset));background-size:200% 100%;animation:sk 1.2s linear infinite;border-radius:8px}
+@keyframes sk{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.sk{animation:none}.pulse{animation:none!important}}
+
+/* barre haute */
+.top{display:flex;align-items:center;gap:4px;padding:10px 0 6px;position:sticky;top:0;background:linear-gradient(var(--base) 80%,transparent);z-index:5}
+.ib{width:48px;height:48px;display:grid;place-items:center;flex:none}
+.av{width:38px;height:38px;border-radius:50%;background:#33415c;display:grid;place-items:center;font-weight:700;font-size:.95em;color:var(--t1)}
+.day{flex:1;text-align:center;min-height:48px;display:flex;flex-direction:column;justify-content:center}
+.day b{font-size:1.5em;font-weight:700;line-height:1.1}
+.day span{font-size:.8em;color:var(--t2)}
+.daynav{display:flex;align-items:center;flex:1}
+.ib[disabled]{opacity:.3;cursor:default}
+.plus{width:38px;height:38px;border-radius:50%;background:var(--inset);border:1px solid var(--hair2);display:grid;place-items:center;font-size:1.3em}
+.batt{display:flex;align-items:center;gap:6px;font-weight:700;min-height:48px;padding:0 4px}
+.battic{width:22px;height:11px;border:1.5px solid var(--t2);border-radius:3px;position:relative;padding:1px}
+.battic i{display:block;height:100%;background:var(--pos);border-radius:1px}
+.battic:after{content:"";position:absolute;right:-4px;top:2px;width:2px;height:5px;background:var(--t2);border-radius:1px}
+
+/* bandeau nuit */
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:.8em;font-weight:700;padding:3px 10px;border-radius:99px;border:1px solid currentColor}
+.pill.pos{color:var(--pos)}.pill.warn{color:var(--warn)}.pill.crit{color:var(--crit)}.pill.acc{color:var(--accent)}.pill.neu{color:var(--t2)}
+.pill .dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.pulse{animation:pl 1.2s ease-in-out infinite}@keyframes pl{50%{opacity:.35}}
+.night{padding:0;overflow:hidden}
+.night .hit{display:block;width:100%;padding:14px 16px 10px;min-height:72px}
+.night .l1{font-size:1em;font-weight:600;margin-top:8px}
+.night .l2{margin-top:4px}
+.night .foot{padding:0 16px 14px;display:flex;flex-direction:column;gap:8px}
+.btn{min-height:48px;border-radius:14px;border:1px solid var(--hair2);background:var(--inset);display:flex;align-items:center;justify-content:center;font-weight:600;padding:0 16px;gap:8px}
+.btn.pri{background:var(--accent);color:#0a1420;border-color:var(--accent)}
+.btn[disabled]{opacity:.5;cursor:default}
+.spin{width:14px;height:14px;border:2px solid var(--t3);border-top-color:var(--accent);border-radius:50%;animation:rot .8s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+
+/* anneaux */
+.rings{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.rb{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 2px;min-height:48px;text-align:center}
+.rb svg{width:min(100%,104px);height:auto}
+.rb .lab2{font-size:.8em;letter-spacing:.1em;font-weight:700;text-transform:uppercase;white-space:nowrap}
+.rb .c{font-size:.8em;color:var(--t3);line-height:1.3}
+.fs13 .rb .lab2{white-space:normal}
+.ringn{font-size:23px;font-weight:700;fill:var(--t1);font-variant-numeric:tabular-nums}
+.ringu{font-size:10px;fill:var(--t2);font-weight:600}
+
+/* FC */
+.pills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0 0;padding:0}
+.pills::-webkit-scrollbar{display:none}
+.pl2{min-width:52px;min-height:48px;border-radius:99px;display:grid;place-items:center;border:1px solid var(--hair2);color:var(--t2);font-weight:600;flex:none;padding:0 12px}
+.pl2[aria-pressed=true]{background:var(--accent);color:#0a1420;border-color:var(--accent)}
+.chart{position:relative;margin-top:8px;touch-action:pan-y;user-select:none}
+.chart svg{width:100%;height:auto;display:block}
+.tip{min-height:1.5em;font-weight:600;margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.stats div{background:var(--inset);border-radius:12px;padding:8px 6px;text-align:center}
+.stats b{display:block;font-size:1.1em}
+.stats span{font-size:.75em;color:var(--t3)}
+.state{padding:20px 8px;text-align:center;border:1px dashed var(--hair2);border-radius:14px;margin-top:8px;display:flex;flex-direction:column;gap:10px;align-items:center}
+
+/* grilles */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fs13 .duo,.narrow .duo{grid-template-columns:1fr}
+.mini{display:block;width:100%;min-height:112px}
+.big{font-size:1.1em;font-weight:700;margin-top:10px}
+.tri{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.tri>*{background:var(--inset);border-radius:12px;padding:10px 6px;text-align:center;min-height:64px}
+.tri b{display:block;font-size:1.15em}
+.tri span{font-size:.75em;color:var(--t3)}
+.spark{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.spark div{text-align:center}
+details.src summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+details.src ul{margin:0 0 4px;padding-left:18px;color:var(--t2);font-size:.9em;line-height:1.5}
+.note{font-size:.8em;color:var(--t3);text-align:center;padding:8px 0 0}
+
+/* tabs */
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--overlay);border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--t3);font-size:.8em}
+.tabs button[aria-current=page]{color:var(--accent);font-weight:700}
+.tabs svg{width:22px;height:22px}
+
+/* overlays */
+.ovl{position:absolute;inset:0;bottom:0;background:var(--base);display:flex;flex-direction:column;z-index:20;animation:in .18s ease-out}
+.ovl.tabv{bottom:57px}
+@keyframes in{from{transform:translateX(24px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.ovl{animation:none}}
+.ovh{display:flex;align-items:center;gap:4px;padding:10px 12px 6px}
+.ovh h2{margin:0;font-size:1.4em}
+.ovb{flex:1;overflow-y:auto;padding:4px 16px 24px;display:flex;flex-direction:column;gap:12px}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--hair);min-height:48px;align-items:center}
+.kv:first-child{border-top:0}
+.kv b{font-weight:600}.kv span{color:var(--t2);text-align:right}
+.tag{display:inline-block;font-size:.75em;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid var(--hair2);color:var(--t2)}
+.tag.todo{color:var(--warn);border-color:var(--warn)}.tag.ok{color:var(--pos);border-color:var(--pos)}
+.route{font-family:ui-monospace,Consolas,monospace;font-size:.8em;color:var(--accent)}
+.scrim{position:absolute;inset:0;background:#000a;z-index:30;animation:fd .15s}
+@keyframes fd{from{opacity:0}}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--overlay);border-radius:24px 24px 0 0;z-index:31;padding:8px 16px 20px;max-height:85%;overflow-y:auto;animation:up .2s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.sheet h3{margin:4px 0 8px;font-size:1.3em}
+.grab{width:40px;height:4px;border-radius:2px;background:var(--hair2);margin:4px auto 8px}
+.lrow{display:flex;align-items:center;gap:12px;min-height:56px;width:100%;border-top:1px solid var(--hair);padding:0 4px}
+.lrow:first-of-type{border-top:0}
+.toast{position:absolute;left:12px;right:12px;bottom:72px;background:#e8ecf1;color:#10151a;border-radius:12px;padding:12px 16px;z-index:50;font-size:.9em;line-height:1.35;animation:up .2s}
+.bar{height:8px;border-radius:4px;background:var(--inset);overflow:hidden}
+.bar i{display:block;height:100%}
+</style>
+<style id="whoop-inspired-pass">
+/* Visual reset from the supplied WHOOP references: graphite, quiet surfaces, semantic score colors. */
+:root{
+  --base:#171b20; --raised:#292d32; --overlay:#20252a; --inset:#3a3f45;
+  --hair:#343a40; --hair2:#454b51;
+  --t1:#f7f8f9; --t2:#b8bdc2; --t3:#9ba1a7;
+  --accent:#76a6c4; --rest:#89a9c0; --effort:#2789e8; --stress:#70a9df;
+  --pos:#42e51c; --warn:#f2a33a; --crit:#e5382f;
+  --rec-red:#e5382f; --rec-yel:#f2a33a; --rec-grn:#42e51c;
+}
+html,body{background:linear-gradient(180deg,#20262d 0%,#171b20 55%,#111519 100%)}
+body{gap:0}
+.phone{order:-1;background:transparent;border:0!important;border-radius:0!important;box-shadow:none!important}
+.lab{order:2;margin:10px auto 18px;border:1px solid #343a40;border-radius:14px;overflow:hidden}
+.screen{padding:4px 16px 22px}
+.card{background:var(--raised);border:0!important;border-radius:24px;padding:18px 20px}
+.night{background:#090b0d}
+.night .hit{padding:16px 18px 10px}
+.night .foot{padding:0 18px 16px}
+.over,.rb .lab2{color:#f1f2f3;letter-spacing:.1em;font-weight:800}
+.cap,.stats span,.tri span,.note{color:#aeb4b9}
+.btn{border:0!important;border-radius:14px;background:#3a3f45;color:#f7f8f9}
+.btn.pri{background:#e8e9e9;color:#111519}
+.plus{background:#3a3f45;border:0;color:#fff}
+.pill{border:0;border-radius:8px;padding:5px 10px;background:#20252a;color:#d8dbde!important}
+.pill.pos{background:#193416;color:#52ed2c!important}
+.pill.warn{background:#342819;color:#f2b257!important}
+.pill.crit{background:#351918;color:#ff7168!important}
+.pill.acc{background:#1d2c37;color:#89b8d4!important}
+.rings{gap:8px;background:transparent}
+.card:has(.rings),.card[aria-label="Scores du jour"]{background:transparent!important;padding:10px 0 2px;margin-top:-8px;margin-bottom:4px}
+.wordmark{color:#f7f8f9;text-align:center;font-size:24px;font-weight:400;letter-spacing:.28em;padding:18px 0 28px}
+.rb{gap:9px;padding:8px 0}
+.rb svg{width:min(100%,112px)}
+.ringn{font-size:32px;font-weight:800}
+.ringu{font-size:12px}
+.rb .lab2{font-size:.78em;letter-spacing:.09em}
+.rb .c{font-size:.76em;color:#aeb4b9}
+.chart{margin-top:12px}
+.pills{gap:4px}
+.pl2{border:0;background:#3a3f45;color:#c4c8cc}
+.pl2[aria-pressed=true]{background:#f2f3f3;color:#15191d;border:0}
+.stats div,.tri>*{background:#20252a;border-radius:14px}
+.tabs{position:relative;margin:4px 12px 8px;width:auto;border:1px solid #3a3f45;border-radius:28px;background:#22272c;padding:4px 8px calc(4px + env(safe-area-inset-bottom));}
+.tabs button{color:#aeb4b9}
+.tabs button[aria-current=page]{color:#fff}
+.tabs svg{width:23px;height:23px}
+.state{border:0;background:#20252a}
+.night .btn.pri{background:#e7e8e8;color:#101417}
+/* Keep the three headline scores in open space, like the reference home screen. */
+.rings .rb:first-child svg{width:min(100%,106px)}
+.rings .rb:nth-child(2) svg{width:min(100%,118px)}
+.rings .rb:nth-child(3) svg{width:min(100%,106px)}
+@media(max-width:359px){.screen{padding-inline:12px}.card{padding:16px}.rb svg{width:min(100%,94px)}.rb .lab2{letter-spacing:.04em}}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+
+<details class="lab" id="lab">
+  <summary>Simulation (hors application) — états &amp; réglages du prototype</summary>
+  <div class="grid">
+    <label class="wide">Scénario d'état
+      <select id="sc">
+        <option value="ok">1 · Nuit détectée (tout va bien)</option>
+        <option value="syncing">2 · Synchronisation en cours (lance une synchro)</option>
+        <option value="nonight">3 · Synchronisée mais aucune nuit détectée</option>
+        <option value="stale">4 · Synchronisée mais données anciennes (reportées)</option>
+        <option value="never">5 · Jamais de synchronisation / aucune donnée</option>
+        <option value="disconnected">6 · Sangle non connectée</option>
+        <option value="error">7 · Synchronisation échouée</option>
+        <option value="loading">8 · Chargement</option>
+        <option value="calib">9 · Calibration de la récupération</option>
+        <option value="hrError">10 · Lecture de la FC impossible</option>
+      </select>
+    </label>
+    <label>Résultat de la prochaine synchro
+      <select id="next"><option value="ok">Nuit détectée</option><option value="nonight">Aucune nuit détectée</option><option value="error">Échec</option></select>
+    </label>
+    <label>Taille de police
+      <select id="fs"><option value="1">100 %</option><option value="1.3">130 % (grille → 1 col.)</option></select>
+    </label>
+    <label>Largeur
+      <select id="pw"><option value="430px">430 px</option><option value="390px" selected>390 px</option><option value="360px">360 px</option></select>
+    </label>
+    <button class="lb" id="sysback" type="button">◀ Retour système (Échap)</button>
+    <p>Données fictives. « Maintenant » est figé à mar. 1 déc., 08:05. Les boutons de l'app ouvrent des vues simulées ; la route Android correspondante est indiquée dans chaque vue et dans le README.</p>
+  </div>
+</details>
+
+<div class="phone" id="phone" aria-label="Accueil NOOP, prototype">
+  <main class="screen" id="screen"></main>
+  <nav class="tabs" id="tabs" aria-label="Navigation principale"></nav>
+  <div id="ovHost"></div>
+  <div id="shHost"></div>
+  <div id="toastHost" aria-live="polite"></div>
+</div>
+
+<script>
+"use strict";
+/* ===== temps fictif : minutes depuis minuit du mar. 1 déc. 2026 ===== */
+const NOW = 485;                       // 08:05
+const DAYS = ["dim.","lun.","mar.","mer.","jeu.","ven.","sam."];
+const MONTH = "déc.";
+const pad = n => String(n).padStart(2, "0");
+const fmt = t => { const m=((Math.round(t)%1440)+1440)%1440; return pad(Math.floor(m/60))+":"+pad(m%60); };
+const dur = m => { const h=Math.floor(m/60), mm=Math.round(m%60); return h? h+" h "+pad(mm) : mm+" min"; };
+const dayInfo = off => { const d=new Date(2026,11,1-off); return {wd:DAYS[d.getDay()], d:d.getDate(), txt:DAYS[d.getDay()]+" "+d.getDate()+" "+MONTH}; };
+const dtitle = off => off===0 ? "Aujourd'hui" : off===1 ? "Hier" : dayInfo(off).wd+" "+dayInfo(off).d;
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ===== état ===== */
+const S = { sc:"ok", next:"ok", syncing:false, chunks:0, lastSync:464, off:0,
+            win:"24", selT:null, hrLoading:false, stack:[], sheet:null, tab:"today", sleepStrap:true };
+
+/* scénarios : source unique pour bandeau, anneaux, FC, cartes */
+const SC = {
+  ok:           { conn:true,  dataEnd:462,  gaps:[[-590,-515]], rings:"ok",   health:"ok",    stress:"ok" },
+  nonight:      { conn:true,  dataEnd:130,  gaps:[],            rings:"nonight",health:"none", stress:"none" },
+  stale:        { conn:true,  dataEnd:-177, gaps:[],            rings:"stale",health:"stale", stress:"stale" },
+  never:        { conn:true,  dataEnd:null, gaps:[],            rings:"never",health:"none",  stress:"none" },
+  disconnected: { conn:false, dataEnd:462,  gaps:[[-590,-515]], rings:"ok",   health:"ok",    stress:"ok" },
+  error:        { conn:true,  dataEnd:-177, gaps:[],            rings:"stale",health:"stale", stress:"stale" },
+  loading:      { conn:true,  dataEnd:462,  gaps:[],            rings:"loading",health:"loading",stress:"loading", loading:true },
+  calib:        { conn:true,  dataEnd:462,  gaps:[[-590,-515]], rings:"calib",health:"ok",    stress:"ok" },
+  hrError:      { conn:true,  dataEnd:462,  gaps:[],            rings:"ok",   health:"ok",    stress:"ok", hrError:true },
+  syncing:      null
+};
+const cur = () => SC[S.sc] || SC.ok;
+
+/* ===== FC fictive, déterministe, buckets de 5 min ===== */
+function noise(n){ const x=Math.sin(n*12.9898)*43758.5453; return x-Math.floor(x); }
+function hrAt(t){
+  const d=Math.floor(t/1440), m=((t%1440)+1440)%1440, h=m/60; let v;
+  if(h>=22.83||h<6.8) v=51+3*Math.sin(t/41)+(noise(t)*4-2); else v=66+9*Math.sin(h*.85)+(noise(t)*8-4);
+  if(h>=6.8&&h<7.3) v+=12;
+  if(d===-1&&m>=1080&&m<1135) v=118+22*Math.sin((m-1080)/9)+noise(t)*6;
+  return Math.round(v);
+}
+function buckets(ws,we){
+  const c=cur(), out=[];
+  if(c.dataEnd==null) return out;
+  for(let t=Math.ceil(ws/5)*5;t<=we;t+=5){
+    if(t>c.dataEnd) break;
+    if(c.gaps.some(g=>t>=g[0]&&t<=g[1])) continue;
+    out.push({t,v:hrAt(t)});
+  }
+  return out;
+}
+function hrWindow(){
+  if(S.off>0){ const s=-S.off*1440; return {ws:s,we:s+1440,label:"journée complète"}; }
+  if(S.win==="day") return {ws:0,we:NOW,label:"depuis minuit"};
+  const h=+S.win; return {ws:NOW-h*60,we:NOW,label:h+" h"};
+}
+
+/* ===== icônes ===== */
+const ic = {
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+  trend:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/></svg>',
+  moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z"/></svg>',
+  more:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  x:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  l:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  r:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>'
+};
+
+/* ===== bandeau État de nuit ===== */
+function banner(){
+  const c=cur(), ago=NOW-S.lastSync;
+  const agoTxt = ago<=0 ? "à l'instant" : "il y a "+dur(ago);
+  const synced = `Synchronisée à ${fmt(S.lastSync)} · ${agoTxt}`;
+  const night = "Nuit du 30 nov. au 1er déc. · 22:50–06:48";
+  if(S.syncing) return {k:"acc",pulse:1,pill:"En cours",l1:"Synchronisation en cours…",l2:`${S.chunks} paquets reçus`,btn:"wait"};
+  switch(S.sc){
+    case "loading": return {k:"neu",pill:"Vérification",l1:"Vérification de la synchronisation…",l2:"Chargement…",btn:null,skel:1};
+    case "nonight": return {k:"warn",pill:"! Pas de nuit",l1:synced,l2:"Aucune nuit détectée pour l'instant. Les données vont jusqu'à 02:10.",btn:"sync"};
+    case "stale":   return {k:"warn",pill:"! Données anciennes",l1:synced,l2:"Les données s'arrêtent à 21:03 (hier).",btn:"sync"};
+    case "never":   return {k:"neu",pill:"Jamais synchronisée",l1:"Pas encore de synchronisation terminée",l2:"Branchez la sangle et ouvrez NOOP à proximité.",btn:"sync"};
+    case "disconnected": return {k:"neu",pill:"Hors ligne",l1:"Sangle non connectée",l2:"Dernière synchronisation : hier à 22:10",btn:"devices"};
+    case "error":   return {k:"crit",pill:"✕ Échec",l1:"Synchronisation échouée",l2:"Délai dépassé : la sangle n'a pas répondu (message fictif).",btn:"retry"};
+    default:        return {k:"pos",pill:"✓ Nuit détectée",l1:synced,l2:`${night} détectée · données jusqu'à ${fmt(c.dataEnd)}`,btn:"sync"};
+  }
+}
+function nightCard(){
+  if(S.off>0){
+    return `<section class="card" aria-label="Jour passé"><div class="over">Jour passé</div><p class="cap2" style="margin:6px 0 0">Données banquées du ${dayInfo(S.off).txt}. L'état de synchronisation ne concerne que le jour en cours.</p><button class="link" data-act="today">Revenir à aujourd'hui ›</button></section>`;
+  }
+  const b=banner();
+  const pill=`<span class="pill ${b.k}"><span class="dot ${b.pulse?"pulse":""}"></span>${esc(b.pill)}</span>`;
+  const l1=b.skel?`<div class="sk" style="height:20px;width:70%;margin-top:8px"></div>`:`<div class="l1">${esc(b.l1)}</div>`;
+  const l2=b.skel?`<div class="sk" style="height:14px;width:90%;margin-top:8px"></div>`:`<div class="cap2 l2">${esc(b.l2)}</div>`;
+  let foot="";
+  if(b.btn==="sync") foot=`<button class="btn" data-act="sync">Synchroniser</button>`;
+  if(b.btn==="retry") foot=`<button class="btn pri" data-act="sync">Réessayer</button>`;
+  if(b.btn==="wait") foot=`<button class="btn" disabled aria-label="Synchronisation en cours"><span class="spin"></span>Synchronisation…</button>`;
+  if(b.btn==="devices") foot=`<div class="cap2">Connectez la sangle pour synchroniser.</div><button class="btn" data-act="go" data-arg="devices">Gérer la sangle ›</button>`;
+  return `<section class="card night" aria-label="État de la nuit">
+    <button class="hit" data-act="go" data-arg="devices" aria-label="État de synchronisation. Ouvrir Appareils">
+      ${pill}<div role="status" aria-live="polite">${l1}${l2}</div>
+    </button>
+    ${foot?`<div class="foot">${foot}</div>`:""}
+  </section>`;
+}
+
+/* ===== anneaux ===== */
+function ringsData(){
+  if(S.off>0 && S.sc!=="loading") return [
+    {k:"sleep",st:"val",n:78,cap:"NOOP · calculé ici"},
+    {k:"rec",st:"val",n:61,cap:"Sur l'appareil"},
+    {k:"eff",st:"val",n:9.8,cap:"Clôturé"}];
+  switch(cur().rings){
+    case "loading": return [{k:"sleep",st:"load"},{k:"rec",st:"load"},{k:"eff",st:"load"}];
+    case "nonight": return [{k:"sleep",st:"abs",cap:"Pas de nuit détectée"},{k:"rec",st:"abs",cap:"Pas de données. Sangle portée cette nuit ?"},{k:"eff",st:"zero",cap:"0 enregistré"}];
+    case "stale":   return [{k:"sleep",st:"carr",n:78,cap:"Dernière nuit : lun. 30 nov."},{k:"rec",st:"carr",n:61,cap:"Dernière récup. : lun. 30 nov."},{k:"eff",st:"abs",cap:"Pas de FC aujourd'hui"}];
+    case "never":   return [{k:"sleep",st:"abs",cap:"Aucune donnée"},{k:"rec",st:"abs",cap:"Aucune donnée"},{k:"eff",st:"abs",cap:"Aucune donnée"}];
+    case "calib":   return [{k:"sleep",st:"val",n:82,cap:"NOOP · calculé ici"},{k:"rec",st:"cal",cap:"3 nuits restantes"},{k:"eff",st:"val",n:4.2,cap:"En cours"}];
+    default:        return [{k:"sleep",st:"val",n:86,cap:"NOOP · calculé ici"},{k:"rec",st:"val",n:94,cap:"Sur l'appareil"},{k:"eff",st:"val",n:0.1,cap:"En cours · se fige à la clôture"}];
+  }
+}
+const recColor = n => n>=67 ? "var(--rec-grn)" : n>=34 ? "var(--rec-yel)" : "var(--rec-red)";
+function ring(r){
+  const C=251.33, col = r.k==="sleep"?"var(--rest)":r.k==="eff"?"var(--effort)":(r.n!=null?recColor(r.n):"var(--t3)");
+  const max = r.k==="eff"?21:100;
+  const disp = r.st==="val"||r.st==="carr" ? (r.k==="eff"?String(r.n).replace(".",","):r.n) : r.st==="zero" ? "0,0" : "—";
+  const unit = r.k==="eff"?"":"%";
+  let track=`<circle cx="50" cy="50" r="40" fill="none" stroke="var(--inset)" stroke-width="9"/>`;
+  let arc="", num="";
+  if(r.st==="load") track=`<circle class="sk" cx="50" cy="50" r="40" fill="none" stroke="#2f3540" stroke-width="9"/>`;
+  if(r.st==="abs"||r.st==="cal") track=`<circle cx="50" cy="50" r="40" fill="none" stroke="var(--hair2)" stroke-width="9" stroke-dasharray="3 6"/>`;
+  if(r.st==="val"||r.st==="carr"){ const f=Math.max(0.015,Math.min(1,r.n/max));
+    arc=`<circle cx="50" cy="50" r="40" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(C*f).toFixed(1)} ${C}" transform="rotate(-90 50 50)" ${r.st==="carr"?'opacity=".55"':""}/>`; }
+  if(r.st==="zero") arc=`<circle cx="50" cy="10" r="4.5" fill="${col}"/>`;
+  num = r.st==="load" ? `<rect class="sk" x="30" y="43" width="40" height="14" rx="5"/>`
+    : `<text x="50" y="${r.st==="val"||r.st==="carr"||r.st==="zero"?57:57}" text-anchor="middle" class="ringn" ${r.st==="abs"||r.st==="cal"?'style="fill:var(--t3)"':""} ${r.st==="carr"?'style="fill:var(--t2)"':""}>${disp}<tspan class="ringu">${unit&&disp!=="—"?unit:""}</tspan></text>`;
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">${track}${arc}${num}</svg>`;
+}
+function ringsCard(){
+  const labs={sleep:"Sommeil",rec:"Récupération",eff:"Effort"}, acts={sleep:"ring-sleep",rec:"ring-rec",eff:"ring-eff"};
+  const d=ringsData();
+  const cols=d.map(r=>{
+    const stateWord={val:"",zero:", zéro enregistré",abs:", aucune donnée",cal:", en calibration",carr:", valeur reportée",load:", chargement"}[r.st];
+    const aria=`${labs[r.k]} ${r.st==="val"||r.st==="carr"?r.n+(r.k==="eff"?"":" pour cent"):r.st==="zero"?"0,0":""}${stateWord}. ${r.cap||""}`;
+    return `<button class="rb" data-act="${acts[r.k]}" aria-label="${esc(aria)}">${ring(r)}
+      <span class="lab2" style="color:${r.k==="sleep"?"var(--rest)":"var(--t1)"}">${labs[r.k]} <span class="chev" aria-hidden="true">›</span></span>
+      <span class="c">${r.st==="load"?"Chargement…":esc(r.cap||"")}</span></button>`;
+  }).join("");
+  return `<section class="card" aria-label="Scores du jour"><div class="wordmark" aria-label="NOOP">NOOP</div><div class="rings">${cols}</div>
+    <button class="link" style="margin-top:6px" data-act="ring-sleep">Voir le sommeil complet ›</button></section>`;
+}
+
+/* ===== carte FC ===== */
+function hrCard(){
+  const c=cur(), w=hrWindow(), past=S.off>0;
+  const pillsHtml = past ? "" : `<div class="pills" role="group" aria-label="Fenêtre de temps">${[["24","24 h"],["12","12 h"],["6","6 h"],["3","3 h"],["1","1 h"],["day","Jour"]].map(([k,l])=>`<button class="pl2" data-act="win" data-arg="${k}" aria-pressed="${S.win===k}">${l}</button>`).join("")}</div>`;
+  const head=`<div class="row"><button class="over link" style="flex:1;min-height:48px;color:var(--t2)" data-act="go" data-arg="fullday">Fréquence cardiaque · ${esc(past?dayInfo(S.off).txt:w.label)} <span class="chev">›</span></button></div>`;
+  if(c.loading || S.hrLoading){
+    return `<section class="card" aria-label="Fréquence cardiaque">${head}${pillsHtml}<div class="state" role="status"><div class="sk" style="height:110px;width:100%"></div><div class="cap2">Chargement de la fréquence cardiaque…</div></div></section>`;
+  }
+  if(c.hrError){
+    return `<section class="card" aria-label="Fréquence cardiaque">${head}${pillsHtml}<div class="state" role="alert"><span class="pill crit">✕ Erreur</span><div>Impossible de lire la fréquence cardiaque.</div><button class="btn" data-act="hr-retry">Réessayer</button></div></section>`;
+  }
+  const pts=buckets(w.ws,w.we);
+  if(pts.length<2){
+    const msg = past ? "Pas de fréquence cardiaque ce jour-là." : (S.sc==="never" ? "Aucune fréquence cardiaque enregistrée. Synchronisez la sangle." : `Aucune fréquence cardiaque dans les dernières ${w.label}. Essayez une fenêtre plus large.`);
+    return `<section class="card" aria-label="Fréquence cardiaque">${head}${pillsHtml}<div class="state"><div aria-hidden="true" style="font-size:1.6em;color:var(--t3)">∅</div><div>${msg}</div>${S.sc==="never"&&!past?`<button class="btn" data-act="sync">Synchroniser</button>`:""}</div></section>`;
+  }
+  const last=pts[pts.length-1], stale = !past && (NOW-last.t>120);
+  const vals=pts.map(p=>p.v), mn=Math.min(...vals), mx=Math.max(...vals), av=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+  const cov=pts.length*5, span=w.we-w.ws;
+  const partial = last.t < w.we-10 && !past;
+  const pill = stale ? `<span class="pill warn" style="margin-top:6px">! Périmé</span> <span class="cap2">Pas de données depuis ${fmt(last.t)}. Synchronisez la sangle.</span>`
+             : partial ? `<span class="cap2">Données jusqu'à ${fmt(last.t)}</span>` : "";
+  return `<section class="card" aria-label="Fréquence cardiaque">${head}${pillsHtml}
+    <div class="tip num" id="tip" role="status" aria-live="polite">Touchez le graphe pour lire une valeur.</div>
+    <div class="chart" id="chart" tabindex="0" aria-label="Fréquence cardiaque, de ${mn} à ${mx} battements par minute, moyenne ${av}. Flèches gauche et droite pour parcourir.">${chartSvg(pts,w)}</div>
+    ${pill?`<div style="margin-top:4px">${pill}</div>`:""}
+    <div class="stats num"><div><b>${mn}</b><span>min</span></div><div><b>${av}</b><span>moy</span></div><div><b>${mx}</b><span>max</span></div><div><b>${last.v}</b><span>dernier</span></div></div>
+    <div class="cap" style="margin-top:8px">${dur(cov)} de données sur ${past?"24 h":dur(span)} · moyenne de 5 min · Sangle NOOP-demo</div>
+  </section>`;
+}
+const CH={W:340,H:176,l:34,r:8,t:10,b:22};
+function chartGeom(pts,w){
+  const vals=pts.map(p=>p.v), lo=Math.floor((Math.min(...vals)-5)/10)*10, hi=Math.ceil((Math.max(...vals)+5)/10)*10;
+  const pw=CH.W-CH.l-CH.r, ph=CH.H-CH.t-CH.b;
+  return {lo,hi,pw,ph,x:t=>CH.l+(t-w.ws)/(w.we-w.ws)*pw,y:v=>CH.t+(1-(v-lo)/(hi-lo))*ph};
+}
+function gapsOf(pts,w){
+  const g=[]; if(pts[0].t>w.ws+10) g.push([w.ws,pts[0].t,"lead"]);
+  for(let i=1;i<pts.length;i++) if(pts[i].t-pts[i-1].t>10) g.push([pts[i-1].t,pts[i].t,"gap"]);
+  const l=pts[pts.length-1].t; if(w.we-l>10) g.push([l,w.we,"tail"]);
+  return g;
+}
+function chartSvg(pts,w){
+  const G=chartGeom(pts,w), gaps=gapsOf(pts,w), span=w.we-w.ws;
+  let tickStep = S.off>0||S.win==="24"?360 : S.win==="12"?180 : S.win==="day"?120 : S.win==="1"?15 : 60;
+  let s=`<svg viewBox="0 0 ${CH.W} ${CH.H}" role="img" aria-hidden="true" id="hrsvg"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--inset)"/><rect width="2" height="6" fill="#343b47"/></pattern></defs>`;
+  [G.lo,(G.lo+G.hi)/2,G.hi].forEach(v=>{ s+=`<line x1="${CH.l}" x2="${CH.W-CH.r}" y1="${G.y(v)}" y2="${G.y(v)}" stroke="var(--hair)" stroke-width="1"/><text x="${CH.l-5}" y="${G.y(v)+4}" text-anchor="end" font-size="11" fill="var(--t3)" class="num">${v}</text>`; });
+  gaps.forEach(g=>{ s+=`<rect x="${G.x(g[0])}" y="${CH.t}" width="${Math.max(1,G.x(g[1])-G.x(g[0]))}" height="${G.ph}" fill="url(#hatch)"/>`; });
+  for(let t=Math.ceil(w.ws/tickStep)*tickStep;t<=w.we;t+=tickStep){ const m=((t%1440)+1440)%1440; const lbl=m===0?"Minuit":fmt(t);
+    s+=`<line x1="${G.x(t)}" x2="${G.x(t)}" y1="${CH.t}" y2="${CH.t+G.ph}" stroke="var(--hair)" stroke-dasharray="2 4"/><text x="${G.x(t)}" y="${CH.H-6}" text-anchor="middle" font-size="11" fill="var(--t3)">${lbl}</text>`; }
+  /* tracé interrompu aux trous */
+  let d="", seg=0, dots="";
+  pts.forEach((p,i)=>{ const brk = i===0 || p.t-pts[i-1].t>10;
+    if(brk){ const nxt=pts[i+1]; if(!nxt||nxt.t-p.t>10) dots+=`<circle cx="${G.x(p.t)}" cy="${G.y(p.v)}" r="2" fill="var(--accent)"/>`; d+=`M${G.x(p.t).toFixed(1)} ${G.y(p.v).toFixed(1)}`; }
+    else d+=`L${G.x(p.t).toFixed(1)} ${G.y(p.v).toFixed(1)}`; });
+  s+=`<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>${dots}`;
+  if(S.off===0) s+=`<line x1="${G.x(w.we)}" x2="${G.x(w.we)}" y1="${CH.t}" y2="${CH.t+G.ph}" stroke="var(--accent)" stroke-width="1.5"/>`;
+  s+=`<line id="cur" x1="0" x2="0" y1="${CH.t}" y2="${CH.t+G.ph}" stroke="var(--t1)" stroke-width="1" visibility="hidden"/><circle id="curd" r="4" fill="var(--t1)" visibility="hidden"/></svg>`;
+  return s;
+}
+function selectAt(t){
+  const w=hrWindow(), pts=buckets(w.ws,w.we); if(pts.length<2) return;
+  t=Math.max(w.ws,Math.min(w.we,t)); S.selT=t;
+  const G=chartGeom(pts,w), gaps=gapsOf(pts,w);
+  let near=null,bd=1e9; pts.forEach(p=>{const dd=Math.abs(p.t-t); if(dd<bd){bd=dd;near=p;}});
+  const tip=$("#tip"), cur=$("#cur"), dot=$("#curd");
+  cur.setAttribute("visibility","visible"); cur.setAttribute("x1",G.x(t)); cur.setAttribute("x2",G.x(t));
+  if(bd<=5){ tip.textContent=`${fmt(near.t)} · ${near.v} bpm`; dot.setAttribute("visibility","visible"); dot.setAttribute("cx",G.x(near.t)); dot.setAttribute("cy",G.y(near.v)); }
+  else { dot.setAttribute("visibility","hidden");
+    const g=gaps.find(g=>t>=g[0]&&t<=g[1]);
+    tip.textContent = g ? (g[2]==="tail" ? `Pas de données depuis ${fmt(g[0])} (${dur(g[1]-g[0])} jusqu'à maintenant)` : `Pas de données de ${fmt(g[0])} à ${fmt(g[1])} (${dur(g[1]-g[0])})`) : `${fmt(t)} · pas de données`; }
+}
+function bindChart(){
+  const ch=$("#chart"); if(!ch) return;
+  const svg=$("#hrsvg"), w=hrWindow();
+  const tFrom=e=>{ const r=svg.getBoundingClientRect(); const x=(e.clientX-r.left)/r.width*CH.W; return w.ws+(x-CH.l)/(CH.W-CH.l-CH.r)*(w.we-w.ws); };
+  ch.addEventListener("pointerdown",e=>{ ch.setPointerCapture(e.pointerId); selectAt(tFrom(e)); });
+  ch.addEventListener("pointermove",e=>{ if(e.buttons||e.pointerType==="mouse") selectAt(tFrom(e)); });
+  ch.addEventListener("keydown",e=>{ if(e.key==="ArrowLeft"||e.key==="ArrowRight"){ e.preventDefault(); const base=S.selT??w.we; selectAt(base+(e.key==="ArrowLeft"?-5:5)*(e.shiftKey?12:1)); }});
+}
+
+/* ===== autres cartes ===== */
+function activityCard(){
+  const c=cur(), past=S.off>0;
+  let steps,kcal,sess,cap;
+  if(c.loading) return `<section class="card"><div class="over">Activité du jour</div><div class="sk" style="height:64px;margin-top:10px"></div></section>`;
+  if(past){steps="6 420";kcal="1 840";sess="1";cap="Pas estimés depuis la FC (exemple)";}
+  else if(c.dataEnd==null){steps="—";kcal="—";sess="—";cap="Aucune activité enregistrée aujourd'hui.";}
+  else if(S.sc==="stale"||S.sc==="error"){steps="—";kcal="—";sess="—";cap="Pas de données aujourd'hui. Dernière activité : hier.";}
+  else {steps="1 240";kcal="520";sess="0";cap="Pas estimés depuis la FC (exemple) · 0 séance enregistrée";}
+  return `<section class="card" aria-label="Activité du jour">
+    <button class="row" style="width:100%;min-height:48px" data-act="go" data-arg="workouts"><span class="over sp">Activité du jour</span><span class="chev">›</span></button>
+    <div class="tri num"><button data-act="go" data-arg="steps" aria-label="Pas : ${steps}. Ouvrir le détail"><b>${steps}</b><span>pas ›</span></button><div><b>${kcal}</b><span>kcal</span></div><button data-act="go" data-arg="workouts" aria-label="Séances : ${sess}"><b>${sess}</b><span>séance${sess==="1"?"":"s"} ›</span></button></div>
+    <div class="cap" style="margin-top:8px">${cap}</div></section>`;
+}
+function monitorCards(){
+  const c=cur(), past=S.off>0;
+  const sk=`<div class="sk" style="height:18px;margin-top:12px;width:80%"></div><div class="sk" style="height:14px;margin-top:8px;width:60%"></div>`;
+  let h,s;
+  const hk = past?"ok":c.health, sk2 = past?"ok":c.stress;
+  if(hk==="loading") h=sk; else if(hk==="ok") h=`<div class="big" style="color:var(--pos)">✓ Dans votre plage habituelle</div><div class="cap2 num">5/5 indicateurs</div><div class="cap" style="margin-top:4px">Repère, pas un diagnostic</div>`;
+  else if(hk==="stale") h=`<div class="big" style="color:var(--t2)">Dernières valeurs</div><div class="cap2">hier à 21:03 · 5/5 indicateurs</div>`;
+  else h=`<div class="big" style="color:var(--t3)">—</div><div class="cap2">Aucun signe vital reçu</div>`;
+  if(sk2==="loading") s=sk; else if(sk2==="ok") s=`<div class="big num"><span style="color:var(--stress)">0,6</span> · Faible</div><div class="cap2 num">${past?"relevé de 13:20":"relevé de 07:40"}</div><div class="cap" style="margin-top:4px">Repère depuis votre base, pas un diagnostic</div>`;
+  else if(sk2==="stale") s=`<div class="big" style="color:var(--t2)">Dernier relevé</div><div class="cap2">hier à 20:50 · Faible</div>`;
+  else s=`<div class="big" style="color:var(--t3)">—</div><div class="cap2">Aucun relevé de stress</div>`;
+  return `<div class="duo"><button class="card mini" data-act="go" data-arg="health"><div class="row"><span class="over sp">Moniteur santé</span><span class="chev">›</span></div>${h}</button>
+  <button class="card mini" data-act="go" data-arg="stress"><div class="row"><span class="over sp">Stress</span><span class="chev">›</span></div>${s}</button></div>`;
+}
+function spark(vals,col){ const mn=Math.min(...vals),mx=Math.max(...vals); const p=vals.map((v,i)=>`${(i*(80/(vals.length-1))+2).toFixed(1)},${(26-(v-mn)/(mx-mn||1)*22).toFixed(1)}`).join(" ");
+  return `<svg viewBox="0 0 84 30" width="84" height="30" aria-hidden="true"><polyline points="${p}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`; }
+function trendsCard(){
+  if(cur().loading) return `<section class="card"><div class="over">Tendances · 7 j</div><div class="sk" style="height:56px;margin-top:10px"></div></section>`;
+  const none = S.sc==="never";
+  const inner = none ? `<div class="cap2" style="margin-top:8px">Pas assez de données sur cette période.</div>` :
+   `<div class="spark num"><div>${spark([80,84,76,88,82,79,86],"var(--rest)")}<div class="cap2">Sommeil</div></div><div>${spark([55,70,48,82,66,58,94],"var(--rec-grn)")}<div class="cap2">Récup.</div></div><div>${spark([9,12,6,14,10,8,0.1],"var(--effort)")}<div class="cap2">Effort</div></div></div>`;
+  return `<section class="card" aria-label="Tendances"><button class="row" style="width:100%;min-height:48px" data-act="tab" data-arg="trends"><span class="over sp">Tendances · 7 j</span><span class="chev">›</span></button>${inner}</section>`;
+}
+function tonightCard(){
+  if(S.off>0||cur().loading) return "";
+  return `<section class="card" aria-label="Ce soir"><div class="row"><span class="over sp">Ce soir</span><span class="pill neu">Programme actif</span></div>
+    <div class="row num" style="gap:24px;margin-top:10px"><div><div class="cap">coucher</div><b style="font-size:1.7em">22:40</b></div><div><div class="cap">réveil</div><b style="font-size:1.7em">06:30</b></div></div>
+    <div class="cap2" style="margin-top:6px">Besoin 7 h 50 (moyenne de vos 14 dernières nuits, exemple). Alarme sangle : commande envoyée pour 06:30, non confirmée.</div>
+    <button class="btn" style="margin-top:10px;width:100%" data-act="go" data-arg="planner">Planifier ›</button></section>`;
+}
+function srcCard(){
+  return `<section class="card"><details class="src" id="src" ${S.srcOpen?"open":""}><summary>Sources &amp; provenance</summary><ul>
+    <li>Sommeil : NOOP, calculé sur ce téléphone.</li><li>Récupération : sur l'appareil (pas de service distant).</li>
+    <li>Effort : FC de la sangle, valeur du jour en cours.</li><li>FC : moyennes de 5 min, sangle fictive « NOOP-demo ».</li>
+    <li>Santé / stress : repères depuis votre base, pas un diagnostic.</li></ul></details></section>`;
+}
+
+/* ===== rendu principal ===== */
+function header(){
+  const di=dayInfo(S.off), batt = cur().conn?76:null;
+  return `<header class="top"><button class="ib" data-act="go" data-arg="settings" aria-label="Profil et paramètres"><span class="av" aria-hidden="true">N</span></button>
+   <div class="daynav"><button class="ib" data-act="day" data-arg="1" aria-label="Jour précédent">${ic.l}</button>
+   <button class="day" data-act="date" aria-label="${dtitle(S.off)}, ${di.txt}. Choisir une date"><b>${dtitle(S.off)}</b><span>${di.txt}</span></button>
+   <button class="ib" data-act="day" data-arg="-1" aria-label="Jour suivant" ${S.off===0?"disabled":""}>${ic.r}</button></div>
+   <button class="ib" data-act="quick" aria-label="Actions rapides"><span class="plus" aria-hidden="true">+</span></button>
+   <button class="batt num" data-act="go" data-arg="devices" aria-label="Batterie de la sangle ${batt==null?"inconnue":batt+" pour cent"}. Ouvrir Appareils"><span>${batt==null?"—":batt+"%"}</span><span class="battic" aria-hidden="true"><i style="width:${batt==null?0:batt}%"></i></span></button></header>`;
+}
+function renderHome(){
+  const sc=$("#screen"), top=sc.scrollTop;
+  sc.innerHTML = header()+`<div class="wrap">${nightCard()}${ringsCard()}${monitorCards()}${activityCard()}${hrCard()}${trendsCard()}${tonightCard()}${srcCard()}<div class="note">Prototype · données fictives · aucun réseau</div></div>`;
+  sc.scrollTop=top; bindChart();
+  const sd=$("#src"); if(sd) sd.addEventListener("toggle",()=>S.srcOpen=sd.open);
+}
+function renderTabs(){
+  const t=[["today","Accueil",ic.home],["trends","Tendances",ic.trend],["sleep","Sommeil",ic.moon],["more","Plus",ic.more]];
+  $("#tabs").innerHTML=t.map(([k,l,i])=>`<button data-act="tab" data-arg="${k}" ${S.tab===k?'aria-current="page"':""}>${i}<span>${l}</span></button>`).join("");
+}
+
+/* ===== destinations simulées ===== */
+const kv=(a,b)=>`<div class="kv"><b>${a}</b><span>${b}</span></div>`;
+const toastBtn=(t,msg)=>`<button class="btn" data-act="toast" data-arg="${esc(msg)}">${t}</button>`;
+const DEST = {
+  settings:{t:"Paramètres",route:"settings",parent:"Accueil",st:"ok",note:"Existant ; la scission en catégories est À implémenter (board §4.5).",
+    body:()=>`<div class="card">${["Profil & unités|settings/profile","Apparence|settings/appearance","Sangle & appareils|devices","Alarmes & rappels|smart_alarm","Données|settings/data","Santé & bien-être|settings/health","Avancé|settings/advanced","À propos & soutien|settings/about"].map(x=>{const [a,b]=x.split("|");return `<button class="lrow" data-act="toast" data-arg="Tap simulé → ${b}"><span class="sp">${a}</span><span class="route">${b}</span><span class="chev">›</span></button>`}).join("")}</div>`},
+  devices:{t:"Appareils",route:"devices",parent:"Accueil",st:"ok",note:"Propriétaire unique de la sangle et de la synchro manuelle (board §3.3). La carte Synchronisation ci-dessous est À implémenter.",
+    body:()=>`<div class="card">${kv("Sangle","NOOP-demo (fictive)")}${kv("Connexion",cur().conn?"Connectée":"Hors ligne")}${kv("Batterie",cur().conn?"76 %":"—")}${kv("Dernière synchronisation terminée",`${fmt(S.lastSync)} (fin d'un offload, rien de plus)`)}${kv("Données jusqu'à",cur().dataEnd==null?"aucune":fmt(cur().dataEnd))}</div>
+      ${cur().conn&&!S.syncing?`<button class="btn pri" data-act="sync-close">Synchroniser maintenant</button>`:`<div class="cap2">${S.syncing?"Une synchronisation est déjà en cours.":"Connectez la sangle pour synchroniser."}</div>`}`},
+  stress:{t:"Stress",route:"stress",parent:"Accueil",st:"ok",note:"Existant (X local déjà câblé sur nav.popBackStack()). Courbe du jour non maquettée ici.",body:()=>`<div class="card">${kv("Dernier relevé","0,6 · Faible · 07:40")}${kv("Nature","Repère depuis votre base, jamais un diagnostic")}</div>`},
+  health:{t:"Santé",route:"health",parent:"Accueil",st:"ok",note:"Existant. Le bloc SyncStatusSection de cet écran est à remplacer par un lien vers Appareils (board §4.3).",body:()=>`<div class="card">${kv("Moniteur santé","Dans votre plage habituelle · 5/5")}${kv("Repères","Personnels / population, pas un diagnostic")}${kv("Fitness Age","Estimée NOOP (Nes/HUNT, 7 j) — prérequis : 4 jours de FC de repos")}</div>`},
+  workouts:{t:"Séances",route:"workouts",parent:"Accueil",st:"ok",note:"Existant. Effort → Séances est À valider (board §4.1 C).",body:()=>`<div class="card">${kv("Aujourd'hui","0 séance")}${kv("Hier","1 séance · 55 min · FC moy. 128 (exemple)")}</div>${toastBtn("Ajouter une activité","Tap simulé → ManualWorkoutDialog")}`},
+  steps:{t:"Pas",route:"vital_detail/steps",parent:"Accueil",st:"todo",note:"La clé « steps » est À valider (dashboardCardMetricKey).",body:()=>`<div class="card">${kv("Aujourd'hui","1 240 pas")}${kv("Provenance","Estimation depuis la FC (stepsEstimateCaption)")}</div>`},
+  fullday:{t:"FC sur la journée",route:"FullDayChartScreen",parent:"Accueil",st:"ok",note:"Existant (BackHandler(onBack) local). Axe temps, trous et sélection datée sont À implémenter.",body:()=>`<div class="card">${kv("Contenu","Timeline profonde de la FC (non maquettée dans ce prototype)")}${kv("Retour","X = Back = Accueil")}</div>`},
+  sleep:{t:"Sommeil",route:"sleep",tab:1,st:"ok",note:"Onglet racine (navigateTopLevel). Maquetté par un autre lot.",body:()=>`<div class="card">${kv("Nuit","22:50 → 06:48 · fuseau appareil")}${kv("Provenance","Détectée par NOOP")}</div>`},
+  trends:{t:"Tendances",route:"trends",tab:1,st:"ok",note:"Onglet racine. Maquetté par un autre lot.",body:()=>`<div class="card">${kv("Période","S · M · 3M · 6M · 1A · Tout")}</div>`},
+  more:{t:"Plus",route:"more",tab:1,st:"ok",note:"Onglet racine. Maquetté par un autre lot.",body:()=>`<div class="card">${kv("Destinations","26 en 4 sections")}</div>`},
+  planner:{t:"Planificateur de sommeil",route:"sleep_planner",parent:"Accueil",st:"todo",note:"Route À implémenter (board §6.3). Maquetté par un autre lot ; aperçu des valeurs de la carte « Ce soir » seulement.",
+    body:()=>`<div class="card">${kv("Objectif","Atteindre mon besoin")}${kv("Coucher","22:40")}${kv("Réveil","06:30")}${kv("Temps au lit visé","7 h 50")}</div><div class="cap">Règle NOOP transparente : réveil − besoin. Ce n'est pas un conseil médical.</div>`},
+  live:{t:"FC en direct",route:"live",parent:"Accueil",st:"ok",note:"Action rapide 1.",body:()=>`<div class="card">${kv("État","Écran existant, non maquetté ici")}</div>`},
+  breathe:{t:"Respiration",route:"breathe",parent:"Accueil",st:"ok",note:"Action rapide 4 (d'après le board ; libellés non relus dans quickActions).",body:()=>`<div class="card">${kv("État","Écran existant, non maquetté ici")}</div>`},
+  insights:{t:"Journal",route:"insights",parent:"Accueil",st:"ok",note:"Action rapide 3 (d'après le board).",body:()=>`<div class="card">${kv("État","Écran existant, non maquetté ici")}</div>`}
+};
+const DKEY = {settings:"settings",devices:"devices"};
+function renderOverlay(){
+  const host=$("#ovHost");
+  if(!S.stack.length){ host.innerHTML=""; return; }
+  const k=S.stack[S.stack.length-1], d=DEST[k];
+  host.innerHTML=`<div class="ovl ${d.tab?"tabv":""}" role="dialog" aria-label="${esc(d.t)}">
+    <div class="ovh">${d.tab?`<span style="width:12px"></span>`:`<button class="ib" id="ovx" data-act="close" aria-label="Fermer, retour à ${d.parent||"Accueil"}">${ic.x}</button>`}<h2>${esc(d.t)}</h2></div>
+    <div class="ovb"><div class="cap"><span class="route">${esc(d.route)}</span> · <span class="tag ${d.st==="ok"?"ok":"todo"}">${d.st==="ok"?"Existant":"À implémenter / à valider"}</span> · ${d.tab?"Onglet racine : pas de X ; Back → Accueil":"X = Back système → "+(d.parent||"Accueil")}</div>
+    ${d.body()}<div class="cap">${esc(d.note)}</div></div></div>`;
+  const x=$("#ovx"); if(x) x.focus(); else { const o=host.querySelector(".ovl"); o.setAttribute("tabindex","-1"); o.focus(); }
+}
+
+/* ===== feuilles ===== */
+function renderSheet(){
+  const h=$("#shHost");
+  if(!S.sheet){ h.innerHTML=""; return; }
+  let body="";
+  if(S.sheet==="quick") body=`<h3>Actions rapides</h3>${[["FC en direct","live"],["Démarrer une séance","workouts"],["Journal","insights"],["Respiration","breathe"]].map(([l,r])=>`<button class="lrow" data-act="go" data-arg="${r}"><span class="sp">${l}</span><span class="route">${DEST[r].route}</span></button>`).join("")}`;
+  if(S.sheet==="date") body=`<h3>Choisir un jour</h3>${[0,1,2,3,4,5,6].map(o=>`<button class="lrow" data-act="setday" data-arg="${o}" ${o===S.off?'aria-current="true"':""}><span class="sp">${dtitle(o)} · ${dayInfo(o).txt}</span>${o===S.off?"<span class='tag ok'>Choisi</span>":""}</button>`).join("")}`;
+  if(S.sheet==="charge"){ const r=ringsData()[1];
+    const body1 = r.st==="val"||r.st==="carr" ? `<div class="row"><b class="num" style="font-size:2.4em;color:${recColor(r.n)}">${r.n}%</b><span class="cap2">${r.st==="carr"?"Valeur reportée · "+r.cap:"Sur l'appareil"}</span></div>
+      <div class="card" style="background:var(--raised);margin-top:10px">${kv("VFC nocturne","62 ms · dans votre plage")}${kv("FC de repos","49 bpm · dans votre plage")}${kv("Sommeil","86 %")}</div>` :
+      r.st==="cal" ? `<div class="state"><b>—</b><div>Environ 3 nuits avant des scores personnels.</div></div>` :
+      r.st==="load" ? `<div class="sk" style="height:120px"></div>` : `<div class="state"><b>—</b><div>Pas de données aujourd'hui. Sangle portée et connectée cette nuit ?</div></div>`;
+    body=`<h3>Récupération</h3>${body1}<div class="cap" style="margin-top:8px"><span class="tag todo">RÉF MANQUANTE</span> Composition provisoire (ChargeBreakdownSheet). Les facteurs affichés sont fictifs.</div>`; }
+  h.innerHTML=`<div class="scrim" data-act="sheet-close"></div><div class="sheet" role="dialog" aria-label="Feuille"><div class="grab"></div><div class="row"><span class="sp"></span><button class="ib" id="shx" data-act="sheet-close" aria-label="Fermer">${ic.x}</button></div>${body}</div>`;
+  $("#shx").focus();
+}
+
+/* ===== actions ===== */
+let toastT=null, lastFocus=null;
+function toast(msg){ const h=$("#toastHost"); h.innerHTML=`<div class="toast" role="status">${esc(msg)}</div>`; clearTimeout(toastT); toastT=setTimeout(()=>h.innerHTML="",2800); }
+function openDest(k){ lastFocus=document.activeElement; S.sheet=null; S.stack.push(k); renderSheet(); renderOverlay(); renderTabs(); }
+function closeTop(){ S.stack.pop(); renderOverlay(); if(!S.stack.length&&lastFocus&&document.contains(lastFocus)) lastFocus.focus(); }
+function openTab(k){
+  S.sheet=null; renderSheet(); S.stack=[];
+  if(k==="today"){ S.tab="today"; renderOverlay(); renderTabs(); $("#screen").scrollTo({top:0}); return; }
+  S.tab=k; S.stack=[k]; renderOverlay(); renderTabs();
+}
+function systemBack(){
+  if(S.sheet){ S.sheet=null; renderSheet(); return; }
+  if(S.stack.length){ const top=DEST[S.stack[S.stack.length-1]]; S.stack.pop(); if(top.tab) S.tab="today"; renderOverlay(); renderTabs(); return; }
+  toast("Back sur Accueil : quitte l'application (À valider).");
+}
+let syncTimer=null;
+function startSync(){
+  if(S.syncing||!cur().conn) return;
+  S.syncing=true; S.chunks=0; renderHome();
+  let n=0; clearInterval(syncTimer);
+  syncTimer=setInterval(()=>{ n++; S.chunks+=3+(n%3); if(n<6){ renderHome(); return; }
+    clearInterval(syncTimer); S.syncing=false; S.sc=S.next; if(S.next!=="error") S.lastSync=NOW; $("#sc").value=S.sc;
+    renderHome(); renderOverlay(); toast(S.next==="ok"?"Synchronisation terminée. Nuit détectée.":S.next==="nonight"?"Synchronisation terminée, mais aucune nuit détectée.":"Synchronisation échouée.");
+  },450);
+}
+function retryHr(){ S.hrLoading=true; renderHome(); setTimeout(()=>{ S.hrLoading=false; if(S.sc==="hrError"){S.sc="ok";$("#sc").value="ok";} renderHome(); toast("Fréquence cardiaque rechargée."); },900); }
+
+$("#phone").addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]"); if(!b) return;
+  const a=b.dataset.act, g=b.dataset.arg;
+  switch(a){
+    case "go": openDest(g); break;
+    case "tab": openTab(g); break;
+    case "close": closeTop(); break;
+    case "sync": startSync(); break;
+    case "sync-close": closeTop(); startSync(); break;
+    case "day": S.off=Math.max(0,Math.min(6,S.off+ +g)); S.selT=null; renderHome(); break;
+    case "setday": S.off=+g; S.sheet=null; S.selT=null; renderSheet(); renderHome(); break;
+    case "today": S.off=0; renderHome(); break;
+    case "date": lastFocus=b; S.sheet="date"; renderSheet(); break;
+    case "quick": lastFocus=b; S.sheet="quick"; renderSheet(); break;
+    case "sheet-close": S.sheet=null; renderSheet(); if(lastFocus&&document.contains(lastFocus)) lastFocus.focus(); break;
+    case "ring-sleep": openTab("sleep"); break;
+    case "ring-rec": lastFocus=b; S.sheet="charge"; renderSheet(); break;
+    case "ring-eff": openDest("workouts"); break;
+    case "win": S.win=g; S.selT=null; renderHome(); break;
+    case "hr-retry": retryHr(); break;
+    case "toast": toast(g); break;
+  }
+});
+
+/* ===== laboratoire ===== */
+$("#sc").addEventListener("change",e=>{
+  S.sc=e.target.value; S.syncing=false; clearInterval(syncTimer); S.selT=null;
+  if(S.sc==="syncing"){ S.sc="ok"; S.next="ok"; $("#next").value="ok"; renderHome(); startSync(); return; }
+  renderHome(); renderOverlay();
+});
+$("#next").addEventListener("change",e=>S.next=e.target.value);
+$("#fs").addEventListener("change",e=>{ const v=e.target.value; $("#phone").style.setProperty("--fs",v); $("#phone").classList.toggle("fs13",+v>=1.3); });
+function applyW(){ const v=$("#pw").value; document.documentElement.style.setProperty("--pw",v); $("#phone").classList.toggle("narrow",parseInt(v)<=360); }
+$("#pw").addEventListener("change",applyW);
+$("#sysback").addEventListener("click",systemBack);
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!e.target.closest("select")) systemBack(); });
+
+applyW(); renderTabs(); renderHome();
+</script>
+</body>
+</html>

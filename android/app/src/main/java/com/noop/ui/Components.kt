@@ -81,20 +81,15 @@ import kotlin.math.sin
 // Every screen composes ONLY these. Fixed dimensions + one spacing scale guarantee
 // the uniform, instrument-grade look from the reference.
 
-// MARK: - Frosted card surface (Titanium & Gold) + NoopCard
+// MARK: - Tonal card surface + NoopCard
 //
-// The card surface: a deep-navy fill (cardFillTop → cardFillBottom), rounded corners, a
-// very faint DIAGONAL accent-gradient wash and a flat 1px hairline border — NO shadow
-// (Titanium & Gold cards sit flat on the navy field; depth comes from the hairline + fill,
-// not a drop shadow). `Modifier.frostedCardSurface(tint = …)` is the one place the look
-// lives so NoopCard / ad-hoc surfaces all share it. Pass a domain tint (or null for the
-// neutral gold wash).
+// Cards use tonal separation on graphite rather than decorative outlines. This keeps
+// score and chart content in focus and lets domain colors carry meaning.
 
 /**
- * Paint the frosted-card surface (navy fill + faint diagonal accent wash + flat hairline
- * border, no shadow) behind the content. [tint] colours the wash + border bias; null uses a
- * near-neutral gold wash. Drawn with `drawBehind` so the animation/recomposition of the card's
- * content never reaches this surface subtree. Mirrors StrandDesign's FrostedCardSurface.
+ * Paint a charcoal card surface behind the content. An optional [tint] adds a restrained
+ * domain wash without changing the score colors. Drawn with `drawBehind` so animated card content
+ * does not redraw its surface subtree.
  */
 fun Modifier.frostedCardSurface(
     tint: Color? = null,
@@ -112,33 +107,14 @@ fun Modifier.frostedCardSurface(
     val radiusPx = cornerRadius.toPx()
     val corner = androidx.compose.ui.geometry.CornerRadius(radiusPx, radiusPx)
 
-    if (tint == null) {
-        // NEUTRAL card (iOS FrostedCardSurface tint == nil): a FLAT raised surface — no vertical
-        // bevel gradient, no accent wash, and a PLAIN hairline border (no accent bias).
-        drawRoundRect(
-            color = Palette.surfaceRaised,
-            cornerRadius = corner,
-        )
-        drawRoundRect(
-            color = Palette.hairline,
-            cornerRadius = corner,
-            style = Stroke(width = 1.dp.toPx()),
-        )
-    } else {
-        // TINTED card (iOS parity, 2026-06-23 "synthesis has the old blue style"): a FLAT raised
-        // surface — the SAME WHOOP grey as the neutral card, NO navy bevel gradient — carrying only a
-        // whisper of the domain tint as a diagonal hue wash so it stays in the grey family.
-        // 1) Flat raised fill — identical to the neutral card.
-        drawRoundRect(
-            color = Palette.surfaceRaised,
-            cornerRadius = corner,
-        )
-        // 2) Faint diagonal accent hue wash over the flat fill (matches iOS FrostedCardSurface ~0.05).
+    drawRoundRect(color = Palette.surfaceRaised, cornerRadius = corner)
+    if (tint != null) {
+        // Tonal only: retain graphite as the main surface and use a small color hint.
         drawRoundRect(
             brush = Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to tint.copy(alpha = 0.05f * washStrength),
-                    0.5f to tint.copy(alpha = 0.015f * washStrength),
+                    0.0f to tint.copy(alpha = 0.035f * washStrength),
+                    0.5f to tint.copy(alpha = 0.01f * washStrength),
                     1.0f to Color.Transparent,
                 ),
                 start = Offset(0f, 0f),
@@ -146,20 +122,12 @@ fun Modifier.frostedCardSurface(
             ),
             cornerRadius = corner,
         )
-        // 3) Plain 1px hairline (no accent bias) — matches the neutral card.
-        drawRoundRect(
-            color = Palette.hairline,
-            cornerRadius = corner,
-            style = Stroke(width = 1.dp.toPx()),
-        )
     }
 }
 
-// MARK: - NoopCard — the one card surface (Titanium & Gold frosted card, 16dp radius)
+// MARK: - NoopCard — shared tonal charcoal surface
 //
-// PUBLIC API is unchanged (modifier, padding, content); an optional [tint] was ADDED
-// (defaulted null) so callers can opt into a per-domain accent wash without breaking
-// existing call sites. Every existing NoopCard re-skins to the navy fill + flat hairline.
+// Public API stays stable while existing screens move to the shared graphite surfaces.
 
 @Composable
 fun NoopCard(
@@ -177,6 +145,53 @@ fun NoopCard(
             .padding(padding),
     ) {
         content()
+    }
+}
+
+/** Flat score ring shared by the dashboard and metric detail screens. */
+@Composable
+fun ScoreProgressRing(
+    fraction: Double,
+    tint: Color,
+    diameter: Dp,
+    modifier: Modifier = Modifier,
+    animated: Boolean = true,
+    center: @Composable () -> Unit,
+) {
+    val target = fraction.toFloat().coerceIn(0f, 1f)
+    val progress by animateFloatAsState(
+        targetValue = target,
+        animationSpec = tween(durationMillis = if (animated) 420 else 0),
+        label = "score-ring-progress",
+    )
+    Box(modifier = modifier.size(diameter), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = size.minDimension * 0.075f
+            val inset = stroke / 2f
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            val topLeft = Offset(inset, inset)
+            drawArc(
+                color = Color.White.copy(alpha = 0.12f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = stroke, cap = StrokeCap.Butt),
+            )
+            if (progress > 0f) {
+                drawArc(
+                    color = tint,
+                    startAngle = -90f,
+                    sweepAngle = (progress * 360f).coerceAtLeast(if (progress < 0.012f) 2.8f else 0f),
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+        }
+        center()
     }
 }
 
@@ -1148,7 +1163,7 @@ fun ScreenScaffold(
         Column(
             modifier = columnModifier
                 .verticalScroll(rememberScrollState())
-                .padding(start = 28.dp, end = 28.dp, top = topPadding, bottom = 28.dp),
+                .padding(start = Metrics.screenPadding, end = Metrics.screenPadding, top = topPadding, bottom = Metrics.screenPadding),
             // #765: one shared inter-card spacing token (was a bare `20.dp`), so the eager + lazy scaffolds
             // and every screen through them keep the SAME uniform gap between top-level cards.
             verticalArrangement = Arrangement.spacedBy(Metrics.screenRowSpacing),
@@ -1293,7 +1308,7 @@ fun LazyScreenScaffold(
     val list: @Composable () -> Unit = {
         LazyColumn(
             modifier = listModifier,
-            contentPadding = PaddingValues(start = 28.dp, top = topPadding, end = 28.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(start = Metrics.screenPadding, top = topPadding, end = Metrics.screenPadding, bottom = Metrics.screenPadding),
             // #765: the shared inter-card spacing token by default (Today/Explore + the eager screens share
             // one uniform card rhythm); a caller may pass a tighter [rowSpacing] (the liquid Today does, for
             // the iOS-compact section rhythm).

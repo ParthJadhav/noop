@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>NOOP · Tendances et cardio</title>
+<style>
+:root{
+  /* Tokens du board (DarkTokens). Les teintes metric* sont approchées : valeurs exactes à reprendre de Palette.kt. */
+  --base:#121518; --raised:#25292C; --overlay:#1C1F26; --inset:#1F2229;
+  --hair:#2A3244; --hair-strong:#3A4660;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --rest:#83A0B8; --rest-bright:#6FA8E8; --effort:#4090E0;
+  --pos:#03E095; --warn:#F0A020; --crit:#E0662F;
+  --rec-low:#E0463C; --rec-mid:#F9DF4A; --rec-high:#03E095;
+  --hr:#E5788A; --hrv:#A78BDA;
+  --r:18px; --gutter:16px;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#0c0e10}
+body{margin:0;background:var(--base);color:var(--t1);font:15px/1.4 var(--font);font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+h1,h2,h3,p{margin:0}
+.phone{max-width:430px;margin:0 auto;background:var(--base);position:relative}
+@media(min-width:460px){body{padding:0}.phone{box-shadow:0 0 0 1px #1d2228}}
+.view{padding:0 var(--gutter) 24px}
+.view[hidden]{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Bandeau de démonstration (hors maquette) */
+.demo{background:#0c0e10;border-bottom:1px solid #1d2228;font-size:12px;color:var(--t3);position:sticky;top:0;z-index:20}
+.demo>summary{list-style:none;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 var(--gutter);cursor:pointer;max-width:430px;margin:0 auto}
+.demo>summary::-webkit-details-marker{display:none}
+.demo .tag{background:var(--inset);border:1px solid var(--hair);border-radius:999px;padding:2px 8px;color:var(--t2)}
+.demo .body{max-width:430px;margin:0 auto;padding:4px var(--gutter) 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{min-height:48px;padding:0 14px;border-radius:999px;border:1px solid var(--hair);background:var(--inset);color:var(--t2);font-size:13px}
+.chip[aria-pressed=true]{border-color:var(--accent);color:var(--t1);background:rgba(96,160,224,.16)}
+
+/* En-têtes */
+.top{padding:20px 0 12px}
+.top h1{font-size:28px;font-weight:700;letter-spacing:-.2px}
+.sub{color:var(--t3);font-size:13px;margin-top:2px}
+.bar{display:flex;align-items:center;gap:4px;min-height:64px;padding-top:8px}
+.bar h1{font-size:19px;font-weight:700;flex:1;min-width:0}
+.bar .meta{font-size:12px;color:var(--t3);text-align:right;max-width:44%}
+.iconbtn{width:48px;height:48px;border-radius:24px;display:grid;place-items:center;color:var(--t1);flex:none}
+.iconbtn:active{background:var(--inset)}
+.iconbtn[disabled]{color:var(--hair-strong);cursor:default}
+.iconbtn.acc{color:var(--accent)}
+.iconbtn svg{width:24px;height:24px}
+
+/* Pills segmentées */
+.seg{display:flex;gap:4px;background:var(--inset);border-radius:999px;padding:4px}
+.seg.scroll{overflow-x:auto;scrollbar-width:none}
+.seg.scroll::-webkit-scrollbar{display:none}
+.seg button{flex:1 0 auto;min-height:44px;padding:0 14px;border-radius:999px;color:var(--t2);font-size:14px;white-space:nowrap}
+.seg button[aria-checked=true]{background:var(--raised);color:var(--t1);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}
+.foot{font-size:12px;color:var(--t3);margin:8px 2px 0}
+.foot.warn{color:var(--warn)}
+
+/* Cartes */
+.card{background:var(--raised);border-radius:var(--r);padding:16px;margin-top:12px;position:relative}
+.card.link{display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:64px}
+.over{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:var(--t2);font-weight:600}
+.over.t3{color:var(--t3)}
+.chead{display:flex;align-items:flex-start;gap:12px}
+.chead .grow{flex:1;min-width:0}
+.cap{font-size:12px;color:var(--t3)}
+.big{font-size:30px;font-weight:700;line-height:1.1}
+.num{font-size:17px;font-weight:600}
+.sect{margin:24px 0 0;display:flex;align-items:baseline;justify-content:space-between}
+.sect h2{font-size:22px;font-weight:600}
+.readout{display:flex;align-items:center;gap:4px;min-height:48px;margin:8px 0 0}
+.readout .txt{flex:1;min-width:0;font-size:15px}
+.readout .txt b{font-weight:700}
+.readout .txt small{display:block;font-size:12px;color:var(--t3);font-weight:400}
+.readout .iconbtn{width:44px;height:44px}
+.chart{touch-action:pan-y;user-select:none;-webkit-user-select:none;position:relative;border-radius:10px}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{font-family:var(--font);fill:var(--t3);font-size:12px;font-variant-numeric:tabular-nums}
+.chart .strong{fill:var(--t1);font-size:16px;font-weight:700}
+.chart .lab{font-size:11px;letter-spacing:1px;font-weight:600}
+.well{background:var(--inset);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px;gap:8px;color:var(--t3)}
+.well p{font-size:14px;color:var(--t2);max-width:30ch}
+.well small{font-size:12px;color:var(--t3);max-width:34ch}
+.skel{background:linear-gradient(90deg,var(--inset),#272c35,var(--inset));background-size:200% 100%;animation:sh 1.4s infinite linear;border-radius:12px}
+@keyframes sh{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.skel{animation:none}}
+.foot3{display:flex;border-top:1px solid var(--hair);margin-top:12px;padding-top:10px}
+.foot3>div{flex:1;min-width:0}
+.foot3 .v{font-size:15px;font-weight:600;display:block}
+.chipd{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px;background:var(--inset);white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--inset);white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--t3);display:inline-block}
+.pill.pos i{background:var(--pos)}.pill.warn i{background:var(--warn)}.pill.crit i{background:var(--crit)}.pill.acc i{background:var(--accent)}
+.btn{min-height:48px;padding:0 18px;border-radius:999px;background:var(--accent);color:#0b1220;font-weight:700;font-size:14px}
+.btn.sec{background:var(--inset);color:var(--t1);box-shadow:inset 0 0 0 1px var(--hair-strong)}
+.btn.small{min-height:48px}
+.banner{display:flex;gap:12px;align-items:flex-start;border-radius:14px;padding:12px 14px;margin-top:12px;background:rgba(240,160,32,.1);border:1px solid rgba(240,160,32,.35);font-size:14px;color:var(--t1)}
+.banner.crit{background:rgba(224,102,47,.1);border-color:rgba(224,102,47,.4)}
+.banner .btn{margin-top:8px}
+.pips{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin-top:6px}
+.pips i{height:8px;border-radius:3px;background:var(--inset)}
+.row{display:flex;justify-content:space-between;gap:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.stats .over{font-size:11px}
+.stats b{display:block;font-size:20px;font-weight:700}
+.stats span{font-size:12px;color:var(--t3)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--t3);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:10px;border-radius:2px;display:inline-block}
+.sw.h{background:repeating-linear-gradient(45deg,var(--hair-strong) 0 2px,var(--inset) 2px 5px)}
+.metrics{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}
+.metrics::-webkit-scrollbar{display:none}
+.metrics .chip{flex:none}
+.list2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.list2 .cell .v{font-size:20px;font-weight:700;display:block}
+.cell .l{font-size:12px;color:var(--t3)}
+.chev{color:var(--accent);flex:none}
+
+/* Barre d'onglets (non interactive hors Tendances) */
+.tabbar{margin:24px calc(var(--gutter)*-1) -24px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:rgba(28,31,38,.96);border-top:1px solid var(--hair);display:grid;grid-template-columns:repeat(4,1fr)}
+.tabbar button{min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;color:var(--t3)}
+.tabbar button[aria-current=page]{color:var(--accent);font-weight:700}
+.tabbar svg{width:22px;height:22px}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--overlay);border:1px solid var(--hair-strong);color:var(--t1);padding:12px 16px;border-radius:14px;font-size:14px;max-width:min(92vw,400px);z-index:50;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+
+<details class="demo" id="demo">
+  <summary><span class="tag">Prototype</span><span>Données fictives · états de démonstration ▾</span></summary>
+  <div class="body">
+    <div>Force un état sur les trois écrans (le contrôle n'existe pas dans l'app) :</div>
+    <div class="chips" role="group" aria-label="État de démonstration">
+      <button class="chip" data-state="ok" aria-pressed="true">Normal</button>
+      <button class="chip" data-state="stale" aria-pressed="false">Périmé</button>
+      <button class="chip" data-state="loading" aria-pressed="false">Chargement</button>
+      <button class="chip" data-state="empty" aria-pressed="false">Vide</button>
+      <button class="chip" data-state="error" aria-pressed="false">Erreur</button>
+    </div>
+  </div>
+</details>
+
+<div class="phone">
+
+<!-- ============ 1. TendancesScreen (onglet, route trends) ============ -->
+<section class="view" id="v-trends" aria-labelledby="h-trends">
+  <header class="top">
+    <h1 id="h-trends" tabindex="-1">Tendances</h1>
+    <p class="sub">Le fil de vous dans le temps.</p>
+  </header>
+  <div class="seg" id="trends-range" role="radiogroup" aria-label="Période affichée">
+    <button role="radio" data-v="7" aria-checked="false">7 jours</button>
+    <button role="radio" data-v="30" aria-checked="true">30 jours</button>
+    <button role="radio" data-v="90" aria-checked="false">90 jours</button>
+  </div>
+  <p class="foot" id="trends-cap"></p>
+  <div id="trends-body"></div>
+  <nav class="tabbar" aria-label="Onglets principaux">
+    <button data-tab="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>Aujourd'hui</button>
+    <button data-tab="trends" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 17l5-5 4 3 7-8"/></svg>Tendances</button>
+    <button data-tab="sleep"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 14a8 8 0 1 1-9-10 6 6 0 0 0 9 10z"/></svg>Sommeil</button>
+    <button data-tab="more"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>Plus</button>
+  </nav>
+</section>
+
+<!-- ============ 2. TrendsExploreScreen (route explore) ============ -->
+<section class="view" id="v-explore" hidden aria-labelledby="h-explore">
+  <div class="bar">
+    <button class="iconbtn" data-close aria-label="Fermer et revenir aux Tendances"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h1 id="h-explore" tabindex="-1">Explorer</h1>
+  </div>
+  <p class="sub" style="margin:-4px 0 12px 4px">Chaque signal, à un toucher.</p>
+  <div class="metrics" id="ex-metrics" role="radiogroup" aria-label="Signal à explorer"></div>
+  <div class="seg" id="ex-range" role="radiogroup" aria-label="Période affichée" style="margin-top:8px">
+    <button role="radio" data-v="7" aria-checked="false">7 jours</button>
+    <button role="radio" data-v="30" aria-checked="true">30 jours</button>
+    <button role="radio" data-v="90" aria-checked="false">90 jours</button>
+  </div>
+  <div id="ex-body"></div>
+</section>
+
+<!-- ============ 3. FullDayChartScreen (cardio sur une journée) ============ -->
+<section class="view" id="v-day" hidden aria-labelledby="h-day">
+  <div class="bar">
+    <button class="iconbtn" data-close aria-label="Fermer et revenir à Explorer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h1 id="h-day" tabindex="-1">Fréquence cardiaque</h1>
+    <span class="meta" id="d-meta"></span>
+  </div>
+  <div class="row" style="align-items:center;justify-content:center;gap:0">
+    <button class="iconbtn acc" id="d-prev" aria-label="Jour précédent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div style="flex:1;text-align:center"><div style="font-size:17px;font-weight:700" id="d-label"></div><div class="cap" id="d-sub"></div></div>
+    <button class="iconbtn acc" id="d-next" aria-label="Jour suivant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div class="seg scroll" id="d-win" role="radiogroup" aria-label="Fenêtre de temps">
+    <button role="radio" data-v="24" aria-checked="true">24 h</button>
+    <button role="radio" data-v="12" aria-checked="false">12 h</button>
+    <button role="radio" data-v="6" aria-checked="false">6 h</button>
+    <button role="radio" data-v="3" aria-checked="false">3 h</button>
+    <button role="radio" data-v="1" aria-checked="false">1 h</button>
+    <button role="radio" data-v="day" aria-checked="false">Jour</button>
+  </div>
+  <div id="d-body"></div>
+</section>
+
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+/* ---------- Utilitaires ---------- */
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const JOURS=['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
+const MOIS=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+const N=90;                                  // jours d'historique fictif
+const D0=Date.UTC(2026,11,1);                // « aujourd'hui » du prototype : mar. 1 déc. 2026
+const dateOf=i=>new Date(D0+(i-(N-1))*864e5);
+const fmtDay=(d,wd=true)=>`${wd?JOURS[d.getUTCDay()]+' ':''}${d.getUTCDate()} ${MOIS[d.getUTCMonth()]}`;
+const fmtNum=(v,dec=0)=>v.toFixed(dec).replace('.',',');
+const mod=(a,n)=>((a%n)+n)%n;
+const pad=n=>String(n).padStart(2,'0');
+const hm=t=>{const m=mod(Math.round(t),1440);return pad(Math.floor(m/60))+':'+pad(m%60)};
+const dur=m=>{m=Math.round(m);const h=Math.floor(m/60),r=m%60;return h?`${h} h ${pad(r)}`:`${r} min`};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function mulberry32(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const hash=t=>{const x=Math.sin(t*12.9898)*43758.5453;return x-Math.floor(x)};
+let toastT;function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2600)}
+
+/* ---------- Données fictives quotidiennes ---------- */
+const rnd=mulberry32(20261201);
+const SERIES={recovery:[],hrv:[],rhr:[],strain:[],rest:[],sleep:[],eff:[],spo2:[],resp:[]};
+for(let i=0;i<N;i++){
+  const miss=p=>rnd()<p&&i<N-1;
+  const n=()=>rnd()-.5;
+  SERIES.recovery.push(miss(.07)?null:Math.round(Math.max(8,Math.min(98,62+16*Math.sin(i/6)+n()*26))));
+  SERIES.hrv.push(i>=81||miss(.05)?null:Math.round(55+10*Math.sin(i/9+1)+n()*12));
+  SERIES.rhr.push(miss(.04)?null:Math.round(54+3*Math.cos(i/7)+n()*3));
+  SERIES.strain.push(Math.round(Math.max(0,Math.min(21,8+4*Math.sin(i/3)+n()*6))*10)/10);
+  SERIES.rest.push(miss(.07)?null:Math.round(Math.max(40,Math.min(98,78+7*Math.sin(i/5)+n()*14))));
+  SERIES.sleep.push(miss(.05)?null:Math.round((7.1+.7*Math.sin(i/4)+n()*1.2)*10)/10);
+  SERIES.eff.push(miss(.05)?null:Math.round(88+n()*8));
+  SERIES.spo2.push(null);SERIES.resp.push(null);
+}
+SERIES.strain[60]=0;                       // un vrai zéro (≠ absent)
+SERIES.recovery[N-1]=71;SERIES.strain[N-1]=4.1;SERIES.rest[N-1]=84;SERIES.recovery[N-2]=64;SERIES.strain[N-2]=9.8;
+SERIES.recovery[N-3]=null;                 // un trou récent
+SERIES.recovery[N-6]=null;
+const STALE_DAYS=12;
+function val(key,i){return(DEMO.state==='stale'&&i>N-1-STALE_DAYS)?null:SERIES[key][i]}
+function lastIdx(key){for(let i=N-1;i>=0;i--)if(val(key,i)!=null)return i;return -1}
+function pointsFor(key,n){const o=[];for(let j=0;j<n;j++){const i=N-n+j,v=val(key,i);if(v!=null)o.push({x:j,y:v,i})}return o}
+const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
+const recColor=v=>v<=33?css('--rec-low'):v<=66?css('--rec-mid'):css('--rec-high');
+const recWord=v=>v<=33?'Faible':v<=66?'Moyenne':'Élevée';
+
+const METRICS={
+  recovery:{title:'Charge',unit:'%',dec:0,color:'--accent',hib:true,min0:true,max:100},
+  strain:{title:'Effort',unit:'/21',dec:1,color:'--effort',hib:null,min0:true},
+  hrv:{title:'Variabilité cardiaque (VFC)',short:'VFC',unit:'ms',dec:0,color:'--hrv',hib:true},
+  rhr:{title:'FC au repos',unit:'bpm',dec:0,color:'--hr',hib:false},
+  sleep:{title:'Durée de sommeil',short:'Sommeil',unit:'h',dec:1,color:'--rest-bright',hib:true,min0:true},
+  eff:{title:'Efficacité du sommeil',short:'Efficacité',unit:'%',dec:0,color:'--rest',hib:true,max:100},
+  spo2:{title:'Oxygène sanguin',short:'SpO₂',unit:'%',dec:0,color:'--accent',hib:true},
+  resp:{title:'Fréquence respiratoire',short:'Respiration',unit:'rpm',dec:1,color:'--accent',hib:null},
+};
+const mv=(k,v)=>fmtNum(v,METRICS[k].dec);
+const mvu=(k,v)=>mv(k,v)+(METRICS[k].unit==='%'?' %':' '+METRICS[k].unit);
+
+/* ---------- Données cardio fictives (buckets de 5 min, minutes depuis 00:00 d'aujourd'hui) ---------- */
+const BUCKET=5, GAP=10;       // trou si l'écart entre deux buckets dépasse 10 min (2 × bucket, À valider)
+const d1=-1440;
+const segs=[],bands=[];
+(function build(){
+  segs.push([-32,506],[575,612]);                       // aujourd'hui : nuit, trou 08:26→09:35, reprise puis arrêt à 10:12
+  bands.push({s:-32,e:506,day:0});
+  segs.push([d1,d1+420],[d1+460,d1+730],[d1+880,d1+1075],[d1+1100,d1+1348]); // hier : trous 12:10→14:40 et 17:55→18:20
+  bands.push({s:d1,e:d1+420,day:-1});
+  const r=mulberry32(77);
+  for(let k=2;k<=14;k++){
+    if(k===4)continue;                                  // un jour sans aucune donnée
+    const base=-k*1440,ne=base+400+Math.floor(r()*70);
+    segs.push([base+1410,base+1440],[base,ne]);bands.push({s:base,e:ne,day:-k});
+    let c=ne+40+r()*60;
+    while(c<base+1380){const len=90+r()*200;segs.push([Math.round(c),Math.round(Math.min(c+len,base+1380))]);c+=len+30+r()*120}
+  }
+  segs.sort((a,b)=>a[0]-b[0]);
+})();
+function hrAt(t){
+  const tod=mod(t,1440),asleep=tod<430||tod>1405;
+  let v=asleep?56+4*Math.sin(t/41)+2*Math.sin(t/7.3):73+7*Math.sin(t/57)+5*Math.sin(t/11);
+  if(t>=d1+985&&t<=d1+1060)v+=75*Math.pow(Math.sin(Math.PI*(t-(d1+985))/75),.8);
+  if(t>=575&&t<=592)v+=22;
+  v+=(hash(t)-.5)*7;
+  return Math.round(Math.max(44,Math.min(190,v)));
+}
+const HR=[];
+segs.forEach(([a,b])=>{for(let t=Math.ceil(a/BUCKET)*BUCKET;t<=Math.floor(b/BUCKET)*BUCKET;t+=BUCKET)HR.push({t,y:hrAt(t)})});
+HR.sort((a,b)=>a.t-b.t);
+
+/* ---------- État global ---------- */
+const DEMO={state:'ok'};
+const S={tRange:30,tWeek:0,exMetric:'recovery',exRange:30,dDay:0,dWin:'24'};
+let charts=[];                        // contrôleurs de graphes à redessiner au resize
+
+/* ---------- Composant graphe (SVG sur axe numérique, trous visibles, sélection) ---------- */
+let uid=0;
+function makeChart(host,getOpts){
+  const id='c'+(++uid);let o,g,cur=null,dragging=false;
+  function render(){
+    o=getOpts();const W=Math.max(240,host.clientWidth||340),H=o.height;
+    const L=o.left??36,R=o.right??12,T=o.top??8,B=o.bottom??24,pw=W-L-R,ph=H-T-B;
+    const dx=o.x1-o.x0||1,toX=x=>L+(x-o.x0)/dx*pw,toY=y=>T+ph-(y-o.y0)/(o.y1-o.y0||1)*ph;
+    g={W,H,L,R,T,B,pw,ph,toX,toY,inv:px=>o.x0+(px-L)/pw*dx};
+    const col=css(o.color),hs=css('--hair-strong'),ins=css('--inset'),hair=css('--hair');
+    let s=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(o.label)}"><defs><pattern id="${id}h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${ins}"/><line x1="0" y1="0" x2="0" y2="6" stroke="${hs}" stroke-width="2"/></pattern></defs>`;
+    if(o.under)s+=o.under(g);
+    (o.yTicks||[]).forEach(v=>{const y=toY(v);s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="${hair}" stroke-width="1"/><text x="${L-6}" y="${y+4}" text-anchor="end">${esc(o.yFmt(v))}</text>`});
+    const P=o.pts;
+    // trous : début, entre buckets, fin
+    const hat=(a,b)=>{if(b-a>0)s+=`<rect x="${toX(a)}" y="${T}" width="${toX(b)-toX(a)}" height="${ph}" fill="url(#${id}h)" opacity=".9"/>`};
+    if(P.length){
+      if(P[0].x-o.x0>o.gap)hat(o.x0,P[0].x);
+      for(let i=1;i<P.length;i++)if(P[i].x-P[i-1].x>o.gap)hat(P[i-1].x,P[i].x);
+      if(o.x1-P[P.length-1].x>o.gap)hat(P[P.length-1].x,o.x1);
+    }
+    (o.xTicks||[]).forEach(t=>{const x=toX(t.x),a=x<L+16?'start':x>W-R-16?'end':'middle';
+      s+=`<line x1="${x}" x2="${x}" y1="${T+ph}" y2="${T+ph+4}" stroke="${hs}"/><text x="${x}" y="${H-5}" text-anchor="${a}"${t.strong?` style="fill:${css('--accent')};font-weight:700"`:''}>${esc(t.label)}</text>`;
+      if(t.line)s+=`<line x1="${x}" x2="${x}" y1="${T}" y2="${T+ph}" stroke="${hs}" stroke-dasharray="2 3"/>`});
+    // courbe : interrompue à chaque trou, aucun segment interpolé
+    const segsP=[];let c=[];P.forEach((p,i)=>{if(i&&p.x-P[i-1].x>o.gap){segsP.push(c);c=[]}c.push(p)});if(c.length)segsP.push(c);
+    segsP.forEach(sg=>{
+      if(sg.length===1){s+=`<circle cx="${toX(sg[0].x)}" cy="${toY(sg[0].y)}" r="3" fill="${col}"/>`;return}
+      const d=sg.map((p,i)=>(i?'L':'M')+toX(p.x).toFixed(1)+' '+toY(p.y).toFixed(1)).join('');
+      if(o.fill)s+=`<path d="${d}L${toX(sg[sg.length-1].x).toFixed(1)} ${T+ph}L${toX(sg[0].x).toFixed(1)} ${T+ph}Z" fill="${col}" opacity=".13"/>`;
+      s+=`<path d="${d}" fill="none" stroke="${col}" stroke-width="${o.sw||2}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    });
+    if(o.dots)P.forEach(p=>{s+=`<circle cx="${toX(p.x)}" cy="${toY(p.y)}" r="${o.dots}" fill="${col}"/>`});
+    if(o.over)s+=o.over(g);
+    s+=`<line id="${id}cl" x1="0" x2="0" y1="${o.curTop??T}" y2="${T+ph}" stroke="${css('--t1')}" stroke-width="1.5" visibility="hidden"/><circle id="${id}cd" r="5" fill="${col}" stroke="${css('--t1')}" stroke-width="2" visibility="hidden"/>`;
+    host.innerHTML=s+'</svg>';
+    paintCursor();
+  }
+  function paintCursor(){
+    const l=$('#'+id+'cl',host),d=$('#'+id+'cd',host);if(!l)return;
+    if(!cur){l.setAttribute('visibility','hidden');d.setAttribute('visibility','hidden');return}
+    const x=g.toX(cur.x);l.setAttribute('x1',x);l.setAttribute('x2',x);l.setAttribute('visibility','visible');
+    if(cur.y!=null){d.setAttribute('cx',x);d.setAttribute('cy',g.toY(cur.y));d.setAttribute('visibility','visible')}else d.setAttribute('visibility','hidden');
+  }
+  function pick(e,commit){
+    const r=host.getBoundingClientRect(),px=Math.max(g.L,Math.min(g.W-g.R,e.clientX-r.left));
+    o.onPick(g.inv(px),commit);
+  }
+  host.addEventListener('pointerdown',e=>{try{host.setPointerCapture(e.pointerId)}catch(_){}dragging=true;pick(e,false)});
+  host.addEventListener('pointermove',e=>{if(dragging)pick(e,false)});
+  const end=e=>{if(dragging){dragging=false;pick(e,true)}};
+  host.addEventListener('pointerup',end);host.addEventListener('pointercancel',()=>{dragging=false});
+  host.addEventListener('keydown',e=>{
+    const k={ArrowLeft:-1,ArrowRight:1,Home:-99,End:99}[e.key];if(!k)return;e.preventDefault();o.onStep(k);
+  });
+  const ctl={render,setCursor(c){cur=c;paintCursor()},get cursor(){return cur}};
+  charts.push(ctl);render();return ctl;
+}
+function nearest(P,x){let b=-1,bd=1e9;for(let i=0;i<P.length;i++){const d=Math.abs(P[i].x-x);if(d<bd){bd=d;b=i}}return b}
+function niceTicks(lo,hi,clamp){
+  if(hi-lo<1e-9){lo-=1;hi+=1}
+  const raw=(hi-lo)/3,mag=Math.pow(10,Math.floor(Math.log10(raw))),step=[1,2,2.5,5,10].map(m=>m*mag).find(s=>s>=raw);
+  let y0=Math.floor(lo/step)*step,y1=Math.ceil(hi/step)*step;
+  if(clamp&&clamp.min!=null)y0=Math.max(clamp.min,y0);if(clamp&&clamp.max!=null)y1=Math.min(clamp.max,y1);
+  const t=[];for(let v=y0;v<=y1+1e-9;v+=step)t.push(+v.toFixed(6));return{y0,y1,ticks:t,step};
+}
+function announce(host,text){let s=host.querySelector('.sr[aria-live]');if(!s){s=document.createElement('span');s.className='sr';s.setAttribute('aria-live','polite');host.appendChild(s)}s.textContent=text}
+
+/* ---------- Carte de tendance quotidienne (axe = jours calendaires) ---------- */
+function trendCard(parent,{key,rangeDays,hero=false,height=150,onWiden,dotsMax=31}){
+  const M=METRICS[key],P=pointsFor(key,rangeDays),n=rangeDays;
+  const card=document.createElement('article');card.className='card';parent.appendChild(card);
+  const avg=mean(P.map(p=>p.y));
+  let head=`<div class="chead"><div class="grow"><div class="over">${esc(M.title)}</div><div class="cap">${n} derniers jours</div></div>`;
+  if(hero&&avg!=null){
+    const col=recColor(avg),c=2*Math.PI*19;
+    head+=`<div style="text-align:center" aria-label="Moyenne ${Math.round(avg)} %, ${recWord(avg)}"><svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="19" fill="none" stroke="${css('--inset')}" stroke-width="5"/><circle cx="24" cy="24" r="19" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${c*avg/100} ${c}" transform="rotate(-90 24 24)"/><text x="24" y="29" text-anchor="middle" font-size="14" font-weight="700" fill="${css('--t1')}">${Math.round(avg)}</text></svg><div class="cap" style="margin-top:-2px">${recWord(avg)}</div></div>`;
+  }else if(avg!=null)head+=`<div class="num">${mvu(key,avg)}</div>`;
+  card.innerHTML=head+'</div><div class="body"></div>';
+  const body=$('.body',card);
+  const last=P.length?P[P.length-1]:null,lastAgo=lastIdx(key);
+  if(P.length<2){
+    const msg=P.length===1?'Une seule mesure sur cette période : pas assez pour tracer une courbe.':'Aucune mesure sur cette période.';
+    let extra=lastAgo>=0?`Dernière mesure : ${fmtDay(dateOf(lastAgo),false)} (il y a ${N-1-lastAgo} jours).`:'Aucune mesure enregistrée.';
+    if(P.length===1)extra=`Seule valeur : ${mvu(key,P[0].y)} le ${fmtDay(dateOf(P[0].i))}.`;
+    const wid=[30,90].find(w=>w>n&&pointsFor(key,w).length>0);
+    body.innerHTML=`<div class="well" style="height:${height}px;margin-top:12px"><p>${msg}</p><small>${extra}</small>${wid?`<button class="btn sec" data-widen="${wid}">Voir ${wid} jours</button>`:''}</div>`;
+    const b=$('[data-widen]',body);if(b)b.onclick=()=>onWiden&&onWiden(+b.dataset.widen);
+    return card;
+  }
+  const mn=Math.min(...P.map(p=>p.y)),mx=Math.max(...P.map(p=>p.y));
+  const pad=(mx-mn)*.08;
+  const nt=niceTicks(mn-pad,mx+pad,{min:M.min0?0:null,max:M.max??null});
+  const yDec=nt.step<1?1:M.dec;
+  body.innerHTML=`<div class="readout"><div class="txt" data-r></div><button class="iconbtn" data-p aria-label="Mesure précédente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><button class="iconbtn" data-n aria-label="Mesure suivante"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div><div class="chart" tabindex="0" role="group" aria-label="Courbe ${esc(M.title)}. Flèches gauche et droite pour parcourir les mesures."></div>`;
+  const host=$('.chart',body),ro=$('[data-r]',body);
+  const xt=[];
+  if(n<=7)for(let j=0;j<n;j++){const d=dateOf(N-n+j);xt.push({x:j,label:JOURS[d.getUTCDay()].replace('.','')+' '+d.getUTCDate()})}
+  else[0,.25,.5,.75,1].forEach(f=>{const j=Math.round(f*(n-1));xt.push({x:j,label:fmtDay(dateOf(N-n+j),false)})});
+  let sel=null;
+  const showRead=(p,gapDay)=>{
+    if(gapDay!=null){ro.innerHTML=`<b>${fmtDay(dateOf(N-n+gapDay))}</b> · pas de mesure<small>Jour sans donnée : la courbe est interrompue.</small>`;return}
+    const p0=p,ctx=sel==null?'Dernière mesure':'Mesure sélectionnée';
+    ro.innerHTML=`<b>${mvu(key,p0.y)}</b> · ${fmtDay(dateOf(p0.i))}<small>${ctx}${p0.i===N-1?' · journée en cours':''}</small>`;
+  };
+  const ch=makeChart(host,()=>({
+    height,pts:P,x0:0,x1:n-1,gap:1.01,color:M.color,fill:true,dots:P.length<=dotsMax?(n<=7?4:2.5):0,
+    y0:nt.y0,y1:nt.y1,yTicks:nt.ticks,yFmt:v=>fmtNum(v,yDec),xTicks:xt,left:hero?38:36,
+    label:`${M.title}, ${P.length} mesures sur ${n} jours, de ${mv(key,mn)} à ${mv(key,mx)} ${M.unit}, moyenne ${mv(key,avg)}. Les jours sans mesure sont hachurés.`,
+    onPick:(x,commit)=>{
+      const j=nearest(P,x);
+      if(Math.abs(P[j].x-x)<=.5){sel=j;ch.setCursor({x:P[j].x,y:P[j].y});showRead(P[j]);if(commit)announce(card,`${fmtDay(dateOf(P[j].i))}, ${mvu(key,P[j].y)}`)}
+      else{sel=null;const gd=Math.round(x);ch.setCursor({x:gd,y:null});showRead(null,gd);if(commit)announce(card,`${fmtDay(dateOf(N-n+gd))}, pas de mesure`)}
+    },
+    onStep:d=>{let j=sel==null?P.length-1:sel;j=d===-99?0:d===99?P.length-1:Math.max(0,Math.min(P.length-1,j+d));sel=j;ch.setCursor({x:P[j].x,y:P[j].y});showRead(P[j]);announce(card,`${fmtDay(dateOf(P[j].i))}, ${mvu(key,P[j].y)}`)},
+  }));
+  showRead(last);
+  $('[data-p]',body).onclick=()=>host.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}));
+  $('[data-n]',body).onclick=()=>host.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+  // pied : Moy / Min / Max (+ variation sur la fenêtre)
+  const half=Math.floor(P.length/2),chg=P.length>=4?mean(P.slice(half).map(p=>p.y))-mean(P.slice(0,half).map(p=>p.y)):null;
+  let chip='';
+  if(chg!=null&&Math.abs(chg)>1e-4){
+    const good=M.hib==null?null:(chg>0)===M.hib;
+    const c=good==null?css('--t3'):good?css('--pos'):css('--hr');
+    chip=`<span class="chipd" style="color:${c}">${chg>0?'▲ +':'▼ −'}${fmtNum(Math.abs(chg),M.dec)}<span class="sr">${good==null?'variation':good?'évolution favorable':'évolution défavorable'}</span></span>`;
+  }
+  const foot=document.createElement('div');foot.className='foot3';
+  foot.innerHTML=`<div><span class="over t3">Moy.</span><span class="v">${mv(key,avg)}</span></div><div><span class="over t3">Min</span><span class="v">${mv(key,mn)}</span></div><div><span class="over t3">Max</span><span class="v">${mv(key,mx)}</span></div><div><span class="over t3">Mesures</span><span class="v">${P.length}/${n}</span></div>${chip?`<div style="flex:none;align-self:center">${chip}</div>`:''}`;
+  body.appendChild(foot);
+  return card;
+}
+
+/* ---------- États génériques ---------- */
+function skeleton(parent,h=220,label='Chargement…'){
+  const c=document.createElement('div');c.className='card';c.innerHTML=`<div class="over t3">${label}</div><div class="skel" style="height:${h}px;margin-top:12px" aria-hidden="true"></div>`;parent.appendChild(c);return c;
+}
+function errorCard(parent,msg){
+  const c=document.createElement('div');c.className='card';
+  c.innerHTML=`<div class="banner crit" style="margin:0"><div><b>${msg}</b><div class="cap" style="margin-top:4px;color:var(--t2)">Erreur de lecture simulée (exception <code>runCatching</code> côté Android).</div><button class="btn sec" data-retry>Réessayer</button></div></div>`;
+  parent.appendChild(c);$('[data-retry]',c).onclick=retry;return c;
+}
+function retry(){DEMO.state='loading';syncDemo();renderCurrent();setTimeout(()=>{DEMO.state='ok';syncDemo();renderCurrent()},700)}
+
+/* ---------- 1. Tendances ---------- */
+function mondayIdx(){return N-1-mod(dateOf(N-1).getUTCDay()+6,7)}
+function minWeek(){const m=mondayIdx();let w=0;while(m+7*(w-1)+6>=0)w--;return w}
+function renderTrends(){
+  charts=[];const body=$('#trends-body');body.innerHTML='';
+  $$('#trends-range button').forEach(b=>b.setAttribute('aria-checked',+b.dataset.v===S.tRange));
+  const cap=$('#trends-cap');cap.className='foot';
+  if(DEMO.state==='loading'){cap.textContent='Chargement de l\'historique…';skeleton(body,190);skeleton(body,150);skeleton(body,150);return}
+  if(DEMO.state==='error'){cap.textContent='';errorCard(body,'Impossible de lire l\'historique.');return}
+  if(DEMO.state==='empty'){
+    cap.textContent='';
+    const c=document.createElement('div');c.className='card';
+    c.innerHTML=`<div class="well" style="padding:28px 16px"><p><b>Les tendances ont besoin d'historique.</b></p><small>Importez votre export WHOOP depuis les sources de données pour voir semaines, mois et trimestres.</small><button class="btn" data-src>Ouvrir les sources de données</button></div>`;
+    body.appendChild(c);$('[data-src]',c).onclick=()=>toast('Destination Android : route data_sources (hors prototype).');return;
+  }
+  const hero=pointsFor('recovery',S.tRange);
+  cap.textContent=`${hero.length} ${hero.length>1?'mesures':'mesure'} de Charge · ${S.tRange} derniers jours`;
+  if(DEMO.state==='stale'){
+    const li=lastIdx('recovery'),b=document.createElement('div');b.className='banner';
+    b.innerHTML=`<div><b>Données anciennes.</b> Dernière mesure : ${fmtDay(dateOf(li),false)} (il y a ${N-1-li} jours). Les fenêtres sont calées sur aujourd'hui : elles restent vides plutôt que d'être élargies.</div>`;body.appendChild(b);
+  }
+  const widen=w=>{S.tRange=w;renderTrends()};
+  trendCard(body,{key:'recovery',rangeDays:S.tRange,hero:true,height:170,onWiden:widen});
+  const s=document.createElement('div');s.className='sect';s.innerHTML='<h2>Signaux quotidiens</h2><span class="over t3">Tendances</span>';body.appendChild(s);
+  ['hrv','rhr','strain'].forEach(k=>trendCard(body,{key:k,rangeDays:S.tRange,height:130,onWiden:widen}));
+  renderWeek(body);
+  const l=document.createElement('button');l.className='card link';l.innerHTML=`<div style="flex:1"><div class="over">Explorer un signal</div><div class="cap" style="margin-top:2px">Huit signaux, du sommeil à l'oxygène sanguin.</div></div><svg class="chev" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>`;
+  l.onclick=()=>nav('explorer');body.appendChild(l);
+}
+function renderWeek(parent){
+  const mon=mondayIdx(),w=S.tWeek,st=mon+7*w,en=st+6,wMin=minWeek();
+  const idx=[];for(let i=Math.max(0,st);i<=Math.min(N-1,en);i++)idx.push(i);
+  const lab=w===0?'Cette semaine':w===-1?'Semaine dernière':`Il y a ${-w} semaines`;
+  const card=document.createElement('article');card.className='card';
+  const a=k=>mean(idx.map(i=>val(k,i)).filter(v=>v!=null));
+  const rows=[['Charge','recovery',100,'--rec-high',v=>String(Math.round(v))],['Effort','strain',21,'--effort',v=>fmtNum(v,1)],['Repos','rest',100,'--rest',v=>String(Math.round(v))]];
+  let h=`<div class="row" style="align-items:center"><button class="iconbtn acc" data-w="-1" aria-label="Semaine précédente" ${w<=wMin?'disabled':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div style="text-align:center"><div style="font-size:17px;font-weight:700">${lab}</div><div class="over t3" style="margin-top:2px">Semaine en revue</div><div class="cap">${fmtDay(dateOf(Math.max(0,st)),false)} – ${fmtDay(dateOf(Math.min(N-1,en)),false)}</div></div><button class="iconbtn acc" data-w="1" aria-label="Semaine suivante" ${w>=0?'disabled':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div>`;
+  const any=rows.some(r=>a(r[1])!=null);
+  if(!any)h+=`<div class="well" style="margin-top:12px"><p>Aucune mesure cette semaine.</p><small>Passez à une autre semaine avec les flèches.</small></div>`;
+  else rows.forEach(([t,k,max,c,f])=>{
+    const v=a(k);
+    h+=`<div style="margin-top:16px"><div class="over">${t}</div>`;
+    if(v==null)h+=`<div class="big" style="color:var(--t3)">—</div><div class="cap">Aucune mesure cette semaine</div><div class="pips" aria-hidden="true">${'<i></i>'.repeat(10)}</div>`;
+    else{const on=Math.max(v>0?1:0,Math.round(v/max*10));
+      h+=`<div class="big">${f(v)}</div><div class="pips" role="img" aria-label="${f(v)} sur ${max}">${[...Array(10)].map((_,i)=>`<i${i<on?` style="background:${css(c)}"`:''}></i>`).join('')}</div>`}
+    h+='</div>';
+  });
+  card.innerHTML=h;const s=document.createElement('div');s.className='sect';s.innerHTML='<h2>Semaine en revue</h2><span class="over t3">Charge · Effort · Repos</span>';
+  parent.appendChild(s);parent.appendChild(card);
+  $$('[data-w]',card).forEach(b=>b.onclick=()=>{S.tWeek=Math.max(wMin,Math.min(0,S.tWeek+ +b.dataset.w));renderTrends();const x=$('[data-w="'+b.dataset.w+'"]:not([disabled])')||$('[data-w]:not([disabled])');x&&x.focus()});
+}
+
+/* ---------- 2. Explorer ---------- */
+function renderExplore(){
+  charts=[];const mb=$('#ex-metrics'),body=$('#ex-body');
+  mb.innerHTML=Object.keys(METRICS).map(k=>`<button class="chip" role="radio" data-k="${k}" aria-checked="${k===S.exMetric}" aria-pressed="${k===S.exMetric}">${esc(METRICS[k].short||METRICS[k].title)}</button>`).join('');
+  $$('.chip',mb).forEach(b=>b.onclick=()=>{S.exMetric=b.dataset.k;renderExplore();$('[data-k="'+S.exMetric+'"]').focus()});
+  $$('#ex-range button').forEach(b=>b.setAttribute('aria-checked',+b.dataset.v===S.exRange));
+  body.innerHTML='';
+  if(DEMO.state==='loading'){skeleton(body,220);return}
+  if(DEMO.state==='error'){errorCard(body,'Impossible de lire ce signal.');return}
+  if(DEMO.state==='empty'){
+    const c=document.createElement('div');c.className='card';c.innerHTML=`<div class="well" style="padding:28px 16px"><p><b>Importez d'abord votre historique.</b></p><small>Un export WHOOP dans les sources de données remplit chaque signal explorable ici.</small><button class="btn" data-src>Ouvrir les sources de données</button></div>`;body.appendChild(c);$('[data-src]',c).onclick=()=>toast('Destination Android : route data_sources (hors prototype).');return;
+  }
+  const k=S.exMetric,M=METRICS[k],n=S.exRange,P=pointsFor(k,n);
+  const li=lastIdx(k);
+  const hero=document.createElement('div');body.appendChild(hero);
+  const note=document.createElement('p');note.className='foot';
+  note.textContent=P.length?`${P.length} ${P.length>1?'mesures':'mesure'} · ${n} derniers jours`:'Aucune mesure sur cette période';hero.appendChild(note);
+  trendCard(hero,{key:k,rangeDays:n,hero:false,height:200,onWiden:w=>{S.exRange=w;renderExplore()}});
+  // Résumé sur la fenêtre visible
+  const vals=P.map(p=>p.y),card=document.createElement('article');card.className='card';
+  const prev=[];if(N-2*n>=0)for(let i=N-2*n;i<N-n;i++){const v=val(k,i);if(v!=null)prev.push(v)}
+  const avg=mean(vals),pavg=mean(prev);
+  const d=(avg!=null&&pavg!=null)?avg-pavg:null;
+  const cell=(l,v,sub='')=>`<div class="cell"><span class="over t3">${l}</span><span class="v">${v}</span>${sub?`<span class="l">${sub}</span>`:''}</div>`;
+  card.innerHTML=`<div class="chead"><div class="grow"><div class="over">Résumé</div><div class="cap">Sur la fenêtre visible</div></div><span class="cap">${P.length} mesures</span></div><div class="list2" style="margin-top:14px">${
+    cell('Moyenne',avg==null?'—':mvu(k,avg),avg==null?'':n+' jours')+
+    cell('Minimum',vals.length?mvu(k,Math.min(...vals)):'—')+
+    cell('Maximum',vals.length?mvu(k,Math.max(...vals)):'—')+
+    cell('Dernière',li>=0?mvu(k,val(k,li)):'—',li>=0?fmtDay(dateOf(li)):'Aucune mesure')+
+    cell('Δ période préc.',d==null?'—':(d>=0?'+':'−')+fmtNum(Math.abs(d),M.dec),d==null?(N-2*n<0?'Pas de période précédente':'Aucune mesure avant'):'vs '+n+' jours précédents')
+  }</div>`;
+  body.appendChild(card);
+  if(k==='strain'&&vals.includes(0))card.insertAdjacentHTML('beforeend',`<p class="cap" style="margin-top:12px">Un Effort de 0,0 est une vraie valeur (journée sans charge), pas une absence.</p>`);
+  const dt=document.createElement('button');dt.className='card link';dt.innerHTML=`<div style="flex:1"><div class="over">Journée cardio</div><div class="cap" style="margin-top:2px">Chaque heure de votre journée, avec ses trous.</div></div><svg class="chev" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>`;
+  dt.onclick=()=>nav('journee');body.appendChild(dt);
+}
+
+/* ---------- 3. Journée cardio (axe temps) ---------- */
+const NOW=()=>DEMO.state==='stale'?820:633;       // 13:40 en démo « périmé », sinon 10:33
+function renderDay(){
+  charts=[];const body=$('#d-body');body.innerHTML='';
+  const today=S.dDay===0,off=S.dDay;
+  $('#d-prev').disabled=off<=-14;$('#d-next').disabled=off>=0;
+  $('#d-label').textContent=off===0?"Aujourd'hui":off===-1?'Hier':fmtDay(dateOf(N-1+off));
+  $('#d-sub').textContent=off===0?fmtDay(dateOf(N-1)):'24 h calendaires';
+  const win=$('#d-win');win.hidden=!today;
+  $$('button',win).forEach(b=>b.setAttribute('aria-checked',b.dataset.v===S.dWin));
+  $('#d-meta').textContent='';
+  if(DEMO.state==='loading'){skeleton(body,280,'Chargement de la fréquence cardiaque…');return}
+  if(DEMO.state==='error'){errorCard(body,'Impossible de lire la fréquence cardiaque.');return}
+  const now=NOW();let x0,x1,winLabel;
+  if(today){if(S.dWin==='day'){x0=0;x1=now;winLabel='la journée en cours'}else{x0=now-(+S.dWin)*60;x1=now;winLabel=S.dWin+' h'}}
+  else{x0=off*1440;x1=x0+1440;winLabel='24 h'}
+  const all=DEMO.state==='empty'?[]:HR;
+  const P=all.filter(b=>b.t>=x0&&b.t<=x1).map(b=>({x:b.t,y:b.y}));
+  const lastAll=all.filter(b=>b.t<=Math.min(x1,today?now:1e9)).slice(-1)[0];
+  const dayAll=all.filter(b=>b.t>=(today?0:x0)&&b.t<=x1);
+  if(P.length)$('#d-meta').textContent=`Données jusqu'à ${hm(P[P.length-1].x)}`;
+  // état
+  const tail=P.length?x1-P[P.length-1].x:0;
+  let gaps=0;for(let i=1;i<P.length;i++)if(P[i].x-P[i-1].x>GAP)gaps++;
+  const stale=today&&lastAll&&now-lastAll.t>120;
+  let pill;
+  if(!P.length)pill=['','Aucune donnée'];else if(stale)pill=['warn','Périmé'];else if(gaps||tail>GAP||P[0].x-x0>GAP)pill=['acc','Données partielles'];else pill=['pos','Complet'];
+  const card=document.createElement('article');card.className='card';
+  card.innerHTML=`<div class="chead"><div class="grow"><div class="over">Fréquence cardiaque</div><div class="cap">Moyenne par tranche de 5 min</div></div><span class="pill ${pill[0]}"><i></i>${pill[1]}</span></div><div class="readout"><div class="txt" data-r></div><button class="iconbtn" data-p aria-label="Mesure précédente" ${P.length?'':'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><button class="iconbtn" data-n aria-label="Mesure suivante" ${P.length?'':'disabled'}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div><div class="chart" tabindex="0" role="group" aria-label="Fréquence cardiaque dans le temps. Flèches gauche et droite pour parcourir les mesures."></div><div class="legend" aria-hidden="true"><span><i class="sw" style="background:${css('--rest')};opacity:.5"></i>Sommeil</span><span><i class="sw h"></i>Pas de données</span><span><i class="sw" style="background:${css('--effort')}"></i>Maintenant · Effort</span></div>`;
+  body.appendChild(card);
+  const ro=$('[data-r]',card),host=$('.chart',card);
+  // échelle Y et graduations X
+  const ys=P.map(p=>p.y),lo=ys.length?Math.floor((Math.min(...ys)-4)/20)*20:40,hi=ys.length?Math.ceil((Math.max(...ys)+4)/20)*20:200;
+  const yT=[];for(let v=lo;v<=hi;v+=20)yT.push(v);
+  const stepMin=today?(S.dWin==='24'?360:S.dWin==='12'?180:S.dWin==='6'||S.dWin==='3'?60:S.dWin==='1'?15:180):360;
+  const xT=[];for(let t=Math.ceil(x0/stepMin)*stepMin;t<=x1;t+=stepMin){const m=mod(t,1440);xT.push({x:t,label:m===0?'Minuit':hm(t),line:m===0&&t>x0&&t<x1})}
+  if(today)xT.forEach((t,i)=>{});
+  const nowTick=today?{x:now,label:hm(now),strong:true}:null;
+  const xTicks=nowTick?xT.filter(t=>Math.abs(t.x-now)>stepMin*.28).concat(nowTick):xT;
+  // couches : bande de sommeil, repère Charge, repère Effort « maintenant »
+  const bandsIn=bands.filter(b=>b.e>x0&&b.s<x1&&DEMO.state!=='empty');
+  const under=g=>bandsIn.map(b=>{const a=g.toX(Math.max(b.s,x0)),z=g.toX(Math.min(b.e,x1));return`<rect x="${a}" y="${g.T}" width="${z-a}" height="${g.ph}" fill="${css('--rest')}" opacity=".13"/><rect x="${a}" y="${g.T-3}" width="${z-a}" height="3" fill="${css('--rest')}"/>`}).join('');
+  const over=g=>{
+    let s='';const labs=[];
+    bandsIn.forEach(b=>{
+      const a=Math.max(b.s,x0),z=Math.min(b.e,x1),cx=g.toX((a+z)/2),w=g.toX(z)-g.toX(a);
+      if(w>=70)labs.push({x:cx,t:'SOMMEIL',v:dur(b.e-b.s).replace(' h ','h'),c:css('--rest-bright')});
+      const rec=val('recovery',N-1+b.day);
+      if(b.e<=x1&&b.e>=x0&&rec!=null){const x=g.toX(b.e);s+=`<line x1="${x}" x2="${x}" y1="${g.T-3}" y2="${g.T+g.ph}" stroke="${recColor(rec)}" stroke-width="1.5" stroke-dasharray="4 3"/>`;labs.push({x,t:'CHARGE',v:rec+' %',c:recColor(rec)})}
+    });
+    if(today){const x=g.toX(now),ef=val('strain',N-1);s+=`<line x1="${x}" x2="${x}" y1="${g.T-3}" y2="${g.T+g.ph}" stroke="${css('--effort')}" stroke-width="1.5" stroke-dasharray="4 3"/>`;if(ef!=null)labs.push({x,t:'EFFORT',v:fmtNum(ef,1),c:css('--effort')})}
+    labs.sort((a,b)=>a.x-b.x);for(let i=1;i<labs.length;i++)if(labs[i].x<labs[i-1].x+64)labs[i].x=labs[i-1].x+64;
+    const ov=labs.length?labs[labs.length-1].x-(g.W-g.R-30):0;if(ov>0)labs.forEach(l=>l.x-=ov);
+    labs.forEach(l=>{l.x=Math.max(g.L+26,l.x);s+=`<text class="lab" x="${l.x}" y="14" text-anchor="middle" style="fill:${l.c}">${l.t}</text><text class="strong" x="${l.x}" y="34" text-anchor="middle">${esc(l.v)}</text>`});
+    return s;
+  };
+  // sélection
+  let sel=null;
+  const gapText=(a,b)=>`Pas de données de ${hm(a)} à ${hm(b)} (${dur(b-a)})`;
+  const read=x=>{
+    const t=Math.round(x),j=nearest(P,x);
+    if(j>=0&&Math.abs(P[j].x-x)<=BUCKET){ch.setCursor({x:P[j].x,y:P[j].y});ro.innerHTML=`<b>${hm(P[j].x)}</b> · <b>${P[j].y} bpm</b><small>${today?'':fmtDay(dateOf(N-1+off))+' · '}moyenne sur 5 min</small>`;return`${hm(P[j].x)}, ${P[j].y} battements par minute`}
+    ch.setCursor({x:t,y:null});
+    let m;const nx=P.find(p=>p.x>x),pv=[...P].reverse().find(p=>p.x<x);
+    if(pv&&nx)m=gapText(pv.x,nx.x);
+    else if(pv)m=`Pas de données après ${hm(pv.x)}`+(today&&pv.x<now-GAP?'. Dernière mesure à '+hm(pv.x)+'.':'');
+    else if(nx)m=`Pas de données avant ${hm(nx.x)}`;else m='Pas de données';
+    ro.innerHTML=`<b>${hm(t)}</b> · pas de données<small>${m}</small>`;return`${hm(t)}, ${m}`;
+  };
+  const ch=makeChart(host,()=>({
+    height:256,top:46,bottom:24,left:34,right:10,curTop:46,
+    pts:P,x0,x1,gap:GAP,color:'--hr',fill:false,sw:1.8,y0:lo,y1:hi,yTicks:yT,yFmt:v=>String(v),xTicks,under,over,
+    label:P.length?`Fréquence cardiaque sur ${winLabel}, de ${Math.min(...ys)} à ${Math.max(...ys)} battements par minute, moyenne ${Math.round(mean(ys))}, ${gaps+(tail>GAP?1:0)} trou(s) de données.`:'Aucune donnée de fréquence cardiaque.',
+    onPick:(x,commit)=>{sel=x;const m=read(x);if(commit)announce(card,m)},
+    onStep:d=>{if(!P.length)return;let j=sel==null?P.length-1:nearest(P,sel);j=d===-99?0:d===99?P.length-1:Math.max(0,Math.min(P.length-1,j+d));sel=P[j].x;announce(card,read(P[j].x))},
+  }));
+  $('[data-p]',card).onclick=()=>host.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}));
+  $('[data-n]',card).onclick=()=>host.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+  if(P.length){const l=P[P.length-1];ro.innerHTML=`<b>${l.y} bpm</b> · dernière mesure ${hm(l.x)}<small>Touchez ou glissez sur la courbe pour lire une valeur.</small>`;ch.setCursor({x:l.x,y:l.y})}
+  else ro.innerHTML='<span style="color:var(--t3)">Aucune valeur à lire</span>';
+  // états vides / périmé dans le graphe
+  if(!P.length){
+    const ov=document.createElement('div');ov.className='well';ov.style.cssText='position:absolute;left:44px;right:12px;top:60px;height:166px;background:rgba(31,34,41,.94)';
+    ov.innerHTML=`<p>${today?`Aucune fréquence cardiaque sur ${winLabel==='la journée en cours'?'la journée en cours':'les dernières '+winLabel}.`:'Pas de fréquence cardiaque ce jour-là.'}</p><small>${today?'Essayez une fenêtre plus large.':'Passez à un autre jour avec les flèches.'}</small>`;
+    host.appendChild(ov);
+  }
+  if(stale){
+    const b=document.createElement('div');b.className='banner';b.innerHTML=`<div><b>Pas de données depuis ${hm(lastAll.t)}.</b> Synchronisez la sangle pour compléter la courbe.<br><button class="btn sec" data-dev>Ouvrir Appareils</button></div>`;body.appendChild(b);$('[data-dev]',b).onclick=()=>toast('Destination Android : route devices (hors prototype).');
+  }else if(P.length&&(gaps||tail>GAP)){
+    const b=document.createElement('p');b.className='foot';b.textContent=`${gaps} trou${gaps>1?'s':''} de données${tail>GAP?' · courbe arrêtée à '+hm(P[P.length-1].x):''}. Rien n'est interpolé : les zones hachurées n'ont pas de mesure.`;body.appendChild(b);
+  }
+  // résumé sur les buckets visibles
+  const sm=document.createElement('article');sm.className='card';
+  if(P.length){
+    const cov=P.length*BUCKET,span=x1-x0;
+    sm.innerHTML=`<div class="over">Résumé</div><div class="stats"><div><span class="over t3">Min</span><b>${Math.min(...ys)}</b><span>bpm</span></div><div><span class="over t3">Moy.</span><b>${Math.round(mean(ys))}</b><span>bpm</span></div><div><span class="over t3">Max</span><b>${Math.max(...ys)}</b><span>bpm</span></div><div><span class="over t3">Dernier</span><b>${ys[ys.length-1]}</b><span>bpm</span></div></div><p class="cap" style="margin-top:12px">${dur(cov)} de données sur ${dur(span)} (${winLabel}). Calculé sur les tranches visibles.</p>`;
+    const chg=val('recovery',N-1+off),ef=val('strain',N-1+off);
+    if(chg!=null||ef!=null)sm.insertAdjacentHTML('beforeend',`<div class="foot3"><div><span class="over t3">Charge ${off===0?'au réveil':'du jour'}</span><span class="v" style="color:${chg!=null?recColor(chg):'inherit'}">${chg!=null?chg+' % · '+recWord(chg):'—'}</span></div><div><span class="over t3">Effort ${off===0?'jusqu\'ici':'du jour'}</span><span class="v">${ef!=null?fmtNum(ef,1)+' /21':'—'}</span></div></div>`);
+    body.appendChild(sm);
+  }
+  const h=document.createElement('p');h.className='foot';h.textContent='Le zoom par pincement de l\'app n\'est pas simulé ici : utilisez les fenêtres de temps.';body.appendChild(h);
+}
+
+/* ---------- Navigation (Back/X = retour au parent) ---------- */
+const VIEWS={tendances:'v-trends',explorer:'v-explore',journee:'v-day'};
+const PARENT={explorer:'tendances',journee:'explorer'};
+let depth=0,current='tendances';
+function nav(name){depth++;location.hash=name}
+function close(){if(depth>0){depth--;history.back()}else location.hash=PARENT[current]||'tendances'}
+function show(name){
+  if(!VIEWS[name])name='tendances';current=name;
+  Object.entries(VIEWS).forEach(([k,id])=>{$('#'+id).hidden=k!==name});
+  renderCurrent();window.scrollTo(0,0);
+  const h=$('#'+VIEWS[name]+' h1');h&&h.focus({preventScroll:true});
+}
+function renderCurrent(){({tendances:renderTrends,explorer:renderExplore,journee:renderDay})[current]()}
+window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&PARENT[current])close()});
+$$('[data-close]').forEach(b=>b.onclick=close);
+
+/* ---------- Contrôles ---------- */
+function radioGroup(sel,onChange){
+  const g=$(sel);
+  g.addEventListener('click',e=>{const b=e.target.closest('button[role=radio]');if(!b)return;onChange(b.dataset.v);const nb=$(`button[data-v="${b.dataset.v}"]`,g);nb&&nb.focus()});
+  g.addEventListener('keydown',e=>{
+    const bs=$$('button[role=radio]:not([hidden])',g),i=bs.indexOf(document.activeElement);
+    if(i<0||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();
+    const nb=bs[mod(i+(e.key==='ArrowRight'?1:-1),bs.length)];nb.click();
+  });
+}
+radioGroup('#trends-range',v=>{S.tRange=+v;renderTrends()});
+radioGroup('#ex-range',v=>{S.exRange=+v;renderExplore()});
+radioGroup('#d-win',v=>{S.dWin=v;renderDay()});
+$('#d-prev').onclick=()=>{S.dDay=Math.max(-14,S.dDay-1);renderDay()};
+$('#d-next').onclick=()=>{S.dDay=Math.min(0,S.dDay+1);renderDay()};
+$$('.tabbar button').forEach(b=>b.onclick=()=>{if(b.dataset.tab!=='trends')toast('Onglet hors périmètre du prototype (routes today, sleep, more).')});
+function syncDemo(){$$('.chip[data-state]').forEach(c=>c.setAttribute('aria-pressed',c.dataset.state===DEMO.state))}
+$$('.chip[data-state]').forEach(c=>c.onclick=()=>{DEMO.state=c.dataset.state;syncDemo();renderCurrent()});
+let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>charts.forEach(c=>c.render()),80)});
+show(location.hash.slice(1));
+</script>
+</body>
+</html>

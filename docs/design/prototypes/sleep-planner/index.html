@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOOP · Planificateur de sommeil (prototype)</title>
+<style>
+:root{
+  --base:#121518; --raised:#25292C; --overlay:#1C1F26; --inset:#1F2229;
+  --hair:#21304A; --hair2:#2E3C57;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --rest:#83A0B8; --rest2:#6FA8E8;
+  --pos:#03E095; --warn:#F0A020; --crit:#E0662F;
+  --r:18px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--base);color:var(--t1);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{display:flex;justify-content:center}
+button{font:inherit;color:inherit;cursor:pointer}
+.app{width:100%;max-width:430px;min-width:360px;position:relative;padding-bottom:96px;background:var(--base)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:4px;padding:8px 8px 4px 8px;position:sticky;top:0;background:var(--base);z-index:5}
+.top h1{flex:1;margin:0;font-size:18px;font-weight:700;text-align:center}
+.ib{width:48px;height:48px;border:0;background:transparent;border-radius:24px;display:grid;place-items:center;color:var(--t1)}
+.ib:active{background:var(--inset)}
+.ib svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.banner{margin:0 16px 8px;padding:8px 12px;border:1px dashed var(--hair2);border-radius:12px;color:var(--t2);font-size:12px}
+.banner b{color:var(--t1)}
+
+main{padding:4px 16px 0;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--raised);border-radius:var(--r);padding:16px}
+.ov{font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--t2);margin:0 0 10px}
+.cap{font-size:12px;color:var(--t3)}
+.cap2{font-size:12px;color:var(--t2)}
+p{margin:0}
+.muted{color:var(--t2)}
+
+/* segmented */
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--inset);border-radius:16px}
+.seg button{min-height:56px;border:0;border-radius:12px;background:transparent;padding:6px 8px;font-weight:600;font-size:14px;line-height:1.2;color:var(--t2)}
+.seg button small{display:block;font-weight:400;font-size:12px;color:var(--t3);margin-top:2px}
+.seg button[aria-checked="true"]{background:var(--rest);color:#0d1116}
+.seg button[aria-checked="true"] small{color:#1f2a36}
+
+/* bed / wake */
+.times{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:8px}
+.times .col{display:flex;flex-direction:column;gap:2px}
+.times .col.r{text-align:right;align-items:flex-end}
+.big{font-size:44px;font-weight:700;line-height:1;letter-spacing:-1px}
+.big.bed{color:var(--rest2)}
+.tbtn{border:0;background:transparent;padding:0;text-align:inherit;min-height:48px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px}
+.tbtn .edit{font-size:12px;color:var(--accent)}
+.arrow{color:var(--t3);padding-bottom:22px;font-size:18px}
+
+/* bar need vs margin */
+.bar{margin:16px 0 8px;height:22px;display:flex;border-radius:11px;overflow:hidden;background:var(--inset)}
+.bar .seg-need{background:var(--rest);}
+.bar .seg-margin{background:repeating-linear-gradient(135deg,var(--rest2) 0 5px,#2b4766 5px 10px)}
+.legend{display:grid;gap:6px;font-size:13px}
+.legend div{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.legend .k{display:flex;align-items:center;gap:8px;color:var(--t2)}
+.sw{width:12px;height:12px;border-radius:3px;flex:none}
+.sw.n{background:var(--rest)}
+.sw.m{background:repeating-linear-gradient(135deg,var(--rest2) 0 3px,#2b4766 3px 6px)}
+
+.link{border:0;background:transparent;color:var(--accent);min-height:48px;padding:0 4px;font-weight:600;text-align:left;display:inline-flex;align-items:center;gap:4px}
+.btn{min-height:48px;border-radius:14px;border:1px solid var(--hair2);background:var(--inset);padding:0 16px;font-weight:600}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#0b1220}
+.btn.full{width:100%}
+.btn.danger{border-color:var(--crit);color:var(--crit)}
+.btn:disabled{opacity:.5;cursor:default}
+
+/* pills */
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid var(--hair2);color:var(--t2);background:var(--inset)}
+.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--t3)}
+.pill.pos{color:var(--pos);border-color:#0c5b45}.pill.pos::before{background:var(--pos)}
+.pill.warn{color:var(--warn);border-color:#6b4710}.pill.warn::before{background:var(--warn)}
+.pill.crit{color:var(--crit);border-color:#6b3014}.pill.crit::before{background:var(--crit)}
+.pill.acc{color:var(--accent);border-color:#24476d}.pill.acc::before{background:var(--accent)}
+
+.notice{display:flex;gap:10px;padding:12px;border-radius:12px;background:var(--inset);border-left:3px solid var(--warn);font-size:13px;color:var(--t2)}
+.notice.info{border-left-color:var(--accent)}
+.notice.crit{border-left-color:var(--crit)}
+.notice.pos{border-left-color:var(--pos)}
+.notice b{color:var(--t1)}
+
+/* rows & switch */
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 0}
+.row+.row,.sep{border-top:1px solid var(--hair)}
+.row .grow{flex:1;min-width:0}
+.row .t{font-size:15px;color:var(--t1)}
+.row .h{font-size:12px;color:var(--t3);margin-top:2px}
+.sw-t{position:relative;width:52px;height:32px;border-radius:16px;border:1px solid var(--hair2);background:var(--inset);flex:none;padding:0}
+.sw-t::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--t2);transition:transform .15s}
+.sw-t[aria-checked="true"]{background:var(--accent);border-color:var(--accent)}
+.sw-t[aria-checked="true"]::after{transform:translateX(20px);background:var(--base)}
+.hit{min-width:48px;min-height:48px;display:grid;place-items:center;flex:none}
+.chipbtn{min-height:48px;min-width:84px;border-radius:14px;border:1px solid var(--hair2);background:var(--inset);font-weight:700;font-size:17px;padding:0 12px}
+
+/* weekdays */
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.day{min-height:48px;border-radius:24px;border:1px solid var(--hair2);background:var(--inset);font-weight:700;color:var(--t2);padding:0}
+.day[aria-pressed="true"]{background:var(--rest);border-color:var(--rest);color:#0d1116}
+.dayrow{display:grid;grid-template-columns:62px 1fr auto;gap:8px;align-items:center;min-height:56px;padding:4px 0}
+.dayrow+.dayrow{border-top:1px solid var(--hair)}
+.dayrow.off{opacity:.55}
+.dayrow .d{font-weight:600}
+.dayrow .c{font-size:12px;color:var(--t3)}
+.tag{font-size:11px;font-weight:700;color:var(--warn);margin-left:6px}
+
+/* bottom nav */
+.nav{position:relative;bottom:auto;transform:none;width:100%;max-width:430px;min-width:360px;margin:24px auto 0;background:var(--overlay);border-top:1px solid var(--hair);display:grid;grid-template-columns:repeat(3,1fr);padding:6px 8px calc(8px + env(safe-area-inset-bottom));z-index:10}
+.nav button{min-height:56px;border:0;background:transparent;border-radius:14px;color:var(--t3);font-size:12px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.nav button[aria-current="page"]{color:var(--accent);background:var(--inset)}
+
+/* sheet / dialog */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:430px;min-width:360px;max-height:640px;overflow:auto;background:var(--overlay);border-radius:24px 24px 0 0;padding:8px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet .grab{width:40px;height:4px;border-radius:2px;background:var(--hair2);margin:4px auto 8px}
+.sheet h2{font-size:18px;margin:0 0 8px}
+.dialog{align-items:center;padding:24px}
+.dialog .box{background:var(--overlay);border-radius:24px;padding:20px;width:100%;max-width:360px}
+.dialog h2{font-size:18px;margin:0 0 8px}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.formula{font-size:14px;background:var(--inset);border-radius:12px;padding:12px;margin:8px 0;color:var(--t1)}
+table.in{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
+table.in td{padding:8px 0;border-top:1px solid var(--hair);vertical-align:top}
+table.in td:last-child{text-align:right;color:var(--t1)}
+table.in td:first-child{color:var(--t2)}
+
+/* time picker */
+.tp{display:flex;justify-content:center;align-items:center;gap:12px;margin:8px 0 4px}
+.tp .col{display:flex;flex-direction:column;align-items:center;gap:4px}
+.tp .v{font-size:44px;font-weight:700;min-width:84px;text-align:center}
+.tp .col button{width:64px;min-height:48px;border-radius:12px;border:1px solid var(--hair2);background:var(--inset);font-size:20px}
+.tp .sepc{font-size:40px;font-weight:700;padding-bottom:4px}
+
+/* snackbar */
+.snack{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;width:calc(100% - 32px);max-width:398px;background:#E8ECF1;color:#12161b;border-radius:12px;padding:4px 4px 4px 16px;display:flex;align-items:center;gap:8px;z-index:30;font-size:14px}
+.snack span{flex:1}
+.snack button{min-height:48px;border:0;background:transparent;color:#1f4f86;font-weight:700;padding:0 12px}
+
+/* simulator */
+.sim{border:1px dashed var(--hair2);background:transparent}
+.sim label{display:block;font-size:12px;color:var(--t2);margin:12px 0 6px}
+.opts{display:flex;flex-wrap:wrap;gap:6px}
+.opts button{min-height:48px;border-radius:12px;border:1px solid var(--hair2);background:var(--inset);padding:0 12px;font-size:13px;color:var(--t2)}
+.opts button[aria-pressed="true"]{border-color:var(--accent);color:var(--t1);background:#1b2a3d}
+.skeleton{height:14px;border-radius:7px;background:var(--inset)}
+ul.lim{margin:0;padding-left:18px;display:grid;gap:8px;font-size:13px;color:var(--t2)}
+@media (prefers-reduced-motion:reduce){.sw-t::after{transition:none}}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script>
+"use strict";
+/* ============ Données d'exemple (fictives) ============ */
+const DAYS=[{s:"L",n:"Lundi",a:"Lun"},{s:"M",n:"Mardi",a:"Mar"},{s:"M",n:"Mercredi",a:"Mer"},{s:"J",n:"Jeudi",a:"Jeu"},{s:"V",n:"Vendredi",a:"Ven"},{s:"S",n:"Samedi",a:"Sam"},{s:"D",n:"Dimanche",a:"Dim"}];
+const TOMORROW=2; // la nuit planifiée se termine mercredi (exemple fictif)
+const NEEDS={
+  nights:{min:470,src:"Moyenne de vos 14 dernières nuits (exemple)",kind:"calc"},
+  def:{min:480,src:"Besoin par défaut : 8 h (pas assez de nuits)",kind:"def"},
+  high:{min:660,src:"Exemple extrême : besoin de 11 h",kind:"calc"}
+};
+const MARGIN_IMPROVE=60;   // décision produit confirmée : ≈ +60 min de temps au lit
+const LATENCY=0;           // latence d'endormissement : non définie dans le code (À valider)
+
+const S={
+  view:"tonight", goal:"need",
+  needKey:"nights",
+  wake:390,                         // 06:30 (réveil par défaut)
+  days:new Set([0,1,2,3,4]),        // lun–ven ; ensemble vide = tous les jours (comme le code)
+  over:{4:435},                     // vendredi 07:15
+  strapOn:true,
+  strapKind:"w4",                   // w4 | w5
+  connected:true, exp:false,
+  exactPerm:true, backupOn:false, win:30,
+  windOn:false, lead:30, notifPerm:"inconnu", // inconnu | accordée | refusée
+  sheet:null, dialog:null, snack:null, draft:null, simOpen:false
+};
+let snackTimer=null, lastFocus=null;
+
+/* ============ Calculs ============ */
+const DAYMIN=1440;
+const mod=m=>((m%DAYMIN)+DAYMIN)%DAYMIN;
+const hhmm=m=>{m=mod(m);return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0")};
+const dur=m=>{const h=Math.floor(m/60),mm=m%60;return h+" h "+(mm?String(mm).padStart(2,"0"):"00")};
+const need=()=>NEEDS[S.needKey].min;
+const margin=()=>S.goal==="improve"?MARGIN_IMPROVE:0;
+const wakeFor=d=>S.over[d]!=null?S.over[d]:S.wake;
+const dayActive=d=>S.days.size===0||S.days.has(d);
+const bedFor=d=>mod(wakeFor(d)-need()-margin()-LATENCY);
+const inBed=()=>need()+margin()+LATENCY;
+const reminderAt=d=>mod(bedFor(d)-S.lead);
+const backupDeadline=d=>mod(wakeFor(d)+S.win);
+const backupReal=()=>S.backupOn&&S.exactPerm;
+
+function strapStatus(){
+  if(!S.strapOn) return {tone:"",pill:"Désactivée",text:"Alarme sangle désactivée."};
+  const w=hhmm(wakeFor(TOMORROW));
+  if(!S.connected) return {tone:"warn",pill:"Hors ligne",text:"Enregistrée. Connectez la sangle pour qu'elle soit envoyée ; rien n'est armé tant qu'elle est hors ligne."};
+  if(S.strapKind==="w5"&&!S.exp) return {tone:"warn",pill:"Non armée",text:"Heure enregistrée mais la sangle n'est PAS armée. Activez le mode Expérimental (Paramètres > Avancé)."};
+  if(S.strapKind==="w5") return {tone:"warn",pill:"Expérimental",text:"Commande expérimentale envoyée. Un réveil par la sangle n'est pas confirmé sur 5/MG. Gardez une alarme de secours."};
+  return {tone:"pos",pill:"Commande envoyée",text:"Commande d'alarme envoyée à la sangle pour "+w+". Testée sur WHOOP 4.0. Gardez une alarme de secours pour tout réveil important."};
+}
+const strapName=()=>S.strapKind==="w5"?"WHOOP 5/MG":"WHOOP 4.0";
+
+/* ============ Rendu ============ */
+const ICON={
+  close:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg>',
+  moon:'<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>',
+  cal:'<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>',
+  alarm:'<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l2.5 2M5 4L3 6M19 4l2 2"/></svg>'
+};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const toggle=(act,on,label)=>`<button class="sw-t" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-act="${act}"></button>`;
+const pill=(tone,t)=>`<span class="pill ${tone}">${esc(t)}</span>`;
+
+function headerTitle(){return "Planificateur de sommeil"}
+
+function vTonight(){
+  const wk=wakeFor(TOMORROW), bed=bedFor(TOMORROW), tib=inBed(), n=NEEDS[S.needKey];
+  const tooEarly=tib>12*60;
+  const st=strapStatus();
+  const nPct=Math.round(need()/tib*100);
+  return `
+  <div class="card">
+    <p class="ov">Objectif pour cette nuit</p>
+    <div class="seg" role="radiogroup" aria-label="Objectif">
+      <button role="radio" aria-checked="${S.goal==="need"}" data-act="goal" data-arg="need">Atteindre mon besoin</button>
+      <button role="radio" aria-checked="${S.goal==="improve"}" data-act="goal" data-arg="improve">Améliorer mon sommeil<small>besoin + env. 1 h au lit</small></button>
+    </div>
+    ${S.goal==="improve"?`<p class="cap2" style="margin-top:10px">Objectif : vous coucher environ 1 h plus tôt que votre besoin pour vous laisser de la marge. C'est un objectif NOOP, pas une garantie.</p>`:""}
+  </div>
+
+  <div class="card">
+    <p class="ov">Sommeil de cette nuit · réveil ${DAYS[TOMORROW].n.toLowerCase()}</p>
+    <div class="times">
+      <div class="col"><span class="big bed num" aria-label="Heure de coucher recommandée ${hhmm(bed)}">${hhmm(bed)}</span><span class="cap">coucher recommandé</span></div>
+      <span class="arrow" aria-hidden="true">→</span>
+      <div class="col r"><button class="tbtn" data-act="editWake" data-arg="${TOMORROW}" aria-label="Modifier l'heure de réveil, actuellement ${hhmm(wk)}"><span class="big num">${hhmm(wk)}</span><span class="cap">réveil · <span class="edit">modifier</span></span></button></div>
+    </div>
+    <div class="bar" role="img" aria-label="Temps au lit visé ${dur(tib)} dont besoin ${dur(need())}${margin()?" et marge "+dur(margin()):""}">
+      <div class="seg-need" style="width:${nPct}%"></div>${margin()?`<div class="seg-margin" style="width:${100-nPct}%"></div>`:""}
+    </div>
+    <div class="legend num">
+      <div><span class="k"><i class="sw n"></i>Besoin de sommeil</span><b>${dur(need())}</b></div>
+      ${margin()?`<div><span class="k"><i class="sw m"></i>Marge d'amélioration (ajoutée, ≠ besoin)</span><b>+ ${dur(margin())}</b></div>`:""}
+      <div style="border-top:1px solid var(--hair);padding-top:6px"><span class="k">Temps au lit visé</span><b>${dur(tib)}</b></div>
+    </div>
+    <p class="cap" style="margin-top:8px">Besoin : ${esc(n.src)}. ${n.kind==="def"?pill("","Par défaut"):pill("acc","Calculé sur ce téléphone")}</p>
+    ${tooEarly?`<div class="notice crit" style="margin-top:10px" role="alert"><span>Cet horaire est très tôt ; ajustez votre réveil.</span></div>`:""}
+    <button class="link" data-act="why">Pourquoi ces heures ? ›</button>
+  </div>
+
+  <div class="card">
+    <div class="row" style="padding-top:0">
+      <div class="grow"><p class="ov" style="margin:0">Alarme de la sangle</p></div>
+      ${pill(st.tone,st.pill)}
+    </div>
+    <div class="row" style="border-top:0">
+      <div class="grow"><div class="t">Me réveiller avec la sangle</div><div class="h">${strapName()} · ${S.connected?"connectée":"hors ligne"}</div></div>
+      ${toggle("strapToggle",S.strapOn,"Alarme de la sangle")}
+    </div>
+    <p class="cap2" role="status">${esc(st.text)}</p>
+    ${S.strapOn&&!dayActive(TOMORROW)?`<p class="cap2" style="margin-top:8px;color:var(--warn)">${DAYS[TOMORROW].n} n'est pas dans votre programme : aucune commande de réveil n'est prévue pour ce jour.</p>`:""}
+    <div class="notice info" style="margin-top:12px"><span><b>Aucun accusé de la sangle.</b> NOOP envoie la commande mais ne peut pas vérifier que le firmware l'a réellement armée.</span></div>
+    <div style="margin-top:12px">${backupLine(wk)}</div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="padding-top:0">
+      <div class="grow"><p class="ov" style="margin:0">Rappel de coucher</p></div>
+      ${S.windOn?pill("acc","Activé"):pill("","Désactivé")}
+    </div>
+    <div class="row" style="border-top:0">
+      <div class="grow"><div class="t">Me prévenir ${S.lead} min avant</div><div class="h">${S.windOn?"Notification à "+hhmm(reminderAt(TOMORROW))+" · suggestion, pas une alarme":"Notification douce, pas une alarme"}</div></div>
+      ${toggle("windToggle",S.windOn,"Rappel de coucher")}
+    </div>
+    ${S.windOn&&S.notifPerm==="refusée"?`<div class="notice"><span>Les notifications sont refusées pour NOOP : le rappel ne s'affichera pas. <button class="link" style="min-height:48px" data-act="notifGrant">Autoriser</button></span></div>`:""}
+    ${S.windOn&&S.notifPerm==="inconnu"?`<p class="cap" style="margin-top:6px">Autorisation de notification non vérifiée dans ce prototype (état à confirmer côté Android).</p>`:""}
+  </div>`;
+}
+
+function backupLine(wk){
+  if(backupReal()) return `<div class="notice pos"><span><b>Alarme de secours du téléphone configurée.</b> Sonnerie système exacte entre ${hhmm(wk)} et ${hhmm(backupDeadline(TOMORROW))} (fenêtre ${S.win} min). Elle ne dépend pas de la sangle.</span></div>`;
+  if(S.backupOn&&!S.exactPerm) return `<div class="notice"><span><b>Alarme de secours non fiable.</b> NOOP n'a pas l'autorisation de programmer des alarmes exactes : votre réveil n'est pas garanti. <button class="link" style="min-height:48px" data-act="grantExact">Autoriser</button></span></div>`;
+  return `<div class="notice"><span><b>Aucune alarme de secours du téléphone.</b> Si la sangle ne vibre pas, rien d'autre ne vous réveillera. <button class="link" style="min-height:48px" data-act="goAlarms">Configurer ›</button></span></div>`;
+}
+
+function vWeek(){
+  const all=S.days.size===0;
+  let rows="";
+  for(let d=0;d<7;d++){
+    const act=dayActive(d), ov=S.over[d]!=null;
+    rows+=`<div class="dayrow ${act?"":"off"}">
+      <div class="d">${DAYS[d].a}${ov?'<span class="tag">modifié</span>':""}</div>
+      <div class="c num">${act?`Coucher ${hhmm(bedFor(d))} · réveil ${hhmm(wakeFor(d))}`:"Pas d'alarme sangle ce jour"}</div>
+      ${act?`<button class="chipbtn num" data-act="editWake" data-arg="${d}" aria-label="Modifier le réveil du ${DAYS[d].n.toLowerCase()}, ${hhmm(wakeFor(d))}">${hhmm(wakeFor(d))}</button>`:`<span class="hit"></span>`}
+    </div>`;
+  }
+  return `
+  <div class="card">
+    <p class="ov">Jours de réveil</p>
+    <div class="days" role="group" aria-label="Jours de la semaine">
+      ${DAYS.map((x,d)=>`<button class="day" aria-pressed="${all||S.days.has(d)}" aria-label="${x.n}" data-act="day" data-arg="${d}">${x.s}</button>`).join("")}
+    </div>
+    <p class="cap" style="margin-top:8px">${all?"Tous les jours (aucune sélection = chaque jour).":"Sélection : "+[...S.days].sort().map(d=>DAYS[d].a).join(", ")+"."}</p>
+  </div>
+  <div class="card">
+    <div class="row" style="padding-top:0">
+      <div class="grow"><p class="ov" style="margin:0">Réveil habituel</p><div class="h cap">Utilisé pour les jours sans exception</div></div>
+      <button class="chipbtn num" data-act="editWake" data-arg="default" aria-label="Modifier le réveil habituel, ${hhmm(S.wake)}">${hhmm(S.wake)}</button>
+    </div>
+  </div>
+  <div class="card">
+    <p class="ov">Programme de la semaine · ${S.goal==="need"?"besoin":"besoin + 1 h"}</p>
+    ${rows}
+    <p class="cap" style="margin-top:8px">Les heures de coucher sont <b>dérivées</b> (réveil du jour − besoin${margin()?" − marge":""}), pas stockées séparément.</p>
+    <button class="btn full danger" style="margin-top:12px" data-act="askReset" ${Object.keys(S.over).length?"":"disabled"}>Supprimer les exceptions par jour (${Object.keys(S.over).length})</button>
+  </div>`;
+}
+
+function vAlarms(){
+  const st=strapStatus();
+  const sim=S.simOpen;
+  return `
+  <div class="card">
+    <div class="row" style="padding-top:0"><div class="grow"><p class="ov" style="margin:0">Alarme de la sangle</p></div>${pill(st.tone,st.pill)}</div>
+    <div class="row" style="border-top:0">
+      <div class="grow"><div class="t">Me réveiller avec la sangle</div><div class="h">Vibration envoyée par Bluetooth au réglage</div></div>
+      ${toggle("strapToggle",S.strapOn,"Alarme de la sangle")}
+    </div>
+    <p class="cap2" role="status">${esc(st.text)}</p>
+    <div class="sep" style="margin:12px 0"></div>
+    <p class="ov">Ce que NOOP sait — et ne sait pas</p>
+    <ul class="lim">
+      <li><b>WHOOP 4.0</b> : commande identique à celle de l'app officielle, vibration constatée sur une sangle réelle (capture communautaire + test sur appareil).</li>
+      <li><b>WHOOP 5 / MG</b> : expérimental, nécessite le mode Expérimental ; aucun réveil par la sangle n'a jamais été capturé.</li>
+      <li><b>Pas d'accusé de réception</b> : « commande envoyée » ne veut pas dire « armée ».</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="row" style="padding-top:0"><div class="grow"><p class="ov" style="margin:0">Alarme de secours du téléphone</p></div>${backupReal()?pill("pos","Configurée"):S.backupOn?pill("warn","Permission requise"):pill("","Désactivée")}</div>
+    <div class="row" style="border-top:0">
+      <div class="grow"><div class="t">Alarme système exacte</div><div class="h">Se déclenche à la fin de la fenêtre, même sans Bluetooth</div></div>
+      ${toggle("backupToggle",S.backupOn,"Alarme de secours du téléphone")}
+    </div>
+    ${S.backupOn?`
+    <div class="row"><div class="grow"><div class="t">Fenêtre</div><div class="h">Au plus tard ${hhmm(backupDeadline(TOMORROW))} si réveil à ${hhmm(wakeFor(TOMORROW))}</div></div>
+      <button class="chipbtn" data-act="win" data-arg="-5" aria-label="Raccourcir la fenêtre" style="min-width:48px">−</button><b class="num" style="min-width:52px;text-align:center">${S.win} min</b><button class="chipbtn" data-act="win" data-arg="5" aria-label="Allonger la fenêtre" style="min-width:48px">+</button></div>`:""}
+    <div class="row"><div class="grow"><div class="t">Alarmes exactes (Android)</div><div class="h">Autorisation spéciale accordée dans les réglages système</div></div>${S.exactPerm?pill("pos","Autorisée"):pill("warn","Refusée")}</div>
+    ${S.backupOn&&!S.exactPerm?`<div class="notice"><span>NOOP n'a pas l'autorisation de programmer des alarmes exactes : votre réveil n'est pas garanti. <button class="link" style="min-height:48px" data-act="grantExact">Autoriser</button></span></div>`:""}
+    <div class="notice info" style="margin-top:12px"><span>Cette alarme n'a <b>pas de jours</b> propres : elle suit un seul horaire, pas le programme hebdomadaire. Son lien avec l'heure du planificateur est une proposition (à valider).</span></div>
+  </div>
+
+  <div class="card">
+    <p class="ov">Limites honnêtes</p>
+    <ul class="lim">
+      <li>NOOP ne promet pas qu'une alarme sonnera : seule l'alarme exacte d'Android, si l'autorisation est accordée, est un mécanisme éprouvé par le système.</li>
+      <li>Le planificateur est une règle NOOP transparente. Il ne reprend pas les calculs de WHOOP et n'est pas un conseil médical.</li>
+      <li>Toutes les données de cet écran sont des exemples fictifs.</li>
+    </ul>
+  </div>
+
+  <div class="card sim">
+    <button class="link" data-act="simToggle" aria-expanded="${sim}">Simuler un état (prototype uniquement) ${sim?"▴":"▾"}</button>
+    ${sim?simPanel():""}
+  </div>`;
+}
+
+function simPanel(){
+  const o=(act,arg,label,on)=>`<button data-act="${act}" data-arg="${arg}" aria-pressed="${on}">${label}</button>`;
+  return `
+    <label>Bracelet</label>
+    <div class="opts">
+      ${o("sim","w4","WHOOP 4.0",S.strapKind==="w4")}${o("sim","w5","WHOOP 5/MG",S.strapKind==="w5")}
+    </div>
+    <label>Connexion</label>
+    <div class="opts">${o("sim","conn","Connecté",S.connected)}${o("sim","disc","Hors ligne",!S.connected)}</div>
+    <label>Mode Expérimental (5/MG)</label>
+    <div class="opts">${o("sim","expOn","Activé",S.exp)}${o("sim","expOff","Désactivé",!S.exp)}</div>
+    <label>Alarmes exactes Android</label>
+    <div class="opts">${o("sim","permOn","Autorisées",S.exactPerm)}${o("sim","permOff","Refusées",!S.exactPerm)}</div>
+    <label>Notifications (rappel)</label>
+    <div class="opts">${o("sim","nInc","Non vérifié",S.notifPerm==="inconnu")}${o("sim","nOk","Accordées",S.notifPerm==="accordée")}${o("sim","nNo","Refusées",S.notifPerm==="refusée")}</div>
+    <label>Source du besoin</label>
+    <div class="opts">${o("sim","needNights","14 nuits (7 h 50)",S.needKey==="nights")}${o("sim","needDef","Défaut 8 h",S.needKey==="def")}${o("sim","needHigh","Extrême 11 h",S.needKey==="high")}</div>`;
+}
+
+function sheetWhy(){
+  const n=NEEDS[S.needKey], wk=wakeFor(TOMORROW);
+  return `<div class="scrim" data-act="closeSheet" data-scrim="1"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="wt" data-stop="1">
+    <div class="grab"></div><h2 id="wt">Pourquoi ces heures ?</h2>
+    <p class="cap2">Règle NOOP transparente, calculée sur ce téléphone.</p>
+    <div class="formula num"><b>Atteindre mon besoin</b><br>coucher = réveil − besoin − latence<br><br><b>Améliorer mon sommeil</b><br>coucher = réveil − (besoin + 60 min) − latence</div>
+    <p class="cap2">Dans « Améliorer », les 60 min sont du <b>temps au lit supplémentaire</b> : le besoin affiché ne change pas.</p>
+    <table class="in num">
+      <tr><td>Réveil</td><td>${hhmm(wk)}</td></tr>
+      <tr><td>Besoin<br><span class="cap">${esc(n.src)}</span></td><td>${dur(need())}</td></tr>
+      <tr><td>Marge d'amélioration<br><span class="cap">fixe en v1, non modifiable</span></td><td>${margin()?"+ 1 h 00":"— (non utilisée)"}</td></tr>
+      <tr><td>Latence d'endormissement<br><span class="cap">non définie dans le code</span></td><td>${LATENCY} min</td></tr>
+      <tr><td><b>Coucher</b></td><td><b>${hhmm(bedFor(TOMORROW))}</b></td></tr>
+    </table>
+    <p class="cap2">Le rappel de coucher est distinct : ${S.lead} min avant ce coucher (${hhmm(reminderAt(TOMORROW))}).</p>
+    <p class="cap" style="margin-top:8px">Ne reprend ni les coefficients ni l'algorithme de WHOOP. Aucun pourcentage de « performance ». Ce n'est pas un conseil médical.</p>
+    <button class="btn pri full" style="margin-top:16px" data-act="closeSheet">Fermer</button>
+  </div></div>`;
+}
+
+function sheetTime(){
+  const d=S.draft, t=mod(d.min);
+  const label=d.target==="default"?"Réveil habituel":"Réveil du "+DAYS[d.target].n.toLowerCase();
+  return `<div class="scrim" data-act="closeSheet" data-scrim="1"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="tt" data-stop="1">
+    <div class="grab"></div><h2 id="tt">${label}</h2>
+    <div class="tp num">
+      <div class="col"><button data-act="tpH" data-arg="1" aria-label="Heure plus">▲</button><div class="v" aria-live="polite">${String(Math.floor(t/60)).padStart(2,"0")}</div><button data-act="tpH" data-arg="-1" aria-label="Heure moins">▼</button></div>
+      <div class="sepc">:</div>
+      <div class="col"><button data-act="tpM" data-arg="5" aria-label="Minutes plus 5">▲</button><div class="v" aria-live="polite">${String(t%60).padStart(2,"0")}</div><button data-act="tpM" data-arg="-5" aria-label="Minutes moins 5">▼</button></div>
+    </div>
+    <p class="cap2" style="text-align:center">Coucher recommandé : <b class="num">${hhmm(mod(t-need()-margin()-LATENCY))}</b> (${S.goal==="need"?"besoin":"besoin + 1 h"})</p>
+    ${d.target!=="default"&&S.over[d.target]!=null?`<button class="link" data-act="clearOver" data-arg="${d.target}">Revenir à l'heure habituelle</button>`:""}
+    <div class="actions"><button class="btn" data-act="closeSheet">Annuler</button><button class="btn pri" data-act="saveTime">Enregistrer</button></div>
+    <p class="cap" style="margin-top:10px">Enregistrer modifie l'heure ${S.strapOn?"envoyée à la sangle (si connectée)":"enregistrée ; l'alarme de la sangle est désactivée"}.</p>
+  </div></div>`;
+}
+
+function dialogReset(){
+  return `<div class="scrim dialog" data-act="closeDialog" data-scrim="1"><div class="box" role="alertdialog" aria-modal="true" aria-labelledby="dt" data-stop="1">
+    <h2 id="dt">Supprimer les exceptions ?</h2>
+    <p class="muted">Les ${Object.keys(S.over).length} heure(s) modifiée(s) par jour seront remplacées par le réveil habituel (${hhmm(S.wake)}).</p>
+    <div class="actions"><button class="btn" data-act="closeDialog">Annuler</button><button class="btn danger" data-act="doReset">Supprimer</button></div>
+  </div></div>`;
+}
+
+function render(){
+  const a=document.getElementById("app");
+  const views={tonight:vTonight,week:vWeek,alarms:vAlarms};
+  const nav=[["tonight","Ce soir",ICON.moon],["week","Semaine",ICON.cal],["alarms","Alarmes",ICON.alarm]];
+  a.innerHTML=`
+  <div class="top">
+    <button class="ib" data-act="close" aria-label="Fermer">${ICON.close}</button>
+    <h1>${headerTitle()}</h1>
+    <button class="ib" data-act="why" aria-label="Aide : comment sont calculées les heures">${ICON.help}</button>
+  </div>
+  <div class="banner"><b>Prototype.</b> Exemples fictifs, tout est simulé localement. Rien n'est envoyé à une sangle ni programmé sur un téléphone.</div>
+  <main>${views[S.view]()}</main>
+  <nav class="nav" aria-label="Vues du planificateur">${nav.map(n=>`<button data-act="view" data-arg="${n[0]}" ${S.view===n[0]?'aria-current="page"':""}>${n[2]}${n[1]}</button>`).join("")}</nav>
+  ${S.sheet==="why"?sheetWhy():""}${S.sheet==="time"?sheetTime():""}${S.dialog==="reset"?dialogReset():""}
+  ${S.snack?`<div class="snack" role="status"><span>${esc(S.snack.msg)}</span>${S.snack.undo?`<button data-act="undo">Annuler</button>`:""}</div>`:""}`;
+  if(lastFocus){const el=document.querySelector(lastFocus);if(el)el.focus({preventScroll:true});}
+}
+
+/* ============ Actions ============ */
+function snack(msg,undo){
+  clearTimeout(snackTimer);S.snack={msg,undo:undo||null};
+  snackTimer=setTimeout(()=>{S.snack=null;render()},5000);
+}
+const ACT={
+  close(){snack("Fermer : retour à l'écran d'origine (popBackStack).")},
+  view(v){S.view=v;window.scrollTo(0,0)},
+  goAlarms(){S.view="alarms";window.scrollTo(0,0)},
+  goal(g){S.goal=g},
+  why(){S.sheet="why"},
+  closeSheet(){S.sheet=null;S.draft=null},
+  closeDialog(){S.dialog=null},
+  editWake(t){const target=t==="default"?"default":+t;S.draft={target,min:target==="default"?S.wake:wakeFor(target)};S.sheet="time"},
+  tpH(d){S.draft.min=mod(S.draft.min+60*(+d))},
+  tpM(d){S.draft.min=mod(S.draft.min+(+d))},
+  saveTime(){const d=S.draft;if(d.target==="default")S.wake=mod(d.min);else S.over[d.target]=mod(d.min);S.sheet=null;S.draft=null;
+    snack(S.strapOn&&S.connected&&!(S.strapKind==="w5"&&!S.exp)?"Heure enregistrée · commande envoyée à la sangle (simulation).":"Heure enregistrée.")},
+  clearOver(d){delete S.over[+d];S.sheet=null;S.draft=null;snack("Exception supprimée.")},
+  strapToggle(){
+    const prev=S.strapOn;S.strapOn=!S.strapOn;
+    snack(S.strapOn?"Alarme sangle activée.":"Alarme désactivée",()=>{S.strapOn=prev});
+  },
+  backupToggle(){
+    const prev=S.backupOn;S.backupOn=!S.backupOn;
+    if(S.backupOn&&!S.exactPerm)snack("Autorisation d'alarme exacte requise (ouvre les réglages système sur Android).");
+    else snack(S.backupOn?"Alarme de secours activée.":"Alarme de secours désactivée.",()=>{S.backupOn=prev});
+  },
+  grantExact(){S.exactPerm=true;snack("Autorisation accordée dans les réglages système (simulation).")},
+  windToggle(){const prev=S.windOn;S.windOn=!S.windOn;snack(S.windOn?"Rappel de coucher activé.":"Rappel désactivé.",()=>{S.windOn=prev})},
+  notifGrant(){S.notifPerm="accordée";snack("Notifications autorisées (simulation).")},
+  day(d){
+    d=+d;
+    // Même règle que toggledSmartAlarmWeekday : vide = tous les jours ; 7 sélectionnés => vide.
+    let n;
+    if(S.days.size===0){n=new Set([0,1,2,3,4,5,6]);n.delete(d)}
+    else{n=new Set(S.days);n.has(d)?n.delete(d):n.add(d)}
+    S.days=n.size===7?new Set():n;
+  },
+  askReset(){S.dialog="reset"},
+  doReset(){const old={...S.over};S.over={};S.dialog=null;snack("Exceptions supprimées.",()=>{S.over=old})},
+  win(d){S.win=Math.min(60,Math.max(5,S.win+(+d)))},
+  simToggle(){S.simOpen=!S.simOpen},
+  sim(k){
+    ({w4(){S.strapKind="w4"},w5(){S.strapKind="w5"},conn(){S.connected=true},disc(){S.connected=false},
+      expOn(){S.exp=true},expOff(){S.exp=false},permOn(){S.exactPerm=true},permOff(){S.exactPerm=false},
+      nInc(){S.notifPerm="inconnu"},nOk(){S.notifPerm="accordée"},nNo(){S.notifPerm="refusée"},
+      needNights(){S.needKey="nights"},needDef(){S.needKey="def"},needHigh(){S.needKey="high"}})[k]();
+  },
+  undo(){const u=S.snack&&S.snack.undo;clearTimeout(snackTimer);S.snack=null;if(u)u()}
+};
+
+document.addEventListener("click",e=>{
+  const stop=e.target.closest("[data-stop]");
+  const el=e.target.closest("[data-act]");
+  if(!el||el.disabled)return;
+  // clic sur le fond d'une feuille : ferme ; clic à l'intérieur sans bouton : ignore
+  if(el.dataset.scrim&&stop&&e.target.closest("[data-stop]")!==null&&e.target!==el){
+    const inner=e.target.closest("[data-act]");if(inner===el)return;
+  }
+  const act=el.dataset.act;
+  lastFocus=el.dataset.arg!==undefined?`[data-act="${act}"][data-arg="${el.dataset.arg}"]`:`[data-act="${act}"]`;
+  if(act==="close"||act==="closeSheet"||act==="closeDialog")lastFocus=null;
+  if(ACT[act])ACT[act](el.dataset.arg);
+  render();
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&(S.sheet||S.dialog)){S.sheet=null;S.dialog=null;S.draft=null;lastFocus=null;render()}});
+render();
+</script>
+</body>
+</html>

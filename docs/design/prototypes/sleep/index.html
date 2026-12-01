@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOOP · Sommeil (prototype)</title>
+<style>
+:root{
+  --base:#121518; --raised:#25292C; --inset:#1F2229; --overlay:#1C1F26;
+  --hair:#21304A; --hair2:#2E3C57;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --rest:#83A0B8; --rest2:#6FA8E8;
+  --ok:#03E095; --warn:#F0A020; --crit:#E0662F; --err:#E0463C;
+  --awake:#C2CCDA; --light:#4A90E2; --deep:#2F6FCB; --rem:#6FA8E8;
+  --r:18px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#0b0d0f;color:var(--t1);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+#app{position:relative;max-width:430px;min-width:320px;margin:0 auto;background:var(--base);overflow-x:hidden}
+@media(min-width:460px){#app{border-left:1px solid var(--hair);border-right:1px solid var(--hair)}}
+.view{display:none;padding:0 16px 120px}
+.view.on{display:block}
+.top{display:flex;align-items:center;gap:8px;min-height:64px;padding-top:8px}
+.top h1{font-size:28px;line-height:1.1;margin:0;font-weight:700;flex:1}
+.top h2{font-size:17px;margin:0;font-weight:600;flex:1;text-align:center}
+.sub{color:var(--t3);font-size:12px;margin:0 0 12px}
+.ib{width:48px;height:48px;border-radius:24px;display:grid;place-items:center;color:var(--t1)}
+.ib:active{background:var(--inset)}
+.ib svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ib[disabled]{color:var(--hair2);cursor:default}
+.chip{min-height:36px;padding:0 12px;border-radius:18px;background:var(--inset);border:1px solid var(--hair);font-size:12px;color:var(--t2);display:inline-flex;align-items:center;gap:6px}
+.over{font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--t3);font-weight:600}
+.card{background:var(--raised);border-radius:var(--r);padding:16px;margin-bottom:12px;border:1px solid rgba(255,255,255,.04)}
+.card.tint{background:linear-gradient(180deg,rgba(131,160,184,.10),transparent 60%),var(--raised)}
+.card h3{margin:0 0 4px;font-size:17px;font-weight:600}
+.row{display:flex;align-items:center;gap:12px}
+.sp{flex:1}
+.hair{height:1px;background:var(--hair);margin:12px 0;border:0}
+.cap{font-size:12px;color:var(--t3)}
+.t2{color:var(--t2)}
+.badge{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:0 10px;border-radius:12px;font-size:12px;border:1px solid var(--hair2);color:var(--t2);background:var(--inset)}
+.badge.ok{border-color:rgba(3,224,149,.4);color:var(--ok)}
+.badge.warn{border-color:rgba(240,160,32,.5);color:var(--warn)}
+.badge.err{border-color:rgba(224,70,60,.5);color:#F08A82}
+.btn{min-height:48px;padding:0 18px;border-radius:24px;background:var(--accent);color:#0b1620;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.sec{background:var(--inset);color:var(--t1);border:1px solid var(--hair2)}
+.btn.danger{background:transparent;color:var(--crit);border:1px solid rgba(224,102,47,.5)}
+.btn.blk{width:100%}
+.btn[disabled]{opacity:.45;cursor:default}
+/* date nav */
+.dnav{display:flex;align-items:center;gap:4px;margin-bottom:8px}
+.dbtn{flex:1;min-height:48px;border-radius:24px;background:var(--inset);border:1px solid var(--hair);display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:4px 0 12px;scroll-snap-type:x proximity;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.day{flex:0 0 auto;width:48px;min-height:64px;border-radius:14px;background:var(--inset);border:1px solid var(--hair);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;color:var(--t3);scroll-snap-align:center}
+.day b{font-size:17px;color:var(--t1);font-weight:600}
+.day i{width:6px;height:6px;border-radius:3px;background:var(--rest2);display:block}
+.day i.no{background:transparent;border:1px solid var(--t3)}
+.day[aria-current=true]{border-color:var(--accent);background:rgba(96,160,224,.14)}
+/* hero */
+.ringwrap{position:relative;width:200px;height:200px;margin:4px auto 8px}
+.ringwrap svg{width:200px;height:200px;transform:rotate(-90deg)}
+.ringc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.big{font-size:44px;font-weight:700;line-height:1}
+.big small{font-size:20px;font-weight:600;color:var(--t2)}
+.bar{height:12px;border-radius:6px;background:var(--inset);position:relative;overflow:hidden}
+.bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;display:block}
+.cmp{display:grid;grid-template-columns:78px 1fr 64px;align-items:center;gap:10px;margin:8px 0}
+.cmp .v{text-align:right;font-weight:600}
+.stackbar{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px;background:var(--inset)}
+.stackbar i{display:block;height:100%}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:339px){.tiles{grid-template-columns:1fr}}
+.tile{background:var(--raised);border-radius:var(--r);padding:14px;text-align:left;min-height:112px;display:flex;flex-direction:column;gap:2px;border:1px solid rgba(255,255,255,.04)}
+.tile .val{font-size:26px;font-weight:700;line-height:1.1}
+.tile svg{width:100%;height:28px;margin-top:auto}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--t2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:3px;display:inline-block}
+.stagerow{margin:14px 0}
+.stagerow .l{display:flex;align-items:baseline;gap:8px}
+.stagerow .l b{font-size:12px;letter-spacing:1.2px;text-transform:uppercase}
+.stagerow .l .d{margin-left:auto;font-size:17px;font-weight:600}
+.track{position:relative;height:14px;border-radius:7px;margin-top:6px;background:repeating-linear-gradient(135deg,#2a2f33 0 4px,#1f2326 4px 8px)}
+.track i.f{position:absolute;left:0;top:0;bottom:0;border-radius:7px}
+.track i.m{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--t1);opacity:.75}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--hair)}
+.kv:last-child{border-bottom:0}
+.kv b{font-weight:600}
+.seg{display:flex;gap:6px;background:var(--inset);padding:4px;border-radius:24px;margin:8px 0}
+.seg button{flex:1;min-height:40px;border-radius:20px;color:var(--t2);font-size:14px}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--t1);font-weight:600;box-shadow:0 0 0 1px var(--hair2)}
+.pills{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.pills::-webkit-scrollbar{display:none}
+.pills button{flex:0 0 auto;min-height:40px;padding:0 14px;border-radius:20px;background:var(--inset);border:1px solid var(--hair);color:var(--t2);font-size:14px}
+.pills button[aria-pressed=true]{border-color:var(--accent);color:var(--t1);background:rgba(96,160,224,.14)}
+.banner{display:flex;gap:10px;align-items:flex-start;background:var(--overlay);border:1px solid var(--hair2);border-radius:14px;padding:12px;margin-bottom:12px;font-size:13px;color:var(--t2)}
+.banner.warn{border-color:rgba(240,160,32,.5)}
+.banner.err{border-color:rgba(224,70,60,.5)}
+.skel{background:linear-gradient(90deg,var(--inset),#2a2f38,var(--inset));background-size:200% 100%;animation:sh 1.4s infinite linear;border-radius:12px}
+@keyframes sh{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.skel{animation:none}}
+.empty{text-align:center;padding:28px 12px}
+.empty .ico{width:56px;height:56px;border-radius:28px;background:var(--inset);display:grid;place-items:center;margin:0 auto 12px;color:var(--t3)}
+.empty p{margin:6px 0 14px;color:var(--t2)}
+details summary{min-height:44px;display:flex;align-items:center;color:var(--accent);cursor:pointer;font-size:14px}
+details p{margin:0 0 8px;color:var(--t2);font-size:13px}
+/* tab bar */
+.tabs{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;display:flex;background:rgba(18,21,24,.96);border-top:1px solid var(--hair);padding:4px 8px calc(4px + env(safe-area-inset-bottom));z-index:5}
+.tabs button{flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--t3)}
+.tabs button[aria-current=page]{color:var(--accent)}
+.tabs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* sheet */
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;z-index:20}
+#scrim.on{display:block}
+#sheet{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:100%;max-width:430px;max-height:720px;overflow:auto;background:var(--overlay);border-radius:24px 24px 0 0;padding:8px 20px 28px;z-index:21;display:none;border-top:1px solid var(--hair2)}
+#sheet.on{display:block}
+#sheet .grab{width:40px;height:4px;border-radius:2px;background:var(--hair2);margin:4px auto 14px}
+#sheet h3{margin:0 0 6px;font-size:20px}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);max-width:398px;width:calc(100% - 32px);background:#2c3340;border:1px solid var(--hair2);color:var(--t1);padding:12px 14px;border-radius:14px;font-size:13px;z-index:30;display:none}
+#toast.on{display:block}
+input[type=time]{min-height:48px;width:100%;background:var(--inset);color:var(--t1);border:1px solid var(--hair2);border-radius:12px;padding:0 12px;font:inherit;font-size:20px;color-scheme:dark}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.cal .h{font-size:11px;color:var(--t3);padding:4px 0}
+.cal button{min-height:44px;border-radius:12px;background:var(--inset);border:1px solid var(--hair);position:relative;font-size:14px}
+.cal button[disabled]{background:transparent;border-color:transparent;color:#4a5260}
+.cal button[aria-current=true]{border-color:var(--accent);background:rgba(96,160,224,.18)}
+.cal button i{position:absolute;bottom:4px;left:50%;margin-left:-3px;width:6px;height:6px;border-radius:3px;background:var(--rest2)}
+.cal button i.no{background:transparent;border:1px solid var(--t3);width:6px;height:6px}
+.tt{min-height:20px;font-size:13px;color:var(--t2);margin-top:6px}
+svg text{font-family:inherit}
+.kbd{font-size:11px;color:var(--t3)}
+</style>
+<style id="whoop-inspired-pass">
+/* Match the supplied sleep screenshots: a graphite stage, vivid stage hues, and measurement-first hierarchy. */
+:root{
+  --base:#171b20; --raised:#292d32; --inset:#3a3f45; --overlay:#20252a;
+  --hair:#343a40; --hair2:#454b51;
+  --t1:#f7f8f9; --t2:#b8bdc2; --t3:#9ba1a7;
+  --accent:#89a9c0; --rest:#89a9c0; --rest2:#89a9c0;
+  --ok:#42e51c; --warn:#f2a33a; --crit:#e5382f; --err:#e5382f;
+  --awake:#c8c8c8; --light:#a39be8; --deep:#ee8fee; --rem:#a05ce0;
+}
+html,body{background:linear-gradient(180deg,#20262d 0%,#171b20 55%,#111519 100%)}
+#app{background:transparent;border:0!important;max-width:430px}
+.view{padding-inline:16px}
+.card,.tile{background:#292d32;border:0!important;border-radius:24px}
+.card{padding:20px;margin-bottom:14px}
+.card.tint{background:#292d32}
+.top{min-height:72px}
+.top h1{font-size:28px;font-weight:750}
+.sub,.cap{color:#aeb4b9}
+.over{color:#f1f2f3;font-weight:800;letter-spacing:.1em}
+.badge,.chip{background:#3a3f45;border:0;color:#d8dbde;border-radius:9px}
+.badge.ok{background:#193416;color:#52ed2c}
+.badge.warn{background:#342819;color:#f2b257}
+.badge.err{background:#351918;color:#ff7168}
+.btn,.btn.sec{background:#3a3f45;color:#f7f8f9;border:0;border-radius:14px}
+.btn:not(.sec){background:#e8e9e9;color:#15191d}
+.dnav{gap:6px}
+.dbtn,.day,.pills button{background:#3a3f45;border:0;color:#c4c8cc;border-radius:12px}
+.day{border-radius:16px}
+.day[aria-current=true],.pills button[aria-pressed=true]{background:#89a9c0;color:#15191d;border:0}
+.ringwrap{width:180px;height:180px;margin:8px auto 14px}
+.ringwrap svg{width:180px;height:180px}
+.big{font-size:46px;font-weight:800}
+.card:has(.ringwrap){background:transparent!important;padding:10px 4px 14px}
+.night-chart-card{background:transparent!important;padding:4px 0 12px!important}
+.night-hr h3{font-size:18px}
+.night-hr svg{width:100%;height:auto;display:block;margin-top:12px;overflow:visible}
+.night-hr p{margin:0;color:#aeb4b9;font-size:12px}
+.night-hr .row{margin:0 0 8px}
+.bar{background:#3a3f45}
+.stackbar{background:#3a3f45}
+.cmp .l,.stagerow .l b{font-weight:800;letter-spacing:.08em}
+.track{background:repeating-linear-gradient(135deg,#454b51 0 4px,#343a40 4px 8px)}
+.tabs{background:#22272c;border:1px solid #3a3f45;border-radius:28px;left:16px;transform:none;width:calc(100% - 32px);margin-bottom:8px}
+.tabs button{color:#aeb4b9}
+.tabs button[aria-current=page]{color:#fff}
+#sheet{background:#20252a;border:0;border-radius:24px 24px 0 0;max-height:720px}
+#scrim{background:rgba(0,0,0,.66)}
+@media(max-width:359px){.view{padding-inline:12px}.card{padding:16px}.ringwrap,.ringwrap svg{width:164px;height:164px}}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- ===== Vue 1 : Sommeil ===== -->
+  <section class="view on" id="v-main" aria-label="Sommeil"></section>
+  <!-- ===== Vue 2 : Détail de nuit ===== -->
+  <section class="view" id="v-night" aria-label="Détail de la nuit"></section>
+  <!-- ===== Vue 3 : Détail métrique ===== -->
+  <section class="view" id="v-metric" aria-label="Détail de la métrique"></section>
+
+  <nav class="tabs" aria-label="Navigation principale (maquette)">
+    <button data-act="tab" data-t="Accueil"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Accueil</button>
+    <button data-act="tab" data-t="Tendances"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Tendances</button>
+    <button aria-current="page" data-act="tab" data-t="Sommeil"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>Sommeil</button>
+    <button data-act="tab" data-t="Plus"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>Plus</button>
+  </nav>
+</div>
+<div id="scrim"></div>
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ============================================================
+   Prototype NOOP · Sommeil — toutes les données sont FICTIVES.
+   Aucun réseau, aucune persistance : recharger la page remet tout à zéro.
+   ============================================================ */
+const TODAY = new Date(2026, 11, 1);          // "aujourd'hui" fictif : mardi 1er déc. 2026
+const NOW_REL = 9*60 + 12;                    // "maintenant" fictif = 09:12 (minutes depuis minuit du jour courant)
+const NEED_MIN = 480;                         // besoin fictif 8 h (provider unique = à valider côté Android)
+const HISTORY = 14;                           // nuits fictives, offset 0 = dernière nuit
+const TZ = "Europe/Paris (UTC+1)";
+const SYNC_LABEL = "07:41";                   // dernière synchro sangle fictive
+
+const STAGES = {
+  awake:{n:"Éveillé",c:"var(--awake)",row:0}, rem:{n:"REM",c:"var(--rem)",row:1},
+  light:{n:"Léger",c:"var(--light)",row:2}, deep:{n:"Profond",c:"var(--deep)",row:3},
+  none:{n:"Sans données",c:"#555d69",row:-1}
+};
+
+/* ---------- utilitaires ---------- */
+const $ = (s,r=document)=>r.querySelector(s);
+const pad = n=>String(n).padStart(2,"0");
+const hm = rel=>{ let m=((rel%1440)+1440)%1440; return pad(Math.floor(m/60))+":"+pad(Math.round(m%60)%60); };
+const dur = m=>{ m=Math.round(m); const h=Math.floor(m/60), r=m%60; return h? `${h} h ${pad(r)}` : `${r} min`; };
+const durS = m=>{ m=Math.round(m); return `${Math.floor(m/60)}:${pad(m%60)}`; };
+const dateOf = off=>{ const d=new Date(TODAY); d.setDate(d.getDate()-off); return d; };
+const fmtL = (d,o)=>new Intl.DateTimeFormat("fr-FR",o).format(d);
+const labelLong = off=>fmtL(dateOf(off),{weekday:"long",day:"numeric",month:"long"});
+const labelShort = off=>fmtL(dateOf(off),{weekday:"short",day:"numeric",month:"short"}).replace(".","");
+const rng = seed=>{ let a=seed>>>0; return ()=>{ a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296; }; };
+const esc = s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- génération des nuits fictives ---------- */
+const EMPTY_OFFSETS = [3, 9];      // jours sans donnée : restent vides (jamais zéro)
+const IMPORT_OFFSET = 11;          // nuit importée : minutes seulement, pas d'hypnogramme
+const NAP = {offset:2, s:15*60+5, e:15*60+35};  // sieste fictive (minutes relatives au jour de réveil)
+
+function genNight(off){
+  const r = rng(9100+off*37);
+  const bed = -(1440-(22*60+30+Math.round(r()*110)))+0;   // coucher 22:30–00:20 → négatif (veille)
+  const bedRel = bed < -720 ? bed : bed;                  // minutes avant minuit du jour de réveil
+  const wake = 6*60+10+Math.round(r()*80);                // réveil 06:10–07:30
+  const segs=[]; let t=bedRel;
+  const push=(st,len)=>{ len=Math.max(2,Math.round(len)); const e=Math.min(wake,t+len); if(e>t){segs.push({s:t,e,st});t=e;} };
+  push("awake",8+r()*18);
+  let k=0;
+  while(t<wake-5){
+    push("light",18+r()*14);
+    push("deep",Math.max(6,40-k*8+r()*8));
+    push("light",10+r()*14);
+    push("rem",10+k*6+r()*8);
+    if(r()<.55) push("awake",2+r()*5);
+    k++;
+  }
+  if(t<wake) push("awake",wake-t);
+  return {off, bed:bedRel, wake, origBed:bedRel, origWake:wake, segs, minsOnly:null,
+          origin:"noop", edited:false, deleted:false,
+          tzNote: off===6 ? "Enregistrée avec un décalage UTC+4 (voyage fictif)" : null,
+          motion:Array.from({length:48},()=>Math.round(r()*r()*100))};
+}
+function buildData(){
+  const out=[];
+  for(let i=0;i<HISTORY;i++){
+    if(EMPTY_OFFSETS.includes(i)){ out.push(null); continue; }
+    const n=genNight(i);
+    if(i===IMPORT_OFFSET){
+      n.origin="import";
+      n.minsOnly=stageMins(n.segs);
+      n.segs=null; n.motion=null;
+    }
+    out.push(n);
+  }
+  return out;
+}
+function stageMins(segs){
+  const m={awake:0,light:0,deep:0,rem:0,none:0};
+  segs.forEach(s=>m[s.st]+=s.e-s.s);
+  return m;
+}
+
+/* ---------- métriques dérivées (recalculées après chaque édition simulée) ---------- */
+function calc(n){
+  if(!n||n.deleted) return null;
+  const m = n.segs ? stageMins(n.segs) : {...n.minsOnly,none:0};
+  const inBed = n.wake-n.bed;
+  const asleep = Math.min(m.light+m.deep+m.rem, inBed);
+  return {m,inBed,asleep,awake:m.awake,none:m.none||0,
+          eff: inBed>0? asleep/inBed*100 : null};
+}
+let DATA = buildData();
+function rows(){ // calc pour chaque offset (avec métriques composites)
+  const base = DATA.map(calc);
+  return base.map((c,i)=>{
+    if(!c) return null;
+    const hvn = Math.min(100,c.asleep/NEED_MIN*100);
+    const restor = c.asleep>0 ? (c.m.deep+c.m.rem)/c.asleep*100 : null;
+    // régularité : écart-type des heures de coucher sur les 7 dernières nuits (≥3), comme la formule du code (sd/90 min)
+    const win=[]; for(let k=i;k<Math.min(HISTORY,i+7);k++){ if(DATA[k]&&!DATA[k].deleted) win.push(DATA[k].bed); }
+    let cons=null;
+    if(win.length>=3){ const mu=win.reduce((a,b)=>a+b,0)/win.length; const sd=Math.sqrt(win.reduce((a,b)=>a+(b-mu)**2,0)/win.length); cons=Math.max(0,Math.min(100,100*(1-sd/90))); }
+    const score = Math.round(Math.max(0,Math.min(100,.5*hvn+.25*c.eff+.25*Math.min(100,restor/45*100))));
+    const resp = 13.2+((i*7)%9)/10;
+    return {...c,hvn,restor,cons,score,resp,debt:Math.max(0,NEED_MIN-c.asleep)/60,off:i};
+  });
+}
+function typical(R,fn){ const v=R.map(r=>r?fn(r):null).filter(x=>x!=null&&isFinite(x)); return v.length? v.reduce((a,b)=>a+b,0)/v.length : null; }
+
+const METRICS = [
+  {k:"score",  n:"Indice sommeil", u:"%",  col:"var(--rest2)", get:r=>r.score,  f:v=>Math.round(v),
+   d:"Indice d'exemple du prototype (heures vs besoin, efficacité, part réparatrice). Il n'est pas l'algorithme Android ; en vrai : score Rest (RestScorer.restFromDaily) ou valeur importée."},
+  {k:"hvn",    n:"Heures vs besoin", u:"%", col:"var(--rest2)", get:r=>r.hvn, f:v=>Math.round(v),
+   d:"Temps dormi ÷ besoin (8 h fictif ici), plafonné à 100 %. Android : besoin issu de max(7 h 30, moyenne récente) ; un fournisseur unique de besoin reste à extraire (board §9)."},
+  {k:"eff",    n:"Efficacité", u:"%", col:"var(--ok)", get:r=>r.eff, f:v=>Math.round(v),
+   d:"Temps dormi ÷ temps au lit. Le temps au lit suit la fenêtre détectée (ou modifiée à la main)."},
+  {k:"cons",   n:"Régularité", u:"%", col:"#4FD1E0", get:r=>r.cons, f:v=>Math.round(v),
+   d:"Dispersion de l'heure de coucher sur les 7 dernières nuits (au moins 3 nuits). Vide tant que l'historique est insuffisant."},
+  {k:"restor", n:"Réparateur", u:"%", col:"var(--rem)", get:r=>r.restor, f:v=>Math.round(v),
+   d:"(Profond + REM) ÷ temps dormi, d'après des stades approximatifs calculés sur le téléphone."},
+  {k:"resp",   n:"Respiration", u:"rpm", col:"#A98BE0", get:r=>r.resp, f:v=>v.toFixed(1),
+   d:"Fréquence respiratoire de la nuit (valeur d'exemple)."},
+  {k:"debt",   n:"Dette de sommeil", u:"h", col:"#E08AA8", get:r=>r.debt, f:v=>v.toFixed(1),
+   d:"max(0, besoin − dormi) pour la nuit. Le registre sur 14 nuits (SleepDebtLedgerCard) cumule excédents et déficits ; non reproduit ici."}
+];
+
+/* ---------- état ---------- */
+const S = {view:"main", stack:[], off:0, metric:"hvn", range:14, demo:"data", undo:null, undoT:0, loadT:0, calMonth:null};
+
+/* ---------- toast / sheet ---------- */
+let toastT;
+function toast(msg,ms=3800){ const t=$("#toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("on"),ms); }
+let lastFocus=null;
+function openSheet(html){ lastFocus=document.activeElement; $("#sheet").innerHTML='<div class="grab"></div>'+html; $("#sheet").classList.add("on"); $("#scrim").classList.add("on"); const f=$("#sheet").querySelector("button,input"); f&&f.focus(); }
+function closeSheet(){ $("#sheet").classList.remove("on"); $("#scrim").classList.remove("on"); lastFocus&&lastFocus.focus&&lastFocus.focus(); }
+$("#scrim").addEventListener("click",closeSheet);
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ if($("#sheet").classList.contains("on")) closeSheet(); else if(S.stack.length) back(); } });
+
+/* ---------- navigation ---------- */
+function go(view){ S.stack.push(S.view); S.view=view; show(); window.scrollTo(0,0); }
+function back(){ if(!S.stack.length) return; S.view=S.stack.pop(); show(); window.scrollTo(0,0); }
+function show(){
+  ["main","night","metric"].forEach(v=>$("#v-"+v).classList.toggle("on",S.view===v));
+  render();
+}
+
+/* ---------- icônes ---------- */
+const I = {
+  left:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  right:'<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
+  x:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  edit:'<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  moon:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>',
+  sun:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>',
+  cal:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  flask:'<svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/></svg>'
+};
+
+/* ---------- briques de rendu ---------- */
+function topbar(title,{backBtn=false,right=""}={}){
+  return `<div class="top">${backBtn?`<button class="ib" data-act="back" aria-label="Retour">${I.left}</button>`:""}<${backBtn?"h2":"h1"}>${title}</${backBtn?"h2":"h1"}>${right}</div>`;
+}
+function demoChip(){ return `<button class="chip" data-act="demo" aria-label="États de démonstration">${I.flask.replace('<svg','<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"')} Démo</button>`; }
+
+function ring(score,color="var(--rest2)"){
+  const R=88,C=2*Math.PI*R, f=Math.max(0,Math.min(1,score/100));
+  return `<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${R}" fill="none" stroke="var(--inset)" stroke-width="14"/><circle cx="100" cy="100" r="${R}" fill="none" stroke="${color}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${(C*f).toFixed(1)} ${C.toFixed(1)}"/></svg>`;
+}
+function wordFor(s){ return s<50?"Faible":s<70?"Correct":s<85?"Bon":"Optimal"; }
+
+function spark(vals,col){
+  const v=vals.filter(x=>x!=null); if(v.length<2) return '<svg viewBox="0 0 100 28"></svg>';
+  const mn=Math.min(...v), mx=Math.max(...v), sp=(mx-mn)||1;
+  let d="",pen=false;
+  vals.forEach((x,i)=>{ if(x==null){pen=false;return;} const X=i/(vals.length-1)*100, Y=26-(x-mn)/sp*24; d+=(pen?"L":"M")+X.toFixed(1)+" "+Y.toFixed(1); pen=true; });
+  return `<svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+/* ---------- Vue 1 : Sommeil ---------- */
+function dateNav(){
+  const maxOff=HISTORY-1;
+  return `<div class="dnav">
+    <button class="ib" data-act="older" aria-label="Nuit précédente" ${S.off>=maxOff?"disabled":""}>${I.left}</button>
+    <button class="dbtn" data-act="cal" aria-label="Choisir une date">${I.cal}<span>${labelShort(S.off)}${S.off===0?" · dernière nuit":""}</span></button>
+    <button class="ib" data-act="newer" aria-label="Nuit suivante" ${S.off<=0?"disabled":""}>${I.right}</button>
+  </div>
+  <div class="strip" id="strip" role="list" aria-label="Sélection de la nuit">${
+    Array.from({length:HISTORY},(_,k)=>HISTORY-1-k).map(o=>{
+      const has=DATA[o]&&!DATA[o].deleted;
+      const d=dateOf(o);
+      return `<button role="listitem" class="day" data-act="pick" data-off="${o}" ${o===S.off?'aria-current="true"':""} aria-label="${labelLong(o)}${has?"":", aucune donnée"}"><span>${fmtL(d,{weekday:"short"}).replace(".","").slice(0,3)}</span><b class="num">${d.getDate()}</b><i class="${has?"":"no"}"></i></button>`;
+    }).join("")}</div>`;
+}
+
+function provenance(n){
+  if(n.origin==="import") return `<span class="badge">Importé · fichier d'export</span>`;
+  return `<span class="badge ok">NOOP · calculé sur ce téléphone</span>`;
+}
+function windowLine(n){
+  return `<span class="num">${hm(n.bed)} → ${hm(n.wake)}</span> · fuseau appareil ${TZ}${n.edited?" · modifié à la main":n.origin==="import"?" · importé":" · détecté par NOOP"}`;
+}
+
+function heroCard(R){
+  const r=R[S.off], n=DATA[S.off];
+  if(S.demo==="loading") return `<div class="card"><div class="skel" style="height:200px;width:200px;border-radius:100px;margin:4px auto 12px"></div><div class="skel" style="height:16px;width:60%;margin:0 auto"></div><p class="cap" style="text-align:center;margin:10px 0 0">Chargement…</p></div>`;
+  if(S.demo==="error") return `<div class="card"><span class="badge err">Erreur</span><h3 style="margin-top:10px">Impossible de lire cette nuit.</h3><p class="cap">La base locale n'a pas répondu (erreur simulée).</p><button class="btn blk" data-act="retry">Réessayer</button></div>`;
+  if(S.demo==="empty") return emptyCard("Aucune nuit détectée.","Portez la sangle cette nuit : NOOP détectera le sommeil après la prochaine synchronisation.");
+  if(!r) return emptyCard(`Aucune donnée pour ${labelLong(S.off)}.`,"Aucune nuit n'a été détectée ni importée ce jour-là. Rien n'est affiché plutôt qu'un zéro.", true);
+  const calib = S.demo==="calib";
+  const scoreBlock = calib
+    ? `<div class="big num">${durS(r.asleep)}</div><div class="cap" style="margin-top:4px">dormi</div>`
+    : `<div class="big num">${r.score}<small>%</small></div><div class="cap" style="margin-top:4px">${wordFor(r.score)}</div>`;
+  const stale = S.demo==="stale";
+  return `<div class="card tint">
+    <div class="row"><span class="over">${stale?"Dernière nuit enregistrée":S.off===0?"Dernière nuit":"Nuit du "+labelShort(S.off)}</span><span class="sp"></span>${provenance(n)}</div>
+    <div class="ringwrap"><div style="position:absolute;inset:0">${ring(calib?Math.min(100,r.asleep/NEED_MIN*100):r.score)}</div><div class="ringc">${scoreBlock}</div></div>
+    ${calib?`<p class="cap" style="text-align:center;margin:0 0 8px"><span class="badge warn">Calibration · 3 nuits restantes</span><br><span style="display:inline-block;margin-top:6px">Pas d'indice tant que NOOP apprend ton rythme.</span></p>`:`<p class="cap" style="text-align:center;margin:0 0 8px">Indice d'exemple · source : ${n.origin==="import"?"valeur importée":"estimation NOOP sur ce téléphone"}</p>`}
+    <hr class="hair">
+    <div class="cmp"><span class="cap">Au lit</span><div class="bar"><i style="width:100%;background:var(--hair2)"></i></div><span class="v num">${dur(r.inBed)}</span></div>
+    <div class="cmp"><span class="cap">Dormi</span><div class="bar"><i style="width:${(r.asleep/Math.max(r.inBed,1)*100).toFixed(1)}%;background:var(--rest2)"></i></div><span class="v num">${dur(r.asleep)}</span></div>
+    <p class="cap" style="margin:4px 0 0">Temps au lit ≠ temps dormi : efficacité <b class="num">${Math.round(r.eff)} %</b>${r.none?` · dont ${dur(r.none)} sans données (fenêtre étendue)`:""}.</p>
+  </div>`;
+}
+function emptyCard(title,text,navHint){
+  return `<div class="card empty"><div class="ico">${I.moon.replace('width="18" height="18"','width="26" height="26"')}</div><h3>${title}</h3><p>${text}</p>${navHint?`<button class="btn sec" data-act="latest">Aller à la dernière nuit</button>`:`<button class="btn sec" data-act="demo">Voir d'autres états</button>`}</div>`;
+}
+
+function tiles(R){
+  const picks=["hvn","eff","cons","restor","resp","debt"].map(k=>METRICS.find(m=>m.k===k));
+  const showAll = S.demo==="data"||S.demo==="stale"||S.demo==="calib";
+  if(!showAll) return "";
+  return `<div class="row" style="margin:20px 0 8px"><span class="over">Métriques</span><span class="sp"></span><span class="cap">vs habituel</span></div>
+  <div class="tiles">${picks.map(m=>{
+    const cur=R[S.off]?m.get(R[S.off]):null;
+    const typ=typical(R,m.get);
+    const vals=R.slice(0,HISTORY).reverse().map(r=>r?m.get(r):null);
+    let cap="—";
+    if(R[S.off]&&cur==null) cap="Pas assez de nuits";
+    else if(cur!=null&&typ!=null){ const dlt=cur-typ; cap=(Math.abs(dlt)<0.05*Math.max(1,Math.abs(typ))?"≈ habituel":(dlt>0?"▲ ":"▼ ")+(m.u==="%"?Math.abs(dlt).toFixed(0)+" pts":Math.abs(dlt).toFixed(m.k==="resp"||m.k==="debt"?1:0)+" "+m.u)+" vs habituel"); }
+    const val = cur==null ? "—" : m.f(cur)+`<span class="cap" style="font-weight:500"> ${m.u}</span>`;
+    return `<button class="tile" data-act="metric" data-k="${m.k}" aria-label="${m.n} : ${cur==null?"pas de valeur":m.f(cur)+" "+m.u}. Ouvrir le détail"><span class="over">${m.n}</span><span class="val num">${val}</span><span class="cap">${cap}</span>${spark(vals,m.col)}</button>`;
+  }).join("")}</div>`;
+}
+
+function trendCard(R){
+  if(!(S.demo==="data"||S.demo==="stale"||S.demo==="calib")) return "";
+  const W=340,H=110,bw=14,gap=(W-HISTORY*bw)/(HISTORY-1);
+  let bars="";
+  for(let i=0;i<HISTORY;i++){
+    const o=HISTORY-1-i, r=R[o], x=i*(bw+gap), sel=o===S.off;
+    if(!r){ bars+=`<g><rect x="${x}" y="${H-4}" width="${bw}" height="3" rx="1.5" fill="none" stroke="var(--t3)" stroke-width="1" stroke-dasharray="2 2"/><rect class="hit" data-act="pick" data-off="${o}" x="${x-2}" y="0" width="${bw+4}" height="${H}" fill="transparent"><title>${labelLong(o)} : aucune donnée</title></rect></g>`; continue; }
+    const hb=Math.min(H-6,r.inBed/600*(H-6)), hs=Math.min(H-6,r.asleep/600*(H-6));
+    bars+=`<g><rect x="${x}" y="${H-hb}" width="${bw}" height="${hb}" rx="3" fill="var(--hair2)"/><rect x="${x}" y="${H-hs}" width="${bw}" height="${hs}" rx="3" fill="${sel?"var(--accent)":"var(--rest)"}"/><rect class="hit" data-act="pick" data-off="${o}" x="${x-2}" y="0" width="${bw+4}" height="${H}" fill="transparent" tabindex="0" role="button" aria-label="${labelLong(o)} : au lit ${dur(r.inBed)}, dormi ${dur(r.asleep)}"/></g>`;
+  }
+  const ty=H-NEED_MIN/600*(H-6);
+  return `<div class="card"><div class="row"><h3>14 dernières nuits</h3><span class="sp"></span><span class="cap">toucher une barre</span></div>
+   <svg viewBox="0 0 ${W} ${H+4}" style="width:100%;height:auto;display:block;margin-top:10px" role="img" aria-label="Temps au lit et temps dormi sur 14 nuits">
+     <line x1="0" x2="${W}" y1="${ty}" y2="${ty}" stroke="var(--t3)" stroke-dasharray="3 3" stroke-width="1"/>${bars}</svg>
+   <div class="legend" style="margin-top:8px"><span><i class="sw" style="background:var(--hair2)"></i>Au lit</span><span><i class="sw" style="background:var(--rest)"></i>Dormi</span><span>┄ besoin 8 h (fictif)</span><span>▫ pas de donnée</span></div></div>`;
+}
+
+function renderMain(){
+  const R=rows(), n=DATA[S.off], r=R[S.off];
+  let h=topbar("Sommeil",{right:demoChip()});
+  h+=`<p class="sub">La nuit en deux secondes. Données fictives.</p>`;
+  if(S.demo==="stale") h+=`<div class="banner warn"><b>Périmé</b><span>Dernière nuit enregistrée : ${labelShort(4)}. Elle n'est pas présentée comme la nuit courante ; synchronise la sangle.</span></div>`;
+  // fraîcheur appareil
+  if(S.demo!=="empty") h+=`<div class="row cap" style="margin-bottom:8px"><span>Synchro sangle ${S.demo==="stale"?"28 nov. 22:10":SYNC_LABEL}</span><span class="sp"></span><span>Fuseau appareil : ${TZ}</span></div>`;
+  if(S.undo) h+=`<div class="banner"><span style="flex:1">Nuit du ${labelShort(S.undo.off)} supprimée.${S.undo.night.origin==="noop"?" NOOP ne la détectera plus.":""}</span><button class="btn sec" style="min-height:40px" data-act="undo">Annuler</button></div>`;
+  if(S.demo!=="empty") h+=dateNav();
+  h+=heroCard(R);
+  if(r&&(S.demo==="data"||S.demo==="stale"||S.demo==="calib")){
+    h+=`<div class="card">
+      <div class="row"><h3>Heures du sommeil</h3><span class="sp"></span><button class="chip" style="min-height:48px" data-act="editTimes" aria-label="Modifier les horaires de la nuit">${I.edit.replace('<svg','<svg width="16" height="16"')} Modifier</button></div>
+      <div class="row" style="margin-top:10px">
+        <div style="flex:1"><div class="over">${I.moon.replace("<svg",'<svg style="vertical-align:-3px"')} Coucher</div><div class="num" style="font-size:26px;font-weight:700">${hm(n.bed)}</div></div>
+        <div style="width:1px;height:40px;background:var(--hair)"></div>
+        <div style="flex:1;padding-left:4px"><div class="over">${I.sun.replace("<svg",'<svg style="vertical-align:-3px"')} Réveil</div><div class="num" style="font-size:26px;font-weight:700">${hm(n.wake)}</div></div>
+      </div>
+      <p class="cap" style="margin:10px 0 0">${windowLine(n)}</p>
+      ${n.tzNote?`<p class="cap" style="margin:6px 0 0;color:var(--warn)">⚠ ${n.tzNote}. Les heures s'affichent dans le fuseau actuel de l'appareil (à valider).</p>`:""}
+    </div>`;
+    // aperçu stades
+    h+=`<button class="card" style="width:100%;text-align:left" data-act="night" aria-label="Ouvrir le détail de la nuit"><div class="row"><h3>Stades de la nuit</h3><span class="sp"></span><span class="cap">${n.segs?"approx. · sur le téléphone":"minutes seulement"}</span><span style="color:var(--accent)">${I.right.replace("<svg",'<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}</span></div>${stackBar(r)}<div class="legend" style="margin-top:10px">${["deep","light","rem","awake"].map(s=>`<span><i class="sw" style="background:${STAGES[s].c}"></i>${STAGES[s].n} <b class="num">${dur(r.m[s])}</b></span>`).join("")}</div><p class="cap" style="margin:10px 0 0">Voir l'hypnogramme et les horaires →</p></button>`;
+  }
+  h+=tiles(R);
+  h+=trendCard(R);
+  if(S.demo!=="empty"&&S.demo!=="loading"&&S.demo!=="error"){
+    h+=`<div class="card"><div class="over">Ce soir</div><h3 style="margin-top:4px">Coucher et réveil conseillés</h3><p class="cap" style="margin:0 0 12px">Le plan de ce soir vit dans un autre écran (planificateur). Rien n'est affirmé sur une alarme de la sangle ici.</p><button class="btn sec blk" data-act="planner">Planifier ce soir</button></div>`;
+    h+=`<div class="card"><div class="over">Repères</div><h3 style="margin-top:4px">Marquer mon sommeil</h3><p class="cap" style="margin:0 0 12px">Chaque appui est enregistré avec l'heure. Cela ne modifie pas la nuit détectée.</p><div class="row"><button class="btn sec" style="flex:1" data-act="mark" data-t="bed">${I.moon} Je vais dormir</button><button class="btn sec" style="flex:1" data-act="mark" data-t="wake">${I.sun} Je suis réveillé</button></div></div>`;
+  }
+  $("#v-main").innerHTML=h;
+  const strip=$("#strip"); if(strip){ const cur=strip.querySelector('[aria-current="true"]'); if(cur) strip.scrollLeft=cur.offsetLeft-strip.clientWidth/2+24; }
+}
+function stackBar(r){
+  const tot=r.inBed||1;
+  return `<div class="stackbar" style="margin-top:12px" role="img" aria-label="Répartition des stades">${["deep","light","rem","awake","none"].filter(s=>(s==="none"?r.none:r.m[s])>0).map(s=>`<i style="width:${((s==="none"?r.none:r.m[s])/tot*100).toFixed(1)}%;background:${STAGES[s].c};${s==="none"?"opacity:.5":""}"></i>`).join("")}</div>`;
+}
+
+/* ---------- Vue 2 : détail de nuit ---------- */
+function hypno(n){
+  const W=340,H=132,X0=52,X1=336,rowsY=[16,48,80,112];
+  const t0=n.bed,t1=n.wake, x=t=>X0+(t-t0)/(t1-t0)*(X1-X0);
+  let g="";
+  n.segs.forEach((s,i)=>{
+    if(s.st==="none"){ g+=`<rect x="${x(s.s)}" y="4" width="${Math.max(1,x(s.e)-x(s.s))}" height="${H-26}" fill="#555d69" opacity=".25"/>`; return; }
+    const y=rowsY[STAGES[s.st].row];
+    g+=`<rect x="${x(s.s).toFixed(1)}" y="${y-8}" width="${Math.max(2,x(s.e)-x(s.s)).toFixed(1)}" height="16" rx="3" fill="${STAGES[s.st].c}"/>`;
+    const p=n.segs[i-1]; if(p&&p.st!=="none"){ const y0=rowsY[STAGES[p.st].row]; g+=`<line x1="${x(s.s).toFixed(1)}" x2="${x(s.s).toFixed(1)}" y1="${Math.min(y,y0)}" y2="${Math.max(y,y0)}" stroke="var(--hair2)" stroke-width="1"/>`; }
+  });
+  const labels=["Éveillé","REM","Léger","Profond"].map((l,i)=>`<text x="0" y="${rowsY[i]+4}" fill="var(--t3)" font-size="10">${l}</text><line x1="${X0}" x2="${X1}" y1="${rowsY[i]}" y2="${rowsY[i]}" stroke="var(--hair)" stroke-width="1" stroke-dasharray="2 4"/>`).join("");
+  const mid=Math.round((t0+t1)/2);
+  const axis=`<text x="${X0}" y="${H-4}" fill="var(--t3)" font-size="11" text-anchor="start">${hm(t0)}</text><text x="${(X0+X1)/2}" y="${H-4}" fill="var(--t3)" font-size="11" text-anchor="middle">${hm(mid)}</text><text x="${X1}" y="${H-4}" fill="var(--t3)" font-size="11" text-anchor="end">${hm(t1)}</text>`;
+  return `<svg id="hyp" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;touch-action:pan-y" role="img" aria-label="Hypnogramme approximatif de la nuit">${labels}${g}${axis}<line id="hcur" x1="0" x2="0" y1="0" y2="${H-18}" stroke="var(--t1)" stroke-width="1" opacity="0"/></svg><div class="tt" id="htt" aria-live="polite">Touche ou glisse sur le graphique pour lire l'heure et le stade.</div>`;
+}
+function sleepHrChart(n){
+  const W=360,H=190,x0=32,x1=350,y0=18,y1=145;
+  const values=Array.from({length:70},(_,i)=>58+6*Math.sin(i*.31)+4*Math.cos(i*.17)+2*Math.sin(i*.83));
+  const lo=42,hi=88;
+  const x=i=>x0+i/(values.length-1)*(x1-x0), y=v=>y1-(v-lo)/(hi-lo)*(y1-y0);
+  const path=values.map((v,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const area=`${path} L${x1},${y1} L${x0},${y1} Z`;
+  const ticks=[42,58,74,88].map(v=>`<g><line x1="${x0}" x2="${x1}" y1="${y(v)}" y2="${y(v)}" stroke="#ffffff" opacity=".09"/><text x="0" y="${y(v)+4}" fill="var(--t3)" font-size="10">${v}</text></g>`).join('');
+  const markers=[0,.5,1].map((p,i)=>{const px=x0+p*(x1-x0);const label=i===0?hm(n.bed):i===1?hm((n.bed+n.wake)/2):hm(n.wake);return `<line x1="${px}" x2="${px}" y1="${y0}" y2="${y1}" stroke="#f7f8f9" stroke-width="1" stroke-dasharray="4 5" opacity=".6"/><circle cx="${px}" cy="${y1}" r="3" fill="#f7f8f9"/><text x="${px}" y="${H-4}" text-anchor="${i===0?'start':i===2?'end':'middle'}" fill="var(--t1)" font-size="11" font-weight="700">${label}</text>`}).join('');
+  return `<div class="night-hr" role="img" aria-label="Fréquence cardiaque nocturne, exemple illustratif"><div class="row"><h3>Fréquence cardiaque</h3><span class="sp"></span><span class="cap">exemple illustratif</span></div><svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="hrfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#89a9c0" stop-opacity=".34"/><stop offset="1" stop-color="#89a9c0" stop-opacity="0"/></linearGradient></defs>${ticks}<path d="${area}" fill="url(#hrfade)"/><path d="${path}" fill="none" stroke="#89a9c0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>${markers}</svg><p class="cap">FC en battements par minute · horaires affichés dans le fuseau de l'appareil.</p></div>`;
+}
+function renderNight(){
+  const R=rows(), n=DATA[S.off], r=R[S.off];
+  let h=topbar("Détail de la nuit",{backBtn:true});
+  h+=`<p class="sub">${labelLong(S.off)}</p>`;
+  if(!r){ h+=emptyCard(`Aucune donnée pour ${labelLong(S.off)}.`,"La nuit a été supprimée ou n'existe pas.",true); $("#v-night").innerHTML=h; return; }
+  h+=`<div class="card tint"><div class="row"><span class="over">Temps au lit vs dormi</span><span class="sp"></span>${provenance(n)}</div>
+    <div class="row" style="margin:12px 0 4px;align-items:flex-end"><div style="flex:1"><div class="cap">Dormi</div><div class="num" style="font-size:34px;font-weight:700;line-height:1.05">${dur(r.asleep)}</div></div><div style="flex:1;text-align:right"><div class="cap">Au lit</div><div class="num" style="font-size:22px;font-weight:600;color:var(--t2)">${dur(r.inBed)}</div></div></div>
+    <div class="bar" style="margin-top:8px"><i style="width:100%;background:var(--hair2)"></i><i style="width:${(r.asleep/r.inBed*100).toFixed(1)}%;background:var(--rest2)"></i></div>
+    <div class="kv" style="margin-top:12px"><span class="t2">Éveillé pendant la nuit</span><b class="num">${dur(r.awake)}</b></div>
+    ${r.none?`<div class="kv"><span class="t2">Sans données (fenêtre étendue)</span><b class="num">${dur(r.none)}</b></div>`:""}
+    <div class="kv"><span class="t2">Efficacité (dormi ÷ au lit)</span><b class="num">${Math.round(r.eff)} %</b></div></div>`;
+  h+=`<div class="card night-chart-card">${sleepHrChart(n)}</div>`;
+  h+=`<div class="card"><div class="row"><h3>Horaires</h3><span class="sp"></span><button class="chip" style="min-height:48px" data-act="editTimes" aria-label="Modifier les horaires">${I.edit.replace('<svg','<svg width="16" height="16"')} Modifier</button></div>
+    <div class="row" style="margin-top:8px"><div style="flex:1"><div class="over">Coucher</div><div class="num" style="font-size:24px;font-weight:700">${hm(n.bed)}</div></div><div style="flex:1"><div class="over">Réveil</div><div class="num" style="font-size:24px;font-weight:700">${hm(n.wake)}</div></div></div>
+    <p class="cap" style="margin:10px 0 0">${windowLine(n)}</p>
+    ${n.edited?`<p class="cap" style="margin:6px 0 0;color:var(--warn)">Fenêtre modifiée (simulation locale) : détectée ${hm(n.origBed)} → ${hm(n.origWake)}.</p>`:""}
+    ${n.tzNote?`<p class="cap" style="margin:6px 0 0;color:var(--warn)">⚠ ${n.tzNote}.</p>`:""}
+    <p class="cap" style="margin:6px 0 0">Heure appareil : toute heure est l'instant source affiché au fuseau courant du téléphone. La dernière synchro sangle (${SYNC_LABEL}) ne prouve pas que la nuit soit complète.</p></div>`;
+  // hypnogramme
+  h+=`<div class="card"><div class="row"><h3>Hypnogramme</h3><span class="sp"></span><span class="badge ${n.segs?"":"warn"}">${n.segs?"Approximatif":"Indisponible"}</span></div>`;
+  if(n.segs){
+    h+=`<p class="cap" style="margin:0 0 8px">Stades estimés sur le téléphone à partir du mouvement et de la FC : ce n'est pas une polysomnographie.</p>${hypno(n)}`;
+    if(n.motion) h+=`<div class="over" style="margin-top:12px">Mouvement</div><div style="display:flex;align-items:flex-end;gap:2px;height:34px;margin-top:6px" aria-label="Mouvement par période">${n.motion.map(v=>`<i style="flex:1;height:${Math.max(3,v*.34)}px;background:var(--t3);border-radius:1px;opacity:.75"></i>`).join("")}</div>`;
+    else h+=`<p class="cap">Pas de détail de mouvement pour cette nuit.</p>`;
+  } else h+=`<p class="t2" style="margin:8px 0 0">Pas de détail des stades pour cette nuit (import : minutes uniquement). Les durées ci-dessous restent valables.</p>`;
+  h+=`</div>`;
+  // stades vs habituel
+  const typ=s=>typical(R,x=>x.m[s]);
+  h+=`<div class="card"><div class="row"><h3>Stades</h3><span class="sp"></span><span class="cap">┆ habituel</span></div><p class="cap" style="margin:0">Part du temps au lit · barres hachurées = reste de la nuit.</p>`;
+  ["awake","light","deep","rem"].forEach(s=>{
+    const m=r.m[s], p=m/r.inBed*100, ty=typ(s);
+    h+=`<div class="stagerow"><div class="l"><i class="sw" style="background:${STAGES[s].c}"></i><b>${STAGES[s].n}</b><span class="cap num">${Math.round(p)} %</span><span class="d num">${durS(m)}</span></div><div class="track"><i class="f" style="width:${Math.min(100,p*1.6)}%;background:${STAGES[s].c}"></i>${ty!=null?`<i class="m" style="left:${Math.min(100,ty/r.inBed*100*1.6)}%" title="Habituel ${dur(ty)}"></i>`:""}</div></div>`;
+  });
+  h+=`<div class="kv"><span class="t2">Sommeil réparateur (profond + REM)</span><b class="num">${durS(r.m.deep+r.m.rem)}</b></div></div>`;
+  // siestes
+  const nap = NAP.offset===S.off ? NAP : null;
+  h+=`<div class="card"><div class="over">Sommeil de jour</div><h3 style="margin-top:4px">Siestes</h3>${nap?`<div class="row" style="margin-top:8px"><span>${I.moon}</span><div style="flex:1"><b class="num">${hm(nap.s)} – ${hm(nap.e)}</b><div class="cap">Enregistrée comme sieste · ${dur(nap.e-nap.s)}</div></div></div><div class="row" style="margin-top:10px"><div style="flex:1"><div class="cap">Principal</div><b class="num">${dur(r.asleep)}</b></div><div style="flex:1"><div class="cap">Sieste</div><b class="num">${dur(nap.e-nap.s)}</b></div><div style="flex:1"><div class="cap">Total</div><b class="num">${dur(r.asleep+nap.e-nap.s)}</b></div></div><p class="cap" style="margin:10px 0 0">Modifier/supprimer une sieste : non interactif dans ce prototype (existe dans Android).</p>`:`<p class="cap" style="margin:0">Aucune sieste enregistrée ce jour-là.</p>`}
+    <hr class="hair"><div class="row">${provenance(n)}<span class="sp"></span></div>
+    <details><summary>Pourquoi cette nuit est ta nuit principale ?</summary><p>${n.segs?"C'est ton bloc de sommeil le plus long, proche de ton heure de coucher habituelle.":"C'est le seul bloc de sommeil de la journée."} (Texte d'exemple ; Android le tire de SleepStageTotals.mainNightSelection.)</p></details></div>`;
+  h+=`<button class="btn danger blk" data-act="del" style="margin:8px 0">Supprimer cette nuit…</button>`;
+  $("#v-night").innerHTML=h;
+  bindHypno(n);
+}
+function bindHypno(n){
+  const svg=$("#hyp"); if(!svg||!n.segs) return;
+  const cur=$("#hcur"), tt=$("#htt");
+  const X0=52,X1=336;
+  const move=e=>{
+    const b=svg.getBoundingClientRect(); const px=(e.clientX-b.left)/b.width*340;
+    const f=Math.max(0,Math.min(1,(px-X0)/(X1-X0))); const t=n.bed+f*(n.wake-n.bed);
+    const s=n.segs.find(s=>t>=s.s&&t<=s.e)||n.segs[n.segs.length-1];
+    cur.setAttribute("x1",X0+f*(X1-X0)); cur.setAttribute("x2",X0+f*(X1-X0)); cur.setAttribute("opacity",1);
+    tt.textContent=`${hm(t)} · ${STAGES[s.st].n} (${dur(s.e-s.s)} d'affilée, approximatif)`;
+  };
+  svg.addEventListener("pointermove",move); svg.addEventListener("pointerdown",move);
+}
+
+/* ---------- Vue 3 : détail métrique ---------- */
+function renderMetric(){
+  const R=rows(), m=METRICS.find(x=>x.k===S.metric);
+  const pts=R.slice(0,S.range).reverse().map((r,i,a)=>({off:S.range-1-i,v:r?m.get(r):null}));
+  const real=pts.filter(p=>p.v!=null);
+  let h=topbar(m.n,{backBtn:true});
+  h+=`<p class="sub">Sommeil · ${S.range} dernières nuits · données fictives</p>`;
+  h+=`<div class="pills" role="group" aria-label="Choisir la métrique">${METRICS.map(x=>`<button data-act="metric" data-k="${x.k}" aria-pressed="${x.k===S.metric}">${x.n}</button>`).join("")}</div>`;
+  if(real.length<2){
+    h+=emptyCard("Historique insuffisant","Cette métrique demande au moins deux nuits avec données dans cette période.");
+    $("#v-metric").innerHTML=h; return;
+  }
+  const selOff=pts.find(p=>p.off===S.off)? S.off : pts[pts.length-1].off;
+  const sel=pts.find(p=>p.off===selOff);
+  const vals=real.map(p=>p.v), mn=Math.min(...vals), mx=Math.max(...vals), av=vals.reduce((a,b)=>a+b,0)/vals.length;
+  h+=`<div class="card tint"><div class="row"><div><div class="over">${labelShort(selOff)}</div><div class="num" id="mval" style="font-size:40px;font-weight:700;line-height:1.1;color:${m.col}">${sel.v==null?"—":m.f(sel.v)}<span class="cap" style="font-size:15px"> ${sel.v==null?"":m.u}</span></div><div class="cap" id="mcap">${sel.v==null?"Aucune donnée ce jour-là (pas un zéro).":"Touche le graphique pour changer de nuit."}</div></div><span class="sp"></span><span class="badge">Estimation NOOP</span></div>
+  <div class="seg" role="group" aria-label="Période"><button data-act="range" data-r="7" aria-pressed="${S.range===7}">7 j</button><button data-act="range" data-r="14" aria-pressed="${S.range===14}">14 j</button></div>
+  ${chartSvg(pts,m,selOff)}
+  <div class="row cap" style="justify-content:space-between"><span>${labelShort(pts[0].off)}</span><span>${labelShort(pts[pts.length-1].off)}</span></div></div>`;
+  h+=`<div class="card"><div class="row" style="text-align:left"><div style="flex:1"><div class="over">Min</div><b class="num">${m.f(mn)} ${m.u}</b></div><div style="flex:1"><div class="over">Moy.</div><b class="num">${m.f(av)} ${m.u}</b></div><div style="flex:1"><div class="over">Max</div><b class="num">${m.f(mx)} ${m.u}</b></div></div>
+   <p class="cap" style="margin:10px 0 0">${pts.length-real.length?`${pts.length-real.length} jour(s) sans donnée : laissés vides sur le graphique.`:"Toutes les nuits de la période ont une valeur."}</p></div>`;
+  h+=`<div class="card"><div class="over">Comment est-ce calculé ?</div><p class="t2" style="margin:6px 0 0">${m.d}</p><hr class="hair"><div class="row"><button class="btn sec" style="flex:1" data-act="gotoNight" ${R[selOff]?"":"disabled"}>Voir la nuit du ${labelShort(selOff)}</button></div></div>`;
+  $("#v-metric").innerHTML=h;
+  bindChart(pts,m);
+}
+const CW=340,CH=170,PL=34,PR=8,PT=10,PB=10;
+function chartSvg(pts,m,selOff){
+  const real=pts.filter(p=>p.v!=null).map(p=>p.v);
+  let lo=Math.min(...real),hi=Math.max(...real); const pad=(hi-lo)*.15||1; lo-=pad; hi+=pad;
+  const X=i=>PL+i/(pts.length-1)*(CW-PL-PR), Y=v=>PT+(1-(v-lo)/(hi-lo))*(CH-PT-PB);
+  let d="",pen=false,dots="",gaps="";
+  pts.forEach((p,i)=>{ if(p.v==null){pen=false; gaps+=`<line x1="${X(i)}" x2="${X(i)}" y1="${PT}" y2="${CH-PB}" stroke="var(--hair2)" stroke-dasharray="2 4"/>`; return;} d+=(pen?"L":"M")+X(i).toFixed(1)+" "+Y(p.v).toFixed(1); pen=true; dots+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${p.off===selOff?5:2.5}" fill="${p.off===selOff?"var(--t1)":m.col}"/>`; });
+  const ticks=[hi,(hi+lo)/2,lo].map(v=>`<text x="0" y="${Y(v)+4}" font-size="10" fill="var(--t3)">${m.f(v)}</text><line x1="${PL}" x2="${CW-PR}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--hair)"/>`).join("");
+  const si=pts.findIndex(p=>p.off===selOff);
+  return `<svg id="mch" viewBox="0 0 ${CW} ${CH}" style="width:100%;height:auto;display:block;touch-action:pan-y" role="img" aria-label="Courbe ${m.n}">${ticks}${gaps}<path d="${d}" fill="none" stroke="${m.col}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${dots}<line id="mcur" x1="${X(si)}" x2="${X(si)}" y1="${PT}" y2="${CH-PB}" stroke="var(--t1)" stroke-width="1" opacity=".5"/></svg>`;
+}
+function bindChart(pts,m){
+  const svg=$("#mch"); if(!svg) return;
+  const h=e=>{
+    const b=svg.getBoundingClientRect(); const px=(e.clientX-b.left)/b.width*CW;
+    let i=Math.round((px-PL)/(CW-PL-PR)*(pts.length-1)); i=Math.max(0,Math.min(pts.length-1,i));
+    S.off=pts[i].off; renderMetric();
+  };
+  svg.addEventListener("click",h);
+}
+
+/* ---------- édition simulée des horaires ---------- */
+function parseT(s){ const [a,b]=s.split(":").map(Number); return a*60+b; }
+function editSheet(){
+  const n=DATA[S.off]; if(!n) return;
+  openSheet(`<h3 id="sheet-title">Ajuster les horaires</h3>
+   <p class="cap" style="margin:0 0 14px">Simulation locale : rien n'est enregistré, recharger la page annule tout. Dans Android, l'enregistrement appelle <code>vm.updateSleepSessionTimes</code>.</p>
+   <label class="over" for="eb">Coucher</label><input id="eb" type="time" value="${hm(n.bed)}" style="margin:6px 0 14px">
+   <label class="over" for="ew">Réveil</label><input id="ew" type="time" value="${hm(n.wake)}" style="margin:6px 0 10px">
+   <div class="banner" id="ep" style="margin:8px 0 12px" aria-live="polite"></div>
+   <div class="row"><button class="btn sec" style="flex:1" data-act="close">Annuler</button><button class="btn" style="flex:1" data-act="saveTimes">Enregistrer</button></div>`);
+  const upd=()=>{
+    const w=windowFrom($("#eb").value,$("#ew").value,n);
+    $("#ep").innerHTML = w.err? `<b style="color:var(--crit)">✕</b><span>${w.err}</span>` : `<span>Temps au lit : <b class="num">${dur(w.wake-w.bed)}</b>${w.bed<n.origBed||w.wake>n.origWake?" · la partie ajoutée sera sans données de stade":""}${w.crossed?" · coucher placé la veille":""}.</span>`;
+  };
+  $("#eb").addEventListener("input",upd); $("#ew").addEventListener("input",upd); upd();
+}
+function windowFrom(bs,ws,n){
+  if(!bs||!ws) return {err:"Renseigne les deux heures."};
+  const wake=parseT(ws); let bed=parseT(bs), crossed=false;
+  if(bed>=wake){ bed-=1440; crossed=true; }     // correction minuit : un coucher « après » le réveil est celui de la veille
+  if(wake>NOW_REL&&n.off===0) return {err:"Cette heure ne peut pas être enregistrée (elle tombe dans le futur ou finit avant le début)."};
+  if(wake<=bed) return {err:"Cette heure ne peut pas être enregistrée (elle tombe dans le futur ou finit avant le début)."};
+  return {bed,wake,crossed};
+}
+function applyTimes(w,n){
+  n.edited=true;
+  if(n.segs){
+    let s=n.segs.filter(x=>x.e>w.bed&&x.s<w.wake).map(x=>({...x,s:Math.max(x.s,w.bed),e:Math.min(x.e,w.wake)}));
+    s=s.filter(x=>x.st!=="none");
+    if(!s.length) s=[{s:w.bed,e:w.wake,st:"none"}];
+    else{
+      if(w.bed<s[0].s) s.unshift({s:w.bed,e:s[0].s,st:"none"});
+      if(w.wake>s[s.length-1].e) s.push({s:s[s.length-1].e,e:w.wake,st:"none"});
+    }
+    n.segs=s;
+  }
+  n.bed=w.bed; n.wake=w.wake;
+}
+function saveTimes(){
+  const n=DATA[S.off]; const w=windowFrom($("#eb").value,$("#ew").value,n);
+  if(w.err){ closeSheet(); toast(w.err,5200); return; }
+  const disjoint = w.wake<=n.origBed || w.bed>=n.origWake;
+  if(disjoint){
+    $("#sheet").innerHTML=`<div class="grab"></div><h3 id="sheet-title">Confirmer cette fenêtre ?</h3><p class="t2">Les nouveaux horaires (${hm(w.bed)} → ${hm(w.wake)}) ne recouvrent pas la nuit enregistrée (${hm(n.origBed)} → ${hm(n.origWake)}). La nuit serait presque vide de données.</p><div class="row"><button class="btn sec" style="flex:1" data-act="close">Annuler</button><button class="btn" style="flex:1" data-act="confirmTimes" data-b="${w.bed}" data-w="${w.wake}">Confirmer</button></div>`;
+    return;
+  }
+  applyTimes(w,n); closeSheet(); render(); toast("Horaires modifiés (simulation locale, rien n'est enregistré). Les métriques ont été recalculées.");
+}
+
+/* ---------- sheets : calendrier, démo, suppression ---------- */
+function calSheet(){
+  if(!S.calMonth) S.calMonth={y:dateOf(S.off).getFullYear(),m:dateOf(S.off).getMonth()};
+  drawCal(); }
+function drawCal(){
+  const {y,m}=S.calMonth, first=new Date(y,m,1), lead=(first.getDay()+6)%7, days=new Date(y,m+1,0).getDate();
+  const oldest=dateOf(HISTORY-1), mk=(a,b)=>new Date(a,b,1);
+  const canPrev = mk(y,m) > mk(oldest.getFullYear(),oldest.getMonth());
+  const canNext = mk(y,m) < mk(TODAY.getFullYear(),TODAY.getMonth());
+  let cells=["L","M","M","J","V","S","D"].map(x=>`<div class="h">${x}</div>`).join("")+'<div></div>'.repeat(lead);
+  for(let d=1;d<=days;d++){
+    const dt=new Date(y,m,d), off=Math.round((TODAY-dt)/864e5);
+    const inH=off>=0&&off<HISTORY, has=inH&&DATA[off]&&!DATA[off].deleted;
+    cells+=`<button ${inH?`data-act="calpick" data-off="${off}"`:"disabled"} ${inH&&off===S.off?'aria-current="true"':""} aria-label="${fmtL(dt,{weekday:"long",day:"numeric",month:"long"})}${inH?(has?"":", aucune donnée"):", hors historique"}"><span class="num">${d}</span>${inH?`<i class="${has?"":"no"}"></i>`:""}</button>`;
+  }
+  openSheet(`<h3 id="sheet-title">Choisir une nuit</h3>
+   <div class="row" style="margin:6px 0 10px"><button class="ib" data-act="cprev" aria-label="Mois précédent" ${canPrev?"":"disabled"}>${I.left}</button><b style="flex:1;text-align:center;text-transform:capitalize">${fmtL(first,{month:"long",year:"numeric"})}</b><button class="ib" data-act="cnext" aria-label="Mois suivant" ${canNext?"":"disabled"}>${I.right}</button></div>
+   <div class="cal">${cells}</div>
+   <div class="legend" style="margin-top:12px"><span><i class="sw" style="background:var(--rest2);border-radius:5px"></i>Nuit disponible</span><span><i class="sw" style="border:1px solid var(--t3);border-radius:5px"></i>Aucune donnée</span></div>
+   <p class="cap">Historique fictif : ${HISTORY} dernières nuits. Les autres jours sont désactivés.</p>
+   <button class="btn sec blk" data-act="close" style="margin-top:8px">Fermer</button>`);
+}
+function demoSheet(){
+  const opts=[["data","Données","Nuit normale"],["loading","Chargement","Squelette « Chargement… »"],["empty","Vide","Aucune nuit détectée"],["calib","Calibration","« 3 nuits restantes », pas d'indice"],["stale","Périmé","Dernière nuit ≠ nuit courante"],["error","Erreur","Cause + bouton Réessayer"]];
+  openSheet(`<h3 id="sheet-title">États de démonstration</h3><p class="cap" style="margin:0 0 10px">Hors produit : sert à revoir les six états distincts de l'écran Sommeil.</p>
+   ${opts.map(o=>`<button class="kv" style="width:100%;text-align:left;min-height:56px;align-items:center" data-act="setdemo" data-s="${o[0]}"><span><b>${o[1]}</b><br><span class="cap">${o[2]}</span></span><span style="color:var(--accent)">${S.demo===o[0]?"●":"○"}</span></button>`).join("")}
+   <hr class="hair"><button class="btn sec blk" data-act="reset">Réinitialiser les données fictives</button>`);
+}
+function delSheet(){
+  const n=DATA[S.off];
+  openSheet(`<h3 id="sheet-title">Supprimer cette nuit ?</h3><p class="t2">La nuit du ${labelShort(S.off)} (${hm(n.bed)} → ${hm(n.wake)}) sera retirée de toutes les métriques. ${n.origin==="noop"&&!n.edited?"NOOP ne détectera plus de sommeil sur cette fenêtre.":"Une nuit modifiée à la main n'est pas redétectée."} Tu pourras annuler pendant 7 secondes.</p>
+   <div class="row"><button class="btn sec" style="flex:1" data-act="close">Garder</button><button class="btn danger" style="flex:1;color:#fff;background:var(--crit);border:0" data-act="delOk">Supprimer</button></div>`);
+}
+
+/* ---------- rendu global & événements ---------- */
+function render(){
+  if(S.view==="main") renderMain(); else if(S.view==="night") renderNight(); else renderMetric();
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]"); if(!b) return;
+  const a=b.dataset.act;
+  switch(a){
+    case "back": back(); break;
+    case "tab": if(b.dataset.t!=="Sommeil") toast(`Onglet « ${b.dataset.t} » : hors périmètre de ce prototype (route ${({Accueil:"today",Tendances:"trends",Plus:"more"})[b.dataset.t]}).`); else if(S.view!=="main"){ S.stack=[]; S.view="main"; show(); } break;
+    case "older": if(S.off<HISTORY-1){S.off++;render();} break;
+    case "newer": if(S.off>0){S.off--;render();} break;
+    case "pick": S.off=+b.dataset.off; if(S.view==="main") render(); break;
+    case "latest": S.off=0; S.demo=S.demo==="empty"?"data":S.demo; render(); break;
+    case "cal": S.calMonth=null; calSheet(); break;
+    case "cprev": S.calMonth.m--; if(S.calMonth.m<0){S.calMonth.m=11;S.calMonth.y--;} drawCal(); break;
+    case "cnext": S.calMonth.m++; if(S.calMonth.m>11){S.calMonth.m=0;S.calMonth.y++;} drawCal(); break;
+    case "calpick": S.off=+b.dataset.off; closeSheet(); render(); toast(DATA[S.off]&&!DATA[S.off].deleted?`Nuit du ${labelShort(S.off)}.`:`Aucune donnée le ${labelShort(S.off)}.`); break;
+    case "night": go("night"); break;
+    case "metric": S.metric=b.dataset.k; if(S.view==="main") go("metric"); else render(); break;
+    case "range": S.range=+b.dataset.r; render(); break;
+    case "gotoNight": S.stack=["main"]; S.view="night"; show(); break;
+    case "editTimes": editSheet(); break;
+    case "saveTimes": saveTimes(); break;
+    case "confirmTimes": { const n=DATA[S.off]; applyTimes({bed:+b.dataset.b,wake:+b.dataset.w},n); closeSheet(); render(); toast("Fenêtre modifiée (simulation locale, rien n'est enregistré)."); break; }
+    case "close": closeSheet(); break;
+    case "demo": demoSheet(); break;
+    case "setdemo": S.demo=b.dataset.s; if(S.demo==="stale") S.off=4; else if(S.demo!=="data") S.off=Math.min(S.off,0); closeSheet(); if(S.view!=="main"){S.stack=[];S.view="main";show();} else render(); if(S.demo==="loading"){ clearTimeout(S.loadT); S.loadT=setTimeout(()=>{ if(S.demo==="loading"){S.demo="data"; if(S.view==="main") render();} },2200);} break;
+    case "retry": S.demo="loading"; render(); clearTimeout(S.loadT); S.loadT=setTimeout(()=>{S.demo="data"; render(); toast("Lecture réussie (simulation).");},900); break;
+    case "reset": DATA=buildData(); S.off=0; S.demo="data"; S.undo=null; closeSheet(); S.stack=[]; S.view="main"; show(); toast("Données fictives réinitialisées."); break;
+    case "del": delSheet(); break;
+    case "delOk": { const n=DATA[S.off]; n.deleted=true; S.undo={off:S.off,night:n}; clearTimeout(S.undoT); S.undoT=setTimeout(()=>{S.undo=null; if(S.view==="main") render();},7000); closeSheet(); S.stack=[]; S.view="main"; show(); break; }
+    case "undo": if(S.undo){ S.undo.night.deleted=false; S.off=S.undo.off; S.undo=null; clearTimeout(S.undoT); render(); toast("Nuit restaurée."); } break;
+    case "mark": toast(`Repère « ${b.dataset.t==="bed"?"Je vais dormir":"Je suis réveillé"} » consigné à ${hm(NOW_REL)} (simulé). La nuit détectée n'est pas modifiée.`); break;
+    case "planner": toast("→ route sleep_planner (prototype séparé, hors périmètre). Aucune alarme de la sangle n'est confirmée ici.",5200); break;
+  }
+});
+document.addEventListener("keydown",e=>{ if((e.key==="Enter"||e.key===" ")&&e.target.matches&&e.target.matches('rect[data-act]')){ e.target.dispatchEvent(new MouseEvent("click",{bubbles:true})); e.preventDefault(); } });
+render();
+</script>
+</body>
+</html>

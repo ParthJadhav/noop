@@ -16,11 +16,11 @@ class HrWindowTest {
     private val now = 1_760_000_000L
 
     @Test
-    fun today_never_narrows() {
-        // TODAY is the unchanged full-day default: every loaded bucket survives, however old.
-        assertEquals(Long.MIN_VALUE, HrWindow.TODAY.cutoff(now))
-        assertTrue(hrWindowKeeps(0L, HrWindow.TODAY, now))
-        assertTrue(hrWindowKeeps(now - 30 * 24 * 3600L, HrWindow.TODAY, now))
+    fun day_view_never_narrows_by_now() {
+        // DAY is constrained to the selected day by the caller, not by a rolling cutoff.
+        assertEquals(Long.MIN_VALUE, HrWindow.DAY.cutoff(now))
+        assertTrue(hrWindowKeeps(0L, HrWindow.DAY, now))
+        assertTrue(hrWindowKeeps(now - 30 * 24 * 3600L, HrWindow.DAY, now))
     }
 
     @Test
@@ -36,7 +36,7 @@ class HrWindowTest {
     fun narrower_window_keeps_a_subset_of_a_wider_one() {
         // A loaded day of 5-minute buckets counting back from now.
         val buckets = (0..288).map { now - it * 300L }
-        val narrowToWide = listOf(HrWindow.H1, HrWindow.H3, HrWindow.H6, HrWindow.H12, HrWindow.H24, HrWindow.TODAY)
+        val narrowToWide = listOf(HrWindow.H1, HrWindow.H3, HrWindow.H6, HrWindow.H12, HrWindow.H24, HrWindow.DAY)
         val kept = narrowToWide.map { w -> buckets.filter { hrWindowKeeps(it, w, now) }.toSet() }
         kept.zipWithNext().forEach { (narrow, wide) ->
             assertTrue("narrower window kept a bucket its wider neighbour dropped", wide.containsAll(narrow))
@@ -63,10 +63,13 @@ class HrWindowTest {
     }
 
     @Test
-    fun pill_order_is_today_then_widest_to_narrowest() {
-        // Declaration order IS the pill order, and TODAY must stay ordinal 0: the rememberSaveable
-        // default is the ordinal, so reordering the enum would silently change the default window.
-        assertEquals(listOf("Today", "24h", "12h", "6h", "3h", "1h"), HrWindow.entries.map { it.label })
-        assertEquals(0, HrWindow.TODAY.ordinal)
+    fun pill_order_starts_with_rolling_24_hours_and_preserves_saved_values() {
+        // Pills use the visual order, while the saved ordinal keeps the former Today value at zero.
+        assertEquals(
+            listOf("24h", "12h", "6h", "3h", "1h", "Day"),
+            listOf(HrWindow.H24, HrWindow.H12, HrWindow.H6, HrWindow.H3, HrWindow.H1, HrWindow.DAY).map { it.label },
+        )
+        assertEquals(1, HrWindow.H24.ordinal)
+        assertEquals(0, HrWindow.DAY.ordinal)
     }
 }

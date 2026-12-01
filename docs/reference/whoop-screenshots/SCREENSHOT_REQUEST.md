@@ -6,7 +6,7 @@ Objectif : demander uniquement les écrans qui ne figurent pas parmi les 34 capt
 
 La barre basse visible porte les libellés `Accueil`, `Santé`, `Communauté`, `Plus`. `AUJOURD'HUI` est un titre de période, pas un onglet visible. Depuis Accueil, on voit les anneaux `SOMMEIL`, `RÉCUPÉRATION`, `EFFORT`, un avatar en haut à gauche et, en faisant défiler, `AJOUTER UNE ACTIVITÉ`, `COMMENCER ACTIVITÉ`, `SOMMEIL DE CE SOIR` et `MON JOURNAL`.
 
-Les 8 captures `sleep-trends/` couvrent déjà les tendances de sommeil hebdomadaires. Aucun titre, onglet ou chemin ne prouve que ces graphiques se trouvent dans un onglet distinct nommé `Tendances`. Pour les demandes Tendances ci-dessous, le premier onglet à ouvrir est donc le `Santé` visible; tout chemin après son écran initial est **à confirmer**.
+Le dossier `sleep-trends/` contient 8 captures, mais seules 5 montrent des tendances de sommeil hebdomadaires. Les trois images `20260804_103427`, `20260811_132833` et `20260811_132845` sont des graphiques de fréquence cardiaque sur la journée, en paysage. Aucun titre, onglet ou chemin ne prouve que les tendances de sommeil se trouvent dans un onglet distinct nommé `Tendances`. Pour les demandes Tendances ci-dessous, le premier onglet à ouvrir est donc le `Santé` visible; tout chemin après son écran initial est **à confirmer**.
 
 `recovery/20260811_133138_recovery.jpg` montre un moniteur de stress moyen, pas le détail du score de récupération. Les captures `healthspan/` documentent WHOOP Age et ses facteurs, mais pas le menu d'où cette section s'ouvre.
 
@@ -16,7 +16,7 @@ Les 8 captures `sleep-trends/` couvrent déjà les tendances de sommeil hebdomad
 |---|---|---|
 | Accueil, aperçu journalier | [overview/20260911_132219_overview.jpg](overview/20260911_132219_overview.jpg) | Les anneaux Sommeil/Récupération/Effort, VFC, moniteur de santé et stress sont visibles. Le fil sous « Ma journée » n'est pas cadré. |
 | Sommeil, score, facteurs, phases et nuits | [sleep/](sleep/) (12 captures) | Score et facteurs, besoin/régularité, durée, phases, efficacité, stress et vues de plusieurs nuits. Pas de capture P1 sommeil à refaire. |
-| Sommeil, tendances hebdomadaires | [sleep-trends/](sleep-trends/) (8 captures) | Besoin/durée, sommeil réparateur, régularité, temps au lit, efficacité et stress. Ne pas redemander ces graphiques. |
+| Sommeil, tendances hebdomadaires | [sleep-trends/](sleep-trends/) (5 captures) | Besoin/durée, sommeil réparateur, régularité, temps au lit, efficacité et stress. Ne pas redemander ces graphiques. Les trois autres images de ce dossier montrent la fréquence cardiaque sur une journée. |
 | Sommeil, planificateur | [sleep-planner/](sleep-planner/) (3 captures) | Heure recommandée, alarme et réglage des heures. Les boutons d'ajout/démarrage d'activité et l'aperçu Mon Journal sont aussi visibles dans [sleep-planner/20260911_132230_sleep_planner.jpg](sleep-planner/20260911_132230_sleep_planner.jpg), mais leurs écrans ouverts ne le sont pas. |
 | Appareil | [device/](device/) (2 captures) | État, batterie, synchronisation, réglages avancés, jumelage, micrologiciel et diffusion de fréquence cardiaque. Ne pas refaire ces réglages. |
 | WHOOP Age / Healthspan | [healthspan/](healthspan/) (8 captures) | Vue WHOOP Age, rythme de vieillissement, tendances et facteurs. Seul le chemin d'entrée manque. |

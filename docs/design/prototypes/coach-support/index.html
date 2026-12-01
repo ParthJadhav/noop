@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOOP – Coach, Support, Notifications (prototype)</title>
+<style>
+:root{
+  --base:#121518;--raised:#25292C;--overlay:#1C1F26;--inset:#1F2229;
+  --hair:#21304A;--hair2:#2E3C57;
+  --t1:#F4F6F8;--t2:#C8CFD8;--t3:#8A94A4;
+  --accent:#60A0E0;--accent-muted:rgba(96,160,224,.16);
+  --pos:#03E095;--warn:#F0A020;--crit:#E0662F;
+  --r:18px;--gap:12px;
+}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%}
+body{background:#0b0d0f;color:var(--t1);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center;min-height:100vh}
+.app{width:100%;max-width:430px;min-width:320px;background:var(--base);min-height:100vh;position:relative;padding-bottom:40px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.proto{position:sticky;top:0;z-index:20;background:#0b0d0f;border-bottom:1px solid var(--hair);padding:8px 12px 10px}
+.proto small{display:block;color:var(--t3);font-size:12px;margin-bottom:6px}
+.seg{display:flex;gap:4px;background:var(--inset);border:1px solid var(--hair);border-radius:999px;padding:3px}
+.seg button{flex:1;min-height:44px;border-radius:999px;color:var(--t2);font-size:14px}
+.seg button[aria-selected=true]{background:var(--accent);color:#0b0d0f;font-weight:600}
+header.bar{display:flex;align-items:center;gap:4px;padding:8px 8px 0}
+.iconbtn{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:var(--t1);font-size:22px}
+h1{font-size:28px;font-weight:700;padding:4px 16px 0}
+.sub{color:var(--t2);padding:4px 16px 12px;font-size:14px}
+main{padding:0 16px;display:flex;flex-direction:column;gap:var(--gap)}
+.card{background:var(--raised);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px}
+.card.inset{background:var(--inset);border:1px solid var(--hair)}
+.over{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:var(--t3);font-weight:600}
+h2{font-size:20px;font-weight:600}
+p,.body{color:var(--t2);font-size:14px}
+.cap{font-size:12px;color:var(--t3)}
+.row{display:flex;align-items:center;gap:12px;min-height:48px}
+.grow{flex:1;min-width:0}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--hair2);color:var(--t2);background:var(--inset)}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--t3)}
+.pill.pos::before{background:var(--pos)}.pill.warn::before{background:var(--warn)}.pill.crit::before{background:var(--crit)}.pill.acc::before{background:var(--accent)}
+.pill.sim{border-style:dashed;color:var(--warn)}
+.btn{min-height:48px;border-radius:14px;padding:0 16px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.primary{background:var(--accent);color:#0b0d0f}
+.btn.primary:disabled{opacity:.4;cursor:not-allowed}
+.btn.sec{background:var(--inset);border:1px solid var(--hair2);color:var(--t1)}
+.btn.danger{background:var(--inset);border:1px solid var(--crit);color:var(--crit)}
+.btn.full{width:100%}
+.link{color:var(--accent);min-height:48px;display:inline-flex;align-items:center;font-size:14px;text-align:left}
+input[type=text],input[type=password],select,textarea{width:100%;min-height:48px;background:var(--inset);border:1px solid var(--hair2);border-radius:14px;padding:10px 14px}
+textarea{min-height:120px;resize:vertical}
+label.f{display:flex;flex-direction:column;gap:6px}
+.sw{position:relative;width:52px;height:32px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;margin:0}
+.sw span{position:absolute;inset:0;background:var(--inset);border:1px solid var(--hair2);border-radius:999px;transition:.15s;pointer-events:none}
+.sw span::after{content:"";position:absolute;top:3px;left:4px;width:24px;height:24px;border-radius:50%;background:var(--t2);transition:.15s}
+.sw input:checked+span{background:var(--accent);border-color:var(--accent)}
+.sw input:checked+span::after{left:23px;background:#0b0d0f}
+.sw input:disabled+span{opacity:.4}
+.sw input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+hr{border:0;border-top:1px solid var(--hair);margin:0}
+.chips{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.chip{min-height:44px;padding:0 14px;border-radius:999px;background:var(--inset);border:1px solid var(--hair);color:var(--t1);font-size:13px;text-align:left}
+.msgs{display:flex;flex-direction:column;gap:10px}
+.bub{max-width:88%;padding:10px 14px;border-radius:16px;font-size:14px}
+.bub.u{align-self:flex-end;background:var(--accent-muted);border:1px solid rgba(96,160,224,.35)}
+.bub.s{align-self:flex-start;background:var(--raised);border:1px dashed var(--warn);color:var(--t2)}
+.err{color:var(--crit);font-size:14px;display:flex;gap:8px;align-items:flex-start}
+.composer{display:flex;gap:8px;background:var(--overlay);border:1px solid var(--hair);border-radius:18px;padding:8px}
+.composer textarea{min-height:48px;height:48px;border-radius:12px}
+.send{width:52px;min-height:52px;border-radius:14px;background:var(--accent);color:#0b0d0f;font-size:20px;flex:none}
+.send:disabled{background:var(--inset);color:var(--t3)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
+th{color:var(--t3);font-weight:500;text-align:right;padding:4px 2px}th:first-child,td:first-child{text-align:left}
+td{padding:6px 2px;text-align:right;border-top:1px solid var(--hair);color:var(--t1)}
+.na{color:var(--t3)}
+details.states{margin:0 16px 12px;background:var(--inset);border:1px dashed var(--hair2);border-radius:14px;padding:4px 12px}
+details.states summary{min-height:44px;display:flex;align-items:center;color:var(--t3);font-size:13px;cursor:pointer}
+.states .opts{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 12px}
+.states .opts button{min-height:44px;padding:0 12px;border-radius:999px;border:1px solid var(--hair2);color:var(--t2);font-size:13px}
+.states .opts button[aria-pressed=true]{background:var(--accent-muted);border-color:var(--accent);color:var(--t1)}
+.dim{opacity:.4;pointer-events:none}
+.view[hidden]{display:none}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;max-width:min(400px,92vw);background:var(--overlay);border:1px solid var(--accent);border-radius:14px;padding:12px 16px;font-size:13px;z-index:50;box-shadow:0 8px 30px #000a}
+.scrim{position:fixed;inset:0;background:#000b;z-index:40;display:grid;place-items:center;padding:16px}
+.dlg{background:var(--overlay);border:1px solid var(--hair2);border-radius:20px;padding:20px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:12px}
+.dlg .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.tag{font-size:11px;color:var(--warn);border:1px dashed var(--warn);border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="proto">
+    <small>Prototype de composition — données fictives, aucun envoi réseau. Barre hors application.</small>
+    <div class="seg" role="tablist" aria-label="Vue du prototype">
+      <button role="tab" aria-selected="true" data-v="coach">Coach</button>
+      <button role="tab" aria-selected="false" data-v="support">Support</button>
+      <button role="tab" aria-selected="false" data-v="notif">Notifications</button>
+    </div>
+  </div>
+
+  <!-- ================= COACH ================= -->
+  <section class="view" id="v-coach" aria-label="Coach">
+    <header class="bar"><button class="iconbtn" data-close aria-label="Fermer">✕</button></header>
+    <h1>Coach</h1>
+    <p class="sub">Interrogez vos chiffres de récupération, effort, sommeil et VFC. Vous choisissez ce qui est partagé.</p>
+
+    <details class="states"><summary>États du prototype</summary>
+      <div class="opts" id="coach-states">
+        <button data-s="setup" aria-pressed="true">Non connecté</button>
+        <button data-s="chat" aria-pressed="false">Connecté</button>
+      </div>
+      <div class="opts" id="coach-errs">
+        <button data-e="key">Erreur : clé refusée</button>
+        <button data-e="rate">Erreur : limite</button>
+        <button data-e="srv">Erreur : serveur</button>
+        <button data-e="off">Erreur : hors ligne</button>
+        <button data-e="">Aucune erreur</button>
+      </div>
+    </details>
+
+    <main>
+      <div class="card inset" role="note">
+        <div class="row"><span class="pill sim">Prototype</span><span class="cap">Ce prototype ne génère aucune réponse de coach.</span></div>
+      </div>
+
+      <!-- setup -->
+      <div class="card" id="coach-setup">
+        <div class="over">Connexion</div>
+        <h2>🔒 Connecter un fournisseur</h2>
+        <p id="setup-blurb"></p>
+        <div class="seg" role="radiogroup" aria-label="Fournisseur" id="prov">
+          <button role="radio" aria-checked="true" data-p="OPENAI" aria-selected="true">OpenAI</button>
+          <button role="radio" aria-checked="false" data-p="ANTHROPIC" aria-selected="false">Anthropic</button>
+          <button role="radio" aria-checked="false" data-p="CUSTOM" aria-selected="false">Perso.</button>
+        </div>
+        <label class="f" id="url-wrap" hidden><span class="over">URL du serveur</span>
+          <input type="text" id="url" inputmode="url" placeholder="http://localhost:11434/v1" autocomplete="off"></label>
+        <div id="url-err" class="err" hidden></div>
+        <label class="f"><span class="over">Modèle</span>
+          <select id="model"></select></label>
+        <label class="f"><span class="over" id="key-lbl">Clé API</span>
+          <input type="password" id="key" autocomplete="off" placeholder="Collez votre clé"></label>
+        <p class="cap">Champ de démonstration : la valeur saisie n’est ni enregistrée ni transmise.</p>
+        <button class="btn primary full" id="save" disabled>Enregistrer la clé</button>
+        <div class="cap">🔒 Par défaut, seuls votre question et un court résumé de vos métriques sont envoyés, et seulement après l’enregistrement d’une clé.</div>
+      </div>
+
+      <!-- chat -->
+      <div id="coach-chat" hidden style="display:flex;flex-direction:column;gap:12px">
+        <div class="card"><div class="row">
+          <span class="pill acc" id="prov-pill">OpenAI · gpt-4o-mini</span><span class="grow"></span>
+          <button class="link" id="disc">Déconnecter</button></div></div>
+
+        <div class="card" id="consent-card">
+          <div class="row">
+            <div class="grow"><div style="color:var(--t1)">Laisser le coach utiliser mes données</div>
+              <div class="cap" id="consent-help"></div></div>
+            <label class="sw"><input type="checkbox" id="consent" aria-label="Laisser le coach utiliser mes données"><span></span></label>
+          </div>
+          <div class="row"><span class="pill" id="consent-pill">Désactivé</span><span class="cap">Modifier ce réglage efface la conversation.</span></div>
+        </div>
+
+        <div class="card">
+          <div class="over">Aperçu de ce qui serait partagé</div>
+          <div id="preview"></div>
+        </div>
+
+        <div class="card">
+          <button class="row" id="instr-h" aria-expanded="false" style="width:100%;text-align:left">
+            <div class="grow"><div>Instructions du coach</div><div class="cap" id="instr-sub">Modifiez la façon dont le coach pense et parle. S’applique au prochain message.</div></div><span aria-hidden="true">▾</span></button>
+          <div id="instr-b" hidden style="display:none;flex-direction:column;gap:8px">
+            <textarea id="instr" aria-label="Éditeur des instructions du coach">Texte d’instructions fictif du prototype (le texte par défaut réel est défini dans AiCoach.kt).</textarea>
+            <div style="text-align:right"><button class="link" id="instr-reset">Rétablir par défaut</button></div>
+          </div>
+        </div>
+
+        <div class="card" id="empty-card">
+          <p>Posez une question sur votre récupération, effort, sommeil ou VFC.</p>
+          <div class="over">Essayer</div>
+          <div class="chips" id="chips"></div>
+        </div>
+        <div class="msgs" id="msgs" aria-live="polite"></div>
+        <div id="coach-err" class="err" hidden role="alert"></div>
+        <div class="composer">
+          <textarea id="q" placeholder="Posez une question au coach…" aria-label="Votre question"></textarea>
+          <button class="send" id="send" disabled aria-label="Envoyer">➤</button>
+        </div>
+        <div class="cap">🔒 Le coach n’interroge que le fournisseur choisi. Rien n’est envoyé tant que vous ne posez pas de question.</div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ================= SUPPORT ================= -->
+  <section class="view" id="v-support" aria-label="Support" hidden>
+    <header class="bar"><button class="iconbtn" data-close aria-label="Fermer">✕</button></header>
+    <h1>Support</h1>
+    <p class="sub">Informations sur le projet, remerciements et contact.</p>
+    <details class="states"><summary>États du prototype</summary>
+      <div class="opts" id="sup-states">
+        <button data-s="ok" aria-pressed="true">Normal</button>
+        <button data-s="nobrowser" aria-pressed="false">Erreur : aucun navigateur</button>
+        <button data-s="offline" aria-pressed="false">Erreur : hors ligne</button>
+        <button data-s="clip" aria-pressed="false">Erreur : copie refusée</button>
+      </div>
+    </details>
+    <main>
+      <div id="sup-err" class="card inset" hidden role="alert"><div class="err"><span>⚠</span><span id="sup-err-t"></span></div>
+        <button class="btn sec" id="sup-retry">Réessayer</button></div>
+      <div class="card">
+        <div class="over">Nous joindre</div>
+        <h2>Page du projet</h2>
+        <p>Code, versions et signalement d’un problème : <b style="color:var(--t1)">github.com/MatB57/noop</b></p>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button class="btn primary" id="open-gh">Ouvrir <span class="tag">simulé</span></button>
+          <button class="btn sec" id="copy-gh">Copier l’adresse <span class="tag">simulé</span></button>
+        </div>
+        <p class="cap">Dans l’app actuelle, cette adresse est affichée en texte simple, sans bouton. Les deux actions sont des propositions à valider.</p>
+      </div>
+      <div class="card">
+        <div class="over">Construit sur</div>
+        <p>Ce projet s’appuie sur la rétro-ingénierie communautaire. Un grand merci :</p>
+        <div class="row"><span style="color:var(--accent)">›</span><code style="color:var(--t1)">my-whoop</code><span class="cap grow">protocole BLE (rétro-ingénierie)</span></div>
+        <hr>
+        <div class="row"><span style="color:var(--accent)">›</span><code style="color:var(--t1)">goose</code><span class="cap grow">décodage de l’historique + format d’offload</span></div>
+      </div>
+      <div class="card">
+        <div class="over">Pas encore défini</div>
+        <p>Aucune adresse e-mail, FAQ, ni documentation hors ligne n’est définie dans cet écran. Rien n’est inventé ici.</p>
+        <div class="row"><span class="pill">Non défini</span><span class="cap">E-mail de support</span></div>
+        <div class="row"><span class="pill">Non défini</span><span class="cap">FAQ / guide intégré</span></div>
+        <p class="cap">Des écrans d’aide existent ailleurs dans l’app (voir README) ; ils ne sont pas reliés à Support.</p>
+      </div>
+      <div class="card inset">
+        <div class="row" style="align-items:flex-start"><span aria-hidden="true">ⓘ</span>
+        <p class="cap">Sans affiliation, approbation ni lien avec WHOOP. Logiciel d’interopérabilité pour votre propre appareil et vos données. Ce n’est pas un dispositif médical.</p></div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ================= NOTIFICATIONS ================= -->
+  <section class="view" id="v-notif" aria-label="Notifications" hidden>
+    <header class="bar"><button class="iconbtn" data-close aria-label="Fermer">✕</button></header>
+    <h1>Notifications</h1>
+    <p class="sub">Faites vibrer la sangle selon les apps choisies. Tout se passe sur cet appareil.</p>
+    <details class="states"><summary>États du prototype</summary>
+      <div class="opts" id="n-states">
+        <button data-s="access-no" aria-pressed="true">Accès aux notifications : non accordé</button>
+        <button data-s="access-yes" aria-pressed="false">Accordé</button>
+      </div>
+      <div class="opts" id="n-strap">
+        <button data-s="off" aria-pressed="true">Sangle non connectée</button>
+        <button data-s="idle" aria-pressed="false">Sangle au repos</button>
+        <button data-s="on" aria-pressed="false">Sangle connectée</button>
+      </div>
+    </details>
+    <main>
+      <div class="card">
+        <div class="over">Alertes</div><h2>Alertes au poignet</h2>
+        <p>Si activé, NOOP fait vibrer votre poignet pour les apps choisies ci-dessous.</p>
+        <div class="row"><span class="grow">Activer les alertes au poignet</span>
+          <label class="sw"><input type="checkbox" id="n-master" aria-label="Activer les alertes au poignet"><span></span></label></div>
+        <div class="row" style="flex-wrap:wrap;gap:8px"><span class="pill" id="n-strap-pill"></span><span class="pill" id="n-count"></span><span class="grow"></span>
+          <button class="btn sec" id="n-test" style="min-height:48px">Test vibration</button></div>
+        <div class="card inset" id="n-access" style="gap:8px">
+          <p class="cap">Pour vibrer, NOOP doit pouvoir lire quelles apps notifient (Accès aux notifications). Rien ne quitte l’appareil. Vos choix sont enregistrés et s’appliquent dès que l’accès est accordé.</p>
+          <div class="row"><span class="pill" id="n-access-pill"></span></div>
+          <button class="link" id="n-open-access">Ouvrir l’accès aux notifications <span class="tag">simulé</span></button>
+        </div>
+      </div>
+
+      <div class="card" id="n-calls">
+        <div class="over">Alertes</div><h2>Appels</h2>
+        <p>Vibration pour les appels entrants et, au mieux, les appels VoIP.</p>
+        <div class="row"><div class="grow">Vibrer sur appel entrant<div class="cap">Mêmes heures calmes et règle « porté » que ci-dessus.</div></div>
+          <label class="sw"><input type="checkbox" id="c-master" aria-label="Vibrer sur appel entrant"><span></span></label></div>
+        <div id="c-sub" hidden>
+          <hr>
+          <div class="row"><div class="grow">Appels téléphoniques<div class="cap">Demande la permission Téléphone ; NOOP ne lit jamais numéros ni journal d’appels.</div></div>
+            <label class="sw"><input type="checkbox" id="c-phone" aria-label="Appels téléphoniques"><span></span></label></div>
+          <div id="c-phone-err" class="err" hidden>Permission Téléphone refusée : la vibration sur appels est désactivée.</div>
+          <hr>
+          <div class="row"><div class="grow">Appels VoIP<div class="cap">Détecte les notifications de type appel des apps connues.</div></div>
+            <label class="sw"><input type="checkbox" id="c-voip" aria-label="Appels VoIP"><span></span></label></div>
+          <div class="row"><span class="grow">Motif</span><select id="c-pat" style="width:130px" aria-label="Motif pour les appels"></select></div>
+        </div>
+        <div class="row"><button class="link" id="phone-denied">Simuler un refus de permission</button></div>
+      </div>
+
+      <div id="n-cats"></div>
+
+      <div class="card">
+        <div class="over">Alertes</div><h2>Comportement</h2>
+        <p>Réglez quand les alertes atteignent votre poignet.</p>
+        <div class="row"><div class="grow">Seulement si la sangle est portée<div class="cap">Ignore les alertes quand la sangle n’est pas au poignet.</div></div>
+          <label class="sw"><input type="checkbox" id="b-worn" checked aria-label="Seulement si portée"><span></span></label></div>
+        <hr>
+        <div class="row"><div class="grow">Toutes les autres apps<div class="cap">Vibre aussi pour les apps absentes des listes. Android ne permet pas de lister toutes les apps installées. Peut être bavard ; heures calmes et « porté » s’appliquent.</div></div>
+          <label class="sw"><input type="checkbox" id="b-other" aria-label="Toutes les autres apps"><span></span></label></div>
+        <hr>
+        <div class="row"><div class="grow">Heures calmes<div class="cap">Coupe les alertes au poignet la nuit.</div></div>
+          <label class="sw"><input type="checkbox" id="b-quiet" aria-label="Heures calmes"><span></span></label></div>
+        <div id="quiet-t" hidden class="row" style="gap:8px;flex-wrap:wrap">
+          <span>De</span><input type="time" id="q-s" value="22:00" aria-label="Début des heures calmes" style="width:auto;min-height:48px;background:var(--inset);border:1px solid var(--hair2);border-radius:14px;padding:0 10px">
+          <span>à</span><input type="time" id="q-e" value="07:00" aria-label="Fin des heures calmes" style="width:auto;min-height:48px;background:var(--inset);border:1px solid var(--hair2);border-radius:14px;padding:0 10px">
+        </div>
+        <p class="cap" id="quiet-note"></p>
+      </div>
+
+      <div class="card">
+        <div class="over">Alertes</div><h2>Rapports quotidiens</h2>
+        <p>Notifications téléphone optionnelles, désactivées par défaut. Elles arrivent après la synchronisation de la sangle et le calcul des données : donc peu après, pas à la seconde où vous vous réveillez ou finissez une séance. Tout est calculé sur ce téléphone.</p>
+        <div class="row"><div class="grow">Bilan du matin<div class="cap">Quand la nuit est traitée : Charge et Rest. Une fois par jour, après la synchronisation de la nuit.</div></div>
+          <label class="sw"><input type="checkbox" id="r-morning" aria-label="Bilan du matin"><span></span></label></div>
+        <hr>
+        <div class="row"><div class="grow">Résumé après séance<div class="cap">Quand une nouvelle séance est synchronisée : effort, durée, FC moyenne. Après la sync suivante, une notification par nouvelle séance.</div></div>
+          <label class="sw"><input type="checkbox" id="r-work" aria-label="Résumé après séance"><span></span></label></div>
+        <div class="card inset" style="gap:6px"><div class="over">Fréquence résumée</div><div id="freq" class="body"></div></div>
+        <p class="cap">Les exemples de notification ci-dessous sont fictifs.</p>
+        <button class="btn sec" id="r-ex" disabled>Voir un exemple de bilan <span class="tag">simulé</span></button>
+      </div>
+      <p class="cap" style="padding:0 4px">Réglages enregistrés localement (prototype : en mémoire de la page seulement).</p>
+    </main>
+  </section>
+</div>
+<div id="overlay"></div>
+
+<script>
+(function(){
+"use strict";
+var $=function(s,r){return (r||document).querySelector(s)};
+var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+var toastT;
+function toast(m){var t=$(".toast");if(t)t.remove();t=document.createElement("div");t.className="toast";t.setAttribute("role","status");t.textContent=m;document.body.appendChild(t);clearTimeout(toastT);toastT=setTimeout(function(){t.remove()},3200)}
+function confirmDlg(title,body,okLabel,onOk,danger){
+  var o=$("#overlay");var prev=document.activeElement;
+  o.innerHTML='<div class="scrim" role="presentation"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dt"><h2 id="dt"></h2><p id="db"></p><div class="acts"><button class="btn sec" id="dc">Annuler</button><button class="btn '+(danger?"danger":"primary")+'" id="dk"></button></div></div></div>';
+  $("#dt").textContent=title;$("#db").textContent=body;$("#dk").textContent=okLabel;
+  function close(){o.innerHTML="";document.removeEventListener("keydown",esc);if(prev&&prev.focus)prev.focus()}
+  function esc(e){if(e.key==="Escape")close()}
+  document.addEventListener("keydown",esc);
+  $("#dc").onclick=close;$("#dk").onclick=function(){close();onOk()};$("#dc").focus();
+}
+// ---- view switch
+$$(".proto [data-v]").forEach(function(b){b.onclick=function(){
+  $$(".proto [data-v]").forEach(function(x){x.setAttribute("aria-selected",x===b)});
+  $$(".view").forEach(function(v){v.hidden=v.id!=="v-"+b.dataset.v});window.scrollTo(0,0)}});
+$$("[data-close]").forEach(function(b){b.onclick=function(){toast("Simulé : Retour à l’écran d’origine (popBackStack)")}});
+function pressed(group,val,attr){$$("button",group).forEach(function(b){b.setAttribute("aria-pressed",b.dataset[attr]===val)})}
+
+// ================= COACH
+var PROV={
+ OPENAI:{n:"OpenAI",def:"gpt-4o-mini",m:["gpt-4o","gpt-4o-mini","gpt-4.1","gpt-4.1-mini","gpt-4.1-nano"]},
+ ANTHROPIC:{n:"Anthropic",def:"claude-sonnet-4-6",m:["claude-opus-4-8","claude-sonnet-4-6","claude-haiku-4-5-20251001"]},
+ CUSTOM:{n:"Personnalisé (compatible OpenAI)",def:"",m:[]}};
+var C={state:"setup",prov:"OPENAI",err:"",consent:false,msgs:[]};
+var ERR={key:function(){return "Votre clé "+PROV[C.prov].n+" a été refusée. Vérifiez la clé et réessayez."},
+ rate:function(){return "Limite de "+PROV[C.prov].n+" atteinte (ou quota épuisé). Patientez puis réessayez."},
+ srv:function(){return PROV[C.prov].n+" a rencontré une erreur serveur (HTTP 503). Réessayez bientôt."},
+ off:function(){return "Impossible de joindre le fournisseur. Vérifiez la connexion."}};
+function fillModels(){var s=$("#model");s.innerHTML="";var p=PROV[C.prov];
+  if(!p.m.length){var o=document.createElement("option");o.textContent="Saisir un identifiant de modèle…";o.value="";s.appendChild(o)}
+  p.m.forEach(function(m){var o=document.createElement("option");o.value=o.textContent=m;if(m===p.def)o.selected=true;s.appendChild(o)})}
+function renderSetup(){
+  var cu=C.prov==="CUSTOM";
+  $("#url-wrap").hidden=!cu;
+  $("#setup-blurb").textContent=cu?"Pointez le coach vers un serveur compatible OpenAI : un modèle local (Ollama, LM Studio, llama.cpp) garde tout sur votre appareil ; une clé API est facultative.":"Apportez votre propre clé API. Elle serait stockée chiffrée sur l’appareil et servirait uniquement à envoyer votre question et un court résumé de vos métriques au fournisseur choisi.";
+  $("#key-lbl").textContent=cu?"Clé API (facultative)":"Clé API";
+  $("#key").placeholder=cu?"Seulement si votre serveur en exige une":"Collez votre clé "+PROV[C.prov].n;
+  $("#save").textContent=cu?"Connecter":"Enregistrer la clé";
+  fillModels();updSave()}
+function lanOk(u){var m=u.match(/^(https?):\/\/([^\/:]+)/i);if(!m)return"Adresse invalide. Exemple : http://localhost:11434/v1";
+  if(m[1].toLowerCase()==="https")return"";
+  var h=m[2];if(/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)||/\.local$/.test(h))return"";
+  return"Le HTTP sans chiffrement n’est accepté que pour un serveur local ou du réseau privé. Utilisez HTTPS pour un serveur public."}
+function updSave(){var cu=C.prov==="CUSTOM";var e=cu&&$("#url").value?lanOk($("#url").value.trim()):"";
+  var box=$("#url-err");box.hidden=!e;box.textContent=e?"⚠ "+e:"";
+  $("#save").disabled=cu?(!$("#url").value.trim()||!!e):!$("#key").value.trim()}
+$$("#prov button").forEach(function(b){b.onclick=function(){C.prov=b.dataset.p;
+  $$("#prov button").forEach(function(x){x.setAttribute("aria-checked",x===b);x.setAttribute("aria-selected",x===b)});renderSetup()}});
+$("#key").oninput=updSave;$("#url").oninput=updSave;
+$("#save").onclick=function(){$("#key").value="";setCoach("chat");toast("Simulé : connexion locale du prototype — aucune clé conservée")};
+function setCoach(s){C.state=s;pressed($("#coach-states"),s,"s");
+  $("#coach-setup").hidden=s!=="setup";$("#coach-chat").hidden=s!=="chat";
+  $("#coach-chat").style.display=s==="chat"?"flex":"none";
+  if(s==="chat"){var p=PROV[C.prov];$("#prov-pill").textContent=p.n+" · "+($("#model").value||p.def||"modèle à saisir");renderConsent()}}
+$$("#coach-states button").forEach(function(b){b.onclick=function(){setCoach(b.dataset.s)}});
+$$("#coach-errs button").forEach(function(b){b.onclick=function(){C.err=b.dataset.e;pressed($("#coach-errs"),C.err,"e");showErr()}});
+function showErr(){var b=$("#coach-err");if(!C.err){b.hidden=true;return}b.hidden=false;b.textContent="⚠ "+ERR[C.err]()}
+$("#disc").onclick=function(){confirmDlg("Déconnecter le fournisseur ?","Dans l’app, la clé enregistrée est retirée de l’appareil et la conversation est effacée.","Déconnecter",function(){C.msgs=[];renderMsgs();setCoach("setup");toast("Simulé : fournisseur déconnecté")},true)};
+// consent
+function renderConsent(){var on=C.consent;$("#consent").checked=on;
+  $("#consent-help").textContent=on?"Activé : récupération, sommeil, VFC et séances sont partagées avec le fournisseur pour des conseils personnalisés.":"Désactivé : le coach répond de façon générale, n’envoie aucune de vos métriques, et la conversation est effacée.";
+  var p=$("#consent-pill");p.textContent=on?"Données partagées":"Aucune donnée partagée";p.className="pill "+(on?"warn":"pos");
+  renderPreview()}
+$("#consent").onchange=function(){C.consent=this.checked;C.msgs=[];renderMsgs();renderConsent();toast(C.consent?"Consentement activé — conversation effacée":"Consentement retiré — conversation effacée")};
+function renderPreview(){var el=$("#preview");
+  if(!C.consent){el.innerHTML='<p>Aucune métrique ne serait envoyée. Seuls votre question et une note indiquant que l’accès aux données n’est pas accordé partiraient vers le fournisseur.</p><p class="cap">Activez le consentement pour voir ce qui serait ajouté.</p>';return}
+  el.innerHTML='<p>Résumé en texte seul, jamais d’échantillons bruts ni d’identifiants (14 derniers jours + moyennes sur 30 jours + une ligne de stress du jour si assez de battements).</p>'+
+  '<span class="pill sim" style="margin:4px 0">Exemple fictif — pas vos données</span>'+
+  '<table aria-label="Exemple fictif de résumé"><thead><tr><th>Jour</th><th>Charge</th><th>Effort</th><th>Rest</th><th>VFC</th><th>FCR</th></tr></thead><tbody>'+
+  '<tr><td>J−1</td><td>71 %</td><td>9,4</td><td>7,2 h</td><td>58 ms</td><td>52</td></tr>'+
+  '<tr><td>J−2</td><td>48 %</td><td>0,0</td><td>6,1 h</td><td>49 ms</td><td>55</td></tr>'+
+  '<tr><td>J−3</td><td class="na">—</td><td>12,6</td><td class="na">—</td><td class="na">—</td><td class="na">—</td></tr></tbody></table>'+
+  '<p class="cap">« — » = non enregistré ce jour-là, distinct de zéro. Calculé sur ce téléphone. L’envoi réel n’a lieu que lorsque vous posez une question.</p>'}
+// instructions
+$("#instr-h").onclick=function(){var b=$("#instr-b"),o=this.getAttribute("aria-expanded")==="true";this.setAttribute("aria-expanded",!o);b.style.display=o?"none":"flex";b.hidden=o};
+$("#instr").oninput=function(){$("#instr-sub").textContent="Personnalisé. Vos instructions cadrent chaque réponse."};
+$("#instr-reset").onclick=function(){confirmDlg("Rétablir les instructions par défaut ?","Votre texte personnalisé sera perdu.","Rétablir",function(){$("#instr").value="Texte d’instructions fictif du prototype (le texte par défaut réel est défini dans AiCoach.kt).";$("#instr-sub").textContent="Modifiez la façon dont le coach pense et parle. S’applique au prochain message."},true)};
+// prompts + composer
+["Comment évolue ma récupération cette semaine ?","Dois-je m’entraîner fort ou y aller doucement aujourd’hui ?","Pourquoi ma VFC pourrait-elle être basse ces derniers temps ?","Comment améliorer mon sommeil ?"].forEach(function(t){
+  var b=document.createElement("button");b.className="chip";b.textContent=t;b.onclick=function(){$("#q").value=t;$("#q").dispatchEvent(new Event("input"));$("#q").focus()};$("#chips").appendChild(b)});
+$("#q").oninput=function(){$("#send").disabled=!this.value.trim();if(C.err){C.err="";pressed($("#coach-errs"),"","e");showErr()}};
+function renderMsgs(){var m=$("#msgs");m.innerHTML="";$("#empty-card").hidden=C.msgs.length>0;
+  C.msgs.forEach(function(x){var d=document.createElement("div");d.className="bub "+x.r;
+    if(x.r==="u"){d.textContent=x.t}else{d.innerHTML='<span class="pill sim">Simulé</span><div style="margin-top:6px"></div>';d.lastChild.textContent=x.t}
+    m.appendChild(d)})}
+$("#send").onclick=function(){var q=$("#q").value.trim();if(!q)return;
+  C.msgs.push({r:"u",t:q});
+  C.msgs.push({r:"s",t:"Aucune requête n’a été envoyée et aucune réponse n’est générée dans ce prototype. Dans l’app, la question serait transmise à "+PROV[C.prov].n+(C.consent?" avec le résumé de données ci-dessus":" avec la note « accès aux données non accordé »")+", et la réponse viendrait du fournisseur."});
+  $("#q").value="";$("#send").disabled=true;renderMsgs()};
+$("#model").onchange=function(){};
+
+// ================= SUPPORT
+var SUP="ok";
+var SERR={nobrowser:"Aucune app ne peut ouvrir ce lien sur cet appareil.",offline:"Hors ligne : impossible d’ouvrir la page du projet pour l’instant.",clip:"Le presse-papiers n’a pas accepté la copie."};
+$$("#sup-states button").forEach(function(b){b.onclick=function(){SUP=b.dataset.s;pressed($("#sup-states"),SUP,"s");$("#sup-err").hidden=true}});
+function supAction(kind){
+  if(SUP==="ok"){toast(kind==="open"?"Simulé : ouvrirait https://github.com/MatB57/noop (aucune connexion réelle)":"Simulé : adresse « github.com/MatB57/noop » copiée");return}
+  if(kind==="open"&&SUP!=="clip"||kind==="copy"&&SUP==="clip"){$("#sup-err-t").textContent=SERR[SUP];$("#sup-err").hidden=false;return}
+  toast("Simulé : cette action n’est pas concernée par l’erreur choisie")}
+$("#open-gh").onclick=function(){supAction("open")};
+$("#copy-gh").onclick=function(){supAction("copy")};
+$("#sup-retry").onclick=function(){$("#sup-err").hidden=true;toast("Simulé : nouvelle tentative")};
+
+// ================= NOTIFICATIONS
+var PAT=[["Single","Simple"],["Double","Double"],["Triple","Triple"],["Long","Long"]];
+var CATS=[
+ {t:"E-mail",def:"Double",apps:["Gmail","Outlook"]},
+ {t:"Messagerie",def:"Single",apps:["WhatsApp","Messages","Slack","Telegram","Microsoft Teams"]},
+ {t:"Réunions",def:"Triple",apps:["Zoom"]},
+ {t:"Calendrier et rappels",def:"Double",apps:["Calendrier"]}];
+var N={access:false,strap:"off",apps:{}};
+function patSel(val,label,cb){var s=document.createElement("select");s.setAttribute("aria-label",label);s.style.width="110px";
+  PAT.forEach(function(p){var o=document.createElement("option");o.value=p[0];o.textContent=p[1];if(p[0]===val)o.selected=true;s.appendChild(o)});s.onchange=function(){cb(s.value)};return s}
+(function(){var s=$("#c-pat");PAT.forEach(function(p){var o=document.createElement("option");o.value=p[0];o.textContent=p[1];if(p[0]==="Triple")o.selected=true;s.appendChild(o)})})();
+function buildCats(){var host=$("#n-cats");host.innerHTML="";
+  CATS.forEach(function(c){var card=document.createElement("div");card.className="card";card.style.marginBottom="12px";
+    card.innerHTML='<div class="over">Alertes</div><h2></h2>';card.querySelector("h2").textContent=c.t;
+    var wrap=document.createElement("div");wrap.className="cat-body";
+    c.apps.forEach(function(a,i){
+      if(!N.apps[a])N.apps[a]={on:false,pat:c.def};
+      var st=N.apps[a];var r=document.createElement("div");r.className="row";r.style.cssText="min-height:56px;border-radius:10px;padding:0 6px;"+(st.on?"background:var(--accent-muted)":"");
+      var l=document.createElement("div");l.className="grow";l.innerHTML='<div></div><div class="cap"></div>';l.firstChild.textContent=a;l.lastChild.textContent=st.on?"Vibre au poignet":"Désactivé";r.appendChild(l);
+      if(st.on){r.appendChild(patSel(st.pat,"Motif de vibration pour "+a,function(v){st.pat=v}));
+        var t=document.createElement("button");t.className="btn sec";t.style.cssText="min-width:48px;padding:0";t.textContent="▶";t.setAttribute("aria-label","Tester la vibration "+a);t.disabled=N.strap!=="on";t.onclick=function(){toast("Simulé : vibration "+a+" ("+st.pat+") — aucune sangle réelle")};r.appendChild(t)}
+      var sw=document.createElement("label");sw.className="sw";sw.innerHTML='<input type="checkbox"><span></span>';var inp=sw.firstChild;inp.checked=st.on;inp.setAttribute("aria-label",a+" alertes au poignet");inp.onchange=function(){st.on=inp.checked;buildCats();updNotif()};r.appendChild(sw);
+      wrap.appendChild(r);if(i<c.apps.length-1)wrap.appendChild(document.createElement("hr"))});
+    card.appendChild(wrap);host.appendChild(card)});
+  $("#n-cats").classList.toggle("dim",!$("#n-master").checked);$("#n-calls").classList.toggle("dim",!$("#n-master").checked)}
+function updNotif(){
+  var cnt=0;for(var k in N.apps)if(N.apps[k].on)cnt++;
+  var sp=$("#n-strap-pill");sp.textContent={on:"Sangle connectée",idle:"Sangle au repos",off:"Sangle non connectée"}[N.strap];sp.className="pill "+{on:"pos",idle:"warn",off:"crit"}[N.strap];
+  var c=$("#n-count");c.textContent=cnt+" app"+(cnt>1?"s":"")+" active"+(cnt>1?"s":"");c.className="pill "+(cnt?"pos":"");
+  $("#n-test").disabled=N.strap==="off";
+  var ap=$("#n-access-pill");ap.textContent=N.access?"Accès accordé":"Accès non accordé : aucune vibration ne partira";ap.className="pill "+(N.access?"pos":"warn");
+  $("#n-open-access").firstChild.textContent=N.access?"Gérer l’accès aux notifications ":"Ouvrir l’accès aux notifications ";
+  $("#n-cats").classList.toggle("dim",!$("#n-master").checked);$("#n-calls").classList.toggle("dim",!$("#n-master").checked);
+  var q=$("#b-quiet").checked;$("#quiet-t").hidden=!q;$("#quiet-t").style.display=q?"flex":"none";
+  $("#quiet-note").textContent=q?"Les alertes au poignet sont coupées de "+$("#q-s").value+" à "+$("#q-e").value+". Les rapports téléphone ci-dessous ne sont pas concernés par ce réglage (à valider).":"";
+  var m=$("#r-morning").checked,w=$("#r-work").checked,f=[];
+  f.push($("#n-master").checked&&cnt?"Alertes poignet : une vibration par notification reçue des "+cnt+" app(s) choisies"+($("#b-other").checked?" et de toute autre app":"")+".":"Alertes poignet : aucune.");
+  f.push(m?"Bilan du matin : au plus 1 par jour, après la sync de la nuit.":"Bilan du matin : désactivé.");
+  f.push(w?"Résumé après séance : 1 par nouvelle séance synchronisée.":"Résumé après séance : désactivé.");
+  $("#freq").innerHTML="";f.forEach(function(x){var d=document.createElement("div");d.textContent="• "+x;d.style.marginBottom="4px";$("#freq").appendChild(d)});
+  $("#r-ex").disabled=!m}
+$("#n-master").onchange=function(){updNotif();toast(this.checked?"Alertes au poignet activées (enregistré localement)":"Alertes au poignet désactivées")};
+$("#c-master").onchange=function(){$("#c-sub").hidden=!this.checked;updNotif()};
+$("#c-phone").onchange=function(){var e=$("#c-phone-err");e.hidden=true;if(this.checked)toast("Simulé : demande de la permission Téléphone")};
+$("#phone-denied").onclick=function(){if(!$("#c-master").checked){$("#c-master").checked=true;$("#c-sub").hidden=false}$("#c-phone").checked=false;$("#c-phone-err").hidden=false};
+["#b-worn","#b-other","#b-quiet","#r-morning","#r-work","#q-s","#q-e","#c-voip"].forEach(function(s){$(s).onchange=updNotif});
+$$("#n-states button").forEach(function(b){b.onclick=function(){N.access=b.dataset.s==="access-yes";pressed($("#n-states"),b.dataset.s,"s");updNotif()}});
+$$("#n-strap button").forEach(function(b){b.onclick=function(){N.strap=b.dataset.s;pressed($("#n-strap"),N.strap,"s");buildCats();updNotif()}});
+$("#n-test").onclick=function(){toast("Simulé : vibration d’essai (2 boucles) — aucune sangle réelle")};
+$("#n-open-access").onclick=function(){toast("Simulé : ouvrirait les réglages Android « Accès aux notifications »")};
+$("#c-pat").onchange=function(){};
+$("#r-ex").onclick=function(){toast("Exemple fictif — « Bilan du matin · Charge 71 · Rest 84 » (valeurs d’exemple)")};
+
+// init
+renderSetup();setCoach("setup");renderMsgs();buildCats();updNotif();
+})();
+</script>
+</body>
+</html>

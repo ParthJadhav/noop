@@ -1222,6 +1222,17 @@ class WhoopRepository(private val dao: WhoopDao) {
     suspend fun insertHr(rows: List<HrSample>) = dao.insertHr(rows)
 
     suspend fun latestHrSampleTs(deviceId: String): Long? = dao.latestHrSampleTs(deviceId)
+    /** Latest stored HR sample across the active strap and canonical imported source ids. */
+    fun latestHrSampleTsFlow(deviceId: String): Flow<Long?> {
+        val flows = importedSourceIds(deviceId).map { dao.latestHrSampleTsFlow(it) }
+        return if (flows.size == 1) flows.single()
+        else combine(flows) { latestTimestamps -> latestTimestamps.filterNotNull().maxOrNull() }
+    }
+    fun latestDetectedSleepEndTsFlow(deviceId: String): Flow<Long?> {
+        val flows = computedSourceIds(deviceId).map { dao.latestSleepEndTsFlow(it) }
+        return if (flows.size == 1) flows.single()
+        else combine(flows) { latestEnds -> latestEnds.filterNotNull().maxOrNull() }
+    }
     suspend fun latestHr(deviceId: String): HrSample? = dao.latestHr(deviceId)
     suspend fun latestBattery(deviceId: String): BatterySample? = dao.latestBattery(deviceId)
 

@@ -19,6 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,7 +89,7 @@ import kotlin.math.sqrt
 // internally comparable.
 
 @Composable
-fun StressScreen(vm: AppViewModel, onBreathe: () -> Unit = {}) {
+fun StressScreen(vm: AppViewModel, onBreathe: () -> Unit = {}, onClose: () -> Unit = {}) {
     val days by vm.recentDays.collectAsStateWithLifecycle()
 
     // #698: the liquid day-of-sky backdrop is gated on the same "Day-cycle background" setting as Today,
@@ -132,6 +135,11 @@ fun StressScreen(vm: AppViewModel, onBreathe: () -> Unit = {}) {
     LazyScreenScaffold(
         title = tr("Stress"),
         subtitle = tr("Autonomic load from HRV and resting heart rate"),
+        leading = {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Filled.Close, contentDescription = tr("Close"), tint = Palette.textSecondary)
+            }
+        },
         // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the time-of-day liquid sky settles
         // into the theme canvas behind the header + hero vessel, full-bleed (full-width, up behind the
         // status bar via the scaffold's topBackground plumbing), and the cards float OVER it on the flat
@@ -202,7 +210,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.StressContent(
     //     (the needle/semicircle gauge is gone, matching the iOS redesign: a big WHITE
     //     CountUpText value with "of 3" + the band word beside it, over a band-tinted
     //     PipBar on the 0…3 scale. Flat, crisp, no needle, no gauge, no glow, no scenic).
-    item { StressHeroCard(model, modifier = Modifier.staggeredAppear(0)) }
+    item { StressHeroCard(model, onBreathe, modifier = Modifier.staggeredAppear(0)) }
 
     // 1b · ADVANCED HRV readouts (additive, on-demand). A separate, clearly-labelled card shown
     //      only when at least one engine returned a value. It sits BELOW the hero and never alters
@@ -254,7 +262,7 @@ private val LIQUID_HERO_RADIUS = 26.dp
 // translucent-black hero surface so the vessel + white number stay crisp over the day-of-sky.
 
 @Composable
-private fun StressHeroCard(model: StressModel, modifier: Modifier = Modifier) {
+private fun StressHeroCard(model: StressModel, onBreathe: () -> Unit, modifier: Modifier = Modifier) {
     val bandColor = StressRamp.color(model.score)
     // The vessel fills on the SAME 0–3 scale the score uses (score / 3 → 0..1), tinted by the live band.
     val fraction = (model.score / 3.0).coerceIn(0.0, 1.0)
@@ -335,15 +343,64 @@ private fun StressHeroCard(model: StressModel, modifier: Modifier = Modifier) {
                         style = NoopType.footnote,
                         color = Palette.textTertiary,
                     )
+                    // Window + source, so it is clear what the number is measured against.
+                    Text(
+                        if (model.usingStored) tr("Today · recorded daily score")
+                        else tr("Today · vs 30-day baseline"),
+                        style = NoopType.footnote,
+                        color = Palette.textSecondary,
+                    )
                 }
             }
 
-            // One plain-English line, full width under the vessel row.
+            // Compact 0–3 band scale with a marker at today's score (same ramp as the line + vessel).
+            StressScaleStrip(score = model.score, markerColor = bandColor)
+
+            // One plain-English line, full width under the scale.
             Text(
                 model.explanation,
                 style = NoopType.subhead,
                 color = Palette.textSecondary,
             )
+
+            // Breathe action — always reachable here (the sustained-high card below stays as-is).
+            NoopButton(
+                text = tr("Start a Breathe session"),
+                leadingIcon = Icons.Filled.Air,
+                kind = NoopButtonKind.Secondary,
+                fullWidth = true,
+                onClick = onBreathe,
+            )
+        }
+    }
+}
+
+/** A thin blue→green→amber 0–3 scale with a round marker at [score] and 0/1/2/3 ticks beneath. */
+@Composable
+private fun StressScaleStrip(score: Double, markerColor: Color) {
+    val fraction = (score / 3.0).toFloat().coerceIn(0f, 1f)
+    val brush = remember { Brush.horizontalGradient(*StressRamp.stops.toTypedArray()) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth().height(14.dp), contentAlignment = Alignment.CenterStart) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(brush, alpha = 0.55f),
+            )
+            Canvas(modifier = Modifier.fillMaxWidth().height(14.dp)) {
+                val radius = 7.dp.toPx()
+                val centerX = (size.width * fraction).coerceIn(radius, (size.width - radius).coerceAtLeast(radius))
+                val center = Offset(centerX, size.height / 2f)
+                drawCircle(markerColor, radius, center)
+                drawCircle(Color.White, radius - 3.dp.toPx(), center)
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf("0", "1", "2", "3").forEach {
+                Text(it, style = NoopType.footnote, color = Palette.textTertiary)
+            }
         }
     }
 }
@@ -494,6 +551,15 @@ private fun StressDaytimeSection(
                         Text(hourLabel(hi), style = NoopType.footnote, color = Palette.textTertiary)
                     }
                 }
+
+                // Unit + window + missing-data state, explicit.
+                val missing = day.hours.size - day.scored.size
+                Text(
+                    tr("Stress 0-3 · today, hour by hour") +
+                        if (missing > 0) " · $missing ${tr("h without data")}" else "",
+                    style = NoopType.captionNumber,
+                    color = Palette.textSecondary,
+                )
 
                 Text(
                     tr("The line traces your autonomic load across the waking day, scored ") +
@@ -962,8 +1028,14 @@ private fun StressTrendSection(model: StressModel, modifier: Modifier = Modifier
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Overline("${tr("Stress")} · ${range.label}")
+                            val rangeDays = range.days
+                            val rangeCaption = rangeDays?.let { " · $it ${tr("day window")}" }
+                                ?: " · ${tr("all history")}"
+                            val coverageCaption = rangeDays?.takeIf { points.size < it }
+                                ?.let { " · ${points.size} ${tr("days with data")}" }
+                                .orEmpty()
                             Text(
-                                tr("Daily 0-3 proxy"),
+                                tr("Daily 0-3 proxy") + rangeCaption + coverageCaption,
                                 style = NoopType.footnote,
                                 color = Palette.textTertiary,
                             )

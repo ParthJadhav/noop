@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>NOOP — Stress et Respiration (prototype)</title>
+<style>
+:root{
+  --base:#121518; --raised:#25292C; --overlay:#1C1F26; --inset:#1F2229;
+  --hair:#21304A; --hair2:#2E3C57;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --rest:#83A0B8; --pos:#03E095; --warn:#F0A020; --crit:#E0662F;
+  --r:18px; --gap:12px; --pad:16px;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#0b0d0f}
+body{margin:0;font-family:var(--font);background:var(--base);color:var(--t1);font-size:15px;line-height:1.4;
+  max-width:430px;margin-inline:auto;position:relative;overflow-x:hidden}
+@media (min-width:460px){body{box-shadow:0 0 0 1px var(--hair)}}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+[hidden]{display:none!important}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.over{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--t3);font-weight:600}
+.cap{font-size:12px;color:var(--t3)}
+.screen{display:none;padding:0 16px 40px}
+.screen.on{display:block}
+header.bar{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;height:56px;position:sticky;top:0;background:var(--base);z-index:5;margin:0 -16px;padding:0 8px}
+header.bar h1{margin:0;font-size:13px;letter-spacing:.14em;text-transform:uppercase;text-align:center;font-weight:700}
+.ib{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;color:var(--t2)}
+.ib:hover{background:var(--inset)}
+.ib svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.card{background:var(--raised);border-radius:var(--r);padding:var(--pad);margin-top:var(--gap);border:1px solid rgba(255,255,255,.04)}
+.sec{margin:28px 0 0;display:flex;justify-content:space-between;align-items:baseline}
+.sec h2{margin:0;font-size:22px;font-weight:600}
+.seg{display:flex;background:var(--inset);border-radius:14px;padding:3px;gap:2px}
+.seg button{flex:1;min-height:44px;border-radius:11px;color:var(--t2);font-weight:600;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--t1);box-shadow:0 0 0 1px var(--hair2)}
+.daynav{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;margin-top:4px}
+.daynav .lbl{text-align:center;font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:13px}
+.daynav button:disabled{opacity:.3;cursor:default}
+.gauge{margin:6px auto 0;width:min(300px,86%)}
+.gauge .g{position:relative}
+.gauge svg{width:100%;display:block}
+.gauge .val{position:absolute;inset:auto 0 14px 0;text-align:center}
+.gauge .val b{display:block;font-size:64px;line-height:1;font-weight:700}
+.gauge .val .band{display:block;font-weight:700;letter-spacing:.1em;font-size:15px;margin-top:6px}
+.gauge .ends{display:flex;justify-content:space-between;color:var(--t3);font-weight:700;margin:-6px 18px 0}
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;background:var(--inset);color:var(--t2);border:1px solid var(--hair2)}
+.pill i{width:8px;height:8px;border-radius:50%;background:currentColor;display:inline-block}
+.pill.pos{color:var(--pos)}.pill.warn{color:var(--warn)}.pill.acc{color:var(--accent)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.center{justify-content:center}
+.spread{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chartwrap{position:relative;touch-action:pan-y;user-select:none}
+.chartwrap svg{display:block;width:100%}
+.tip{position:absolute;top:0;pointer-events:none;background:#000;border:1px solid var(--hair2);border-radius:10px;padding:6px 9px;font-size:12px;white-space:nowrap;transform:translateX(-50%);z-index:2}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--t2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:10px;border-radius:3px;display:inline-block}
+input[type=range]{width:100%;accent-color:var(--accent);height:32px;margin:6px 0 0}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);margin-top:var(--gap)}
+.tile{background:var(--raised);border-radius:var(--r);padding:14px;min-height:96px;border:1px solid rgba(255,255,255,.04)}
+.tile .v{font-size:28px;font-weight:700;margin-top:4px}
+.tile .v small{font-size:13px;color:var(--t3);font-weight:500;margin-left:3px}
+.tile .d{font-size:13px;color:var(--t2);margin-top:2px}
+@media (max-width:339px){.tiles{grid-template-columns:1fr}}
+.tube{height:10px;background:var(--inset);border-radius:6px;overflow:hidden}
+.tube>i{display:block;height:100%;border-radius:6px}
+.bandrow{display:grid;grid-template-columns:96px 1fr 52px;gap:10px;align-items:center;margin-top:12px;font-size:14px}
+.bandrow .h{text-align:right}
+.btn{min-height:48px;padding:0 18px;border-radius:14px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.pri{background:var(--accent);color:#08121c}
+.btn.sec2{background:var(--inset);border:1px solid var(--hair2);color:var(--t1)}
+.btn.ghost{color:var(--t2)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.block{width:100%}
+.note{font-size:13px;color:var(--t2)}
+.note b{color:var(--t1)}
+.state{padding:28px 8px;text-align:center;color:var(--t2)}
+.state h3{margin:0 0 6px;color:var(--t1);font-size:17px}
+.skel{background:linear-gradient(90deg,var(--inset),#2a2f38,var(--inset));background-size:200% 100%;animation:sk 1.4s linear infinite;border-radius:10px}
+@keyframes sk{to{background-position:-200% 0}}
+.demo{margin-top:28px;border:1px dashed var(--hair2);border-radius:var(--r);padding:12px;color:var(--t2);font-size:13px}
+.demo label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px}
+.demo select{background:var(--inset);border:1px solid var(--hair2);border-radius:10px;min-height:44px;padding:0 8px;max-width:60%}
+.callout{border-left:3px solid var(--warn);background:rgba(240,160,32,.08)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:min(400px,92vw);background:#000;border:1px solid var(--hair2);padding:12px 16px;border-radius:14px;font-size:14px;z-index:20;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+/* Respiration */
+.vesselwrap{display:grid;place-items:center;padding:18px 0 6px}
+.vessel{width:220px;height:220px;border-radius:50%;border:2px solid var(--hair2);position:relative;overflow:hidden;background:rgba(13,14,20,.8);box-shadow:0 0 0 8px rgba(96,160,224,.06)}
+.vessel .fill{position:absolute;left:0;right:0;bottom:0;height:calc(var(--f,0)*100%);background:linear-gradient(180deg,#6FA8E8,#2F6FCB);opacity:.85}
+.vessel .in{position:absolute;inset:0;display:grid;place-items:center;text-align:center;z-index:1;text-shadow:0 1px 6px #000}
+.vessel .in b{font-size:48px;display:block;line-height:1}
+.vessel .in span{font-size:16px;font-weight:600}
+.phase{min-height:26px;text-align:center;font-size:19px;font-weight:600;margin-top:4px}
+.ex{display:grid;grid-template-columns:1fr auto;gap:4px 10px;width:100%;text-align:left;padding:14px;border-radius:14px;background:var(--inset);border:1px solid transparent;min-height:64px;margin-top:8px}
+.ex[aria-checked=true]{border-color:var(--accent);background:#1f2733}
+.ex[aria-disabled=true]{opacity:.5}
+.ex .n{font-weight:700}.ex .t{grid-column:1;font-size:13px;color:var(--t2)}
+.ex .m{grid-row:1/3;grid-column:2;align-self:center;text-align:right;font-size:13px;color:var(--t2)}
+.sw-row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px}
+.switch{width:52px;height:32px;border-radius:16px;background:var(--inset);border:1px solid var(--hair2);position:relative;flex:none}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--t3);transition:transform .15s}
+.switch[aria-checked=true]{background:var(--accent);border-color:var(--accent)}
+.switch[aria-checked=true]::after{transform:translateX(20px);background:#08121c}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.trio .tile{min-height:88px;padding:12px}.trio .v{font-size:24px}
+@media (prefers-reduced-motion:reduce){.skel{animation:none}.switch::after{transition:none}}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+
+<!-- ============ ÉCRAN 1 : STRESS  (route Android `stress`) ============ -->
+<main id="s-stress" class="screen on" aria-label="Moniteur de stress">
+  <header class="bar">
+    <button class="ib" id="closeStress" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h1>Moniteur de stress</h1>
+    <button class="ib" id="infoBtn" aria-label="À propos de ce score" aria-expanded="false" aria-controls="aboutCard"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg></button>
+  </header>
+
+  <div class="seg" role="group" aria-label="Période" id="periodSeg">
+    <button data-p="day" aria-pressed="true">Jour</button>
+    <button data-p="7" aria-pressed="false">7 j</button>
+    <button data-p="30" aria-pressed="false">30 j</button>
+  </div>
+
+  <div class="daynav" id="daynav">
+    <button class="ib" id="prevDay" aria-label="Jour précédent"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="lbl" id="dayLbl" aria-live="polite">Aujourd'hui</div>
+    <button class="ib" id="nextDay" aria-label="Jour suivant"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+
+  <div id="aboutCard" class="card" hidden>
+    <div class="over">Comment lire ce score</div>
+    <p class="note" style="margin:8px 0 0">Échelle <b>0 à 3</b> : 0 = calme, ~1,5 = proche de votre base, 3 = très activé. NOOP compare votre <b>FC de repos</b> et votre <b>VFC</b> à votre propre base sur 30 jours. C'est un indicateur d'activation du système nerveux autonome, pas une mesure de votre état émotionnel ni un diagnostic.</p>
+  </div>
+
+  <div id="stressBody"></div>
+
+  <div class="demo">
+    <b>Contrôles de démonstration</b> (hors produit)
+    <label>État de l'écran
+      <select id="stateSel" aria-label="État de l'écran">
+        <option value="ok">Valeur (normal)</option>
+        <option value="loading">Chargement</option>
+        <option value="empty">Aucune donnée</option>
+        <option value="calib">Calibration de la base</option>
+        <option value="stale">Données périmées</option>
+        <option value="error">Erreur de lecture</option>
+      </select></label>
+    <label>Origine du score
+      <select id="srcSel" aria-label="Origine du score">
+        <option value="noop">Calculé par NOOP</option>
+        <option value="import">Importé (export WHOOP)</option>
+      </select></label>
+  </div>
+</main>
+
+<!-- ============ ÉCRAN 2 : RESPIRATION (route Android `breathe`) ============ -->
+<main id="s-breathe" class="screen" aria-label="Respiration">
+  <header class="bar">
+    <button class="ib" id="backBreathe" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <h1>Respiration</h1>
+    <span></span>
+  </header>
+
+  <div id="nudge" class="card callout">
+    <div class="spread"><span class="over">Point stress</span><span class="pill">Passif</span></div>
+    <p style="margin:8px 0 12px">Votre VFC a baissé alors que vous étiez au repos. Voulez-vous prendre une minute pour respirer ?</p>
+    <div class="row">
+      <button class="btn pri" id="nudgeGo">Respirer maintenant</button>
+      <button class="btn sec2" id="nudgeLater">Pas maintenant</button>
+      <button class="btn ghost" id="nudgeOff">Désactiver</button>
+    </div>
+    <p class="cap" style="margin:10px 0 0">Aide à la détente à partir de vos propres chiffres : ce n'est ni une alerte de santé ni un diagnostic.</p>
+  </div>
+
+  <div class="card" style="text-align:center">
+    <div class="spread"><span class="pill" id="sessPill"><i></i><span>Prêt</span></span>
+      <span class="num" id="clock" style="font-weight:700">0:00</span></div>
+    <div class="vesselwrap"><div class="vessel" id="vessel" role="img" aria-label="Cercle de guidage respiratoire">
+      <div class="fill"></div>
+      <div class="in"><div><b class="num" id="count">—</b><span id="vesselTxt">Choisissez un exercice</span></div></div></div></div>
+    <div class="phase" id="phase" aria-live="polite"></div>
+    <div class="row center" style="margin-top:14px">
+      <button class="btn pri" id="startBtn" style="min-width:190px">Démarrer</button>
+      <button class="btn sec2" id="buzzBtn">Test vibration</button>
+    </div>
+    <p class="cap" style="margin:10px 0 0">Simulation : aucune vibration ni son réels dans ce prototype.</p>
+  </div>
+
+  <div id="outcome" class="card" hidden></div>
+
+  <div class="sec"><h2>Exercices</h2><span class="over">Rythme</span></div>
+  <div id="exList" role="radiogroup" aria-label="Exercices de respiration"></div>
+
+  <div class="card">
+    <div class="sw-row"><div><b>Signal sonore</b><div class="cap">Bip doux à chaque phase · respecte le mode silencieux</div></div>
+      <button class="switch" role="switch" aria-checked="false" id="audioSw" aria-label="Signal sonore"></button></div>
+    <div class="sw-row"><div><b>Sangle connectée</b><div class="cap">Une impulsion à l'inspiration, deux à l'expiration</div></div>
+      <button class="switch" role="switch" aria-checked="true" id="strapSw" aria-label="Sangle connectée (simulé)"></button></div>
+    <div class="sw-row"><div><b>Rythme de résonance verrouillé</b><div class="cap">Simule un rythme enregistré : 5,8 resp./min</div></div>
+      <button class="switch" role="switch" aria-checked="true" id="lockSw" aria-label="Rythme de résonance verrouillé (simulé)"></button></div>
+    <div class="sw-row"><div><b>Chronomètre ×10</b><div class="cap">Démo : accélère le temps de séance pour voir le bilan (≥ 2 min)</div></div>
+      <button class="switch" role="switch" aria-checked="false" id="fastSw" aria-label="Chronomètre accéléré"></button></div>
+    <p id="hapticHint" class="note" hidden style="margin:6px 0 0">Connectez votre sangle pour un guidage par vibrations : une impulsion à l'inspiration, deux à l'expiration, les yeux fermés. Sans sangle, le guidage reste visuel.</p>
+  </div>
+
+  <div class="trio" aria-label="Mesures simulées">
+    <div class="tile"><div class="over">FC</div><div class="v num" id="mHr">—<small>bpm</small></div><div class="cap" id="mHrC">Simulé</div></div>
+    <div class="tile"><div class="over">VFC</div><div class="v num" id="mHrv">—<small>ms</small></div><div class="cap" id="mHrvC">Simulé</div></div>
+    <div class="tile"><div class="over">Rythme</div><div class="v num" id="mPace">—<small>/min</small></div><div class="cap" id="mPaceC">—</div></div>
+  </div>
+
+  <div class="card">
+    <div class="over">Estimation de cohérence</div>
+    <div class="row" style="margin-top:8px"><span class="pill" id="coh">Pas de données</span></div>
+    <p class="cap" style="margin:8px 0 0">Estimation seulement : une VFC plus haute pendant la respiration guidée peut indiquer une détente. Ce n'est pas une lecture clinique ; la tendance sur plusieurs séances compte plus qu'un chiffre isolé.</p>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ---------- utilitaires ---------- */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const f1=n=>n.toFixed(1).replace('.',','), f0=n=>Math.round(n).toString();
+const pad=n=>String(n).padStart(2,'0');
+const REDUCED=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+const NOW=new Date(2026,11,1,13,31); // 1 déc. 2026, 13:31 (fictif)
+const C={calm:'#60A0E0',steady:'#03E095',tense:'#F0A020'};
+function rng(seed){let s=seed>>>0||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296}}
+function hex(h){return[1,3,5].map(i=>parseInt(h.substr(i,2),16))}
+function ramp(v){const t=Math.max(0,Math.min(1,v/3));const a=t<.5?C.calm:C.steady,b=t<.5?C.steady:C.tense,u=t<.5?t*2:(t-.5)*2;
+  const A=hex(a),B=hex(b);return'rgb('+A.map((x,i)=>Math.round(x+(B[i]-x)*u)).join(',')+')'}
+const bandOf=v=>v<1?{k:'Faible',c:C.calm}:v<2?{k:'Moyenne',c:C.steady}:{k:'Élevée',c:C.tense};
+let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2800)}
+
+/* ---------- données fictives ---------- */
+/* Fenêtre 24 h glissante se terminant à 13:31 (décalée de `off` jours). Échantillon toutes les 5 min.
+   t = minutes depuis le début de fenêtre : l'axe X est proportionnel au temps réel. */
+function dayData(off){
+  const end=new Date(NOW.getTime()-off*864e5), start=new Date(end.getTime()-864e5);
+  const r=rng(9100+off*37), tense=(off===2||off===6);
+  const sleep=[579,1039], rest=[249,299], gap=[437,482]; // sommeil 23:10→06:50 ; repos 17:40→18:30 ; sangle retirée 20:48→21:33
+  const s=[];
+  for(let t=0;t<=1440;t+=5){
+    const clock=(start.getHours()*60+start.getMinutes()+t)%1440;
+    let v=1.25+.35*Math.sin((clock-420)/1440*2*Math.PI)+(r()-.5)*.9+(r()<.06?r()*.9:0);
+    if(t>=sleep[0]&&t<=sleep[1])v=.95+(r()-.5)*.55+(t>sleep[1]-120?.3:0);
+    if(t>=rest[0]&&t<=rest[1])v=1.6+.9*Math.sin((t-rest[0])/50*Math.PI)+(r()-.5)*.3;
+    if(tense&&t>1440-260)v=2.15+(r()-.5)*.7;
+    const inGap=t>=gap[0]&&t<=gap[1];
+    s.push({t,v:inGap?null:Math.max(.05,Math.min(2.95,v))});
+  }
+  return{off,start,end,sleep,rest,gap,s};
+}
+function daySummary(d){
+  const sc=d.s.filter(p=>p.v!=null);
+  const avg=sc.reduce((a,p)=>a+p.v,0)/sc.length;
+  const n={calm:0,mid:0,high:0};sc.forEach(p=>p.v<1?n.calm++:p.v<2?n.mid++:n.high++);
+  const hrs=k=>n[k]*5/60;
+  const hours=[];for(let h=0;h<24;h++){const x=d.s.filter(p=>p.t>=h*60&&p.t<h*60+60&&p.v!=null);hours.push(x.length?x.reduce((a,p)=>a+p.v,0)/x.length:null)}
+  let run=0;for(let i=23;i>=0;i--){if(hours[i]==null)continue;if(hours[i]>=2)run++;else break}
+  return{avg,calm:hrs('calm'),mid:hrs('mid'),high:hrs('high'),run,total:sc.length*5/60};
+}
+/* historique 30 j : moyennes quotidiennes + FC repos + VFC (fictifs) */
+const HIST=(()=>{const r=rng(4242),a=[];for(let i=29;i>=0;i--){const d=new Date(NOW.getTime()-i*864e5);
+  const w=d.getDay()===0||d.getDay()===6?-.12:.05;a.push({date:d,avg:Math.max(.4,Math.min(2.8,1.25+w+(r()-.5)*.9+(i===2||i===6?.7:0))),rhr:57+(r()-.5)*6+(i<3?3:0),hrv:62+(r()-.5)*20-(i<3?8:0)})}return a})();
+const BASE=(()=>{const m=k=>HIST.reduce((a,x)=>a+x[k],0)/HIST.length;const sd=Math.sqrt(HIST.reduce((a,x)=>a+(x.avg-m('avg'))**2,0)/HIST.length);
+  return{avg:m('avg'),sd,rhr:m('rhr'),hrv:m('hrv')}})();
+
+/* ---------- état Stress ---------- */
+const st={period:'day',off:0,state:'ok',src:'noop',scrub:null};
+const dayLabel=o=>{if(o===0)return"Aujourd'hui";if(o===1)return'Hier';
+  return new Date(NOW.getTime()-o*864e5).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'})};
+const srcPill=()=>st.src==='noop'?'<span class="pill acc"><i></i>Calculé par NOOP</span>':'<span class="pill"><i></i>Importé · non recalculé</span>';
+
+function explanation(avg,dRhr,dHrv){
+  const hi=dRhr>1.5, lo=dHrv<-4, calm=dRhr<-1.5&&dHrv>4;
+  let a;
+  if(avg<1)a='Votre activation est plus basse que d\'habitude sur cette période.';
+  else if(avg<2)a='Votre activation est proche de votre niveau habituel.';
+  else a='Votre activation est plus élevée que d\'habitude sur cette période.';
+  let b='';
+  if(hi&&lo)b=' Votre FC de repos est un peu plus haute et votre VFC un peu plus basse que votre base sur 30 jours.';
+  else if(hi)b=' Votre FC de repos est un peu plus haute que votre base sur 30 jours.';
+  else if(lo)b=' Votre VFC est un peu plus basse que votre base sur 30 jours.';
+  else if(calm)b=' Votre FC de repos est plus basse et votre VFC plus haute que votre base sur 30 jours.';
+  else b=' Votre FC de repos et votre VFC restent proches de votre base sur 30 jours.';
+  return a+b+' Ce repère vient de vos propres données ; il ne dit rien de votre état émotionnel et ne remplace pas un avis médical.';
+}
+
+function gaugeSVG(v){
+  const cx=150,cy=140,R=118,a0=Math.PI*.86,a1=Math.PI*2.14,ang=a0+(a1-a0)*(v/3);
+  const P=a=>[cx+R*Math.cos(a),cy+R*Math.sin(a)];
+  const [x0,y0]=P(a0),[x1,y1]=P(a1),[kx,ky]=P(ang),kx2=cx+(R-16)*Math.cos(ang),ky2=cy+(R-16)*Math.sin(ang);
+  return `<svg viewBox="0 0 300 200" aria-hidden="true"><defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="${C.calm}"/><stop offset=".5" stop-color="${C.steady}"/><stop offset="1" stop-color="${C.tense}"/></linearGradient></defs>
+  <path d="M${x0} ${y0} A${R} ${R} 0 1 1 ${x1} ${y1}" fill="none" stroke="url(#gg)" stroke-width="16" stroke-linecap="round" opacity=".9"/>
+  <line x1="${kx}" y1="${ky}" x2="${kx2}" y2="${ky2}" stroke="#fff" stroke-width="7" stroke-linecap="round"/></svg>`;
+}
+
+/* ---------- courbe 24 h (axe temporel réel) ---------- */
+function drawDay(d){
+  const box=$('#chart');const W=box.clientWidth||340,H=230,L=30,Rr=8,T=34,B=26;
+  const iw=W-L-Rr,ih=H-T-B,X=t=>L+t/1440*iw,Y=v=>T+ih*(1-v/3);
+  let g='';
+  [0,1,2,3].forEach(v=>g+=`<line x1="${L}" x2="${W-Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2c323b" stroke-width="1"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" fill="#8A94A4" font-size="11" class="num">${v},0</text>`);
+  const s0=d.start.getHours()*60+d.start.getMinutes();let ticks='';
+  for(let t=1;t<1440;t++){const c=(s0+t)%1440;if(c%360===0){ticks+=`<line x1="${X(t)}" x2="${X(t)}" y1="${T}" y2="${T+ih}" stroke="#2c323b" stroke-dasharray="2 4"/><text x="${X(t)}" y="${H-8}" text-anchor="middle" fill="#8A94A4" font-size="11" class="num">${pad(Math.floor(c/60))}:00</text>`}}
+  const hm=dt=>pad(dt.getHours())+':'+pad(dt.getMinutes());
+  ticks+=`<text x="${L}" y="${H-8}" text-anchor="start" fill="#8A94A4" font-size="11" class="num">${hm(d.start)}</text>`;
+  ticks+=`<text x="${W-Rr}" y="${H-8}" text-anchor="end" fill="#F4F6F8" font-weight="700" font-size="11" class="num">${hm(d.end)}</text>`;
+  const band=(r,col,label,icon)=>`<rect x="${X(r[0])}" y="${T}" width="${X(r[1])-X(r[0])}" height="${ih}" fill="${col}" opacity=".16"/><rect x="${X(r[0])}" y="${T-3}" width="${X(r[1])-X(r[0])}" height="3" fill="${col}"/><text x="${(X(r[0])+X(r[1]))/2}" y="${T-9}" text-anchor="middle" fill="#C8CFD8" font-size="11">${icon} ${label}</text>`;
+  let bands=band(d.sleep,'#83A0B8','Sommeil','☾')+band(d.rest,'#6FA8E8','Repos','◔');
+  bands+=`<defs><pattern id="hat" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#8A94A4" stroke-width="1" opacity=".5"/></pattern></defs><rect x="${X(d.gap[0])}" y="${T}" width="${X(d.gap[1])-X(d.gap[0])}" height="${ih}" fill="url(#hat)"/>`;
+  let paths='',cur=[];const flush=()=>{if(cur.length>1)paths+=`<path d="M${cur.map(p=>X(p.t).toFixed(1)+' '+Y(p.v).toFixed(1)).join('L')}" fill="none" stroke="url(#lg)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>`;cur=[]};
+  d.s.forEach(p=>{if(p.v==null)flush();else cur.push(p)});flush();
+  const grad=`<defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${Y(0)}" y2="${Y(3)}"><stop offset="0" stop-color="${C.calm}"/><stop offset=".5" stop-color="${C.steady}"/><stop offset="1" stop-color="${C.tense}"/></linearGradient></defs>`;
+  const bl=`<line x1="${L}" x2="${W-Rr}" y1="${Y(BASE.avg)}" y2="${Y(BASE.avg)}" stroke="#F4F6F8" stroke-opacity=".55" stroke-dasharray="5 4"/><text x="${W-Rr-2}" y="${Y(BASE.avg)-5}" text-anchor="end" fill="#C8CFD8" font-size="11">Base 30 j · ${f1(BASE.avg)}</text>`;
+  let cur2='';
+  if(st.scrub!=null){const p=d.s[st.scrub];if(p.v!=null)cur2=`<line x1="${X(p.t)}" x2="${X(p.t)}" y1="${T}" y2="${T+ih}" stroke="#fff" stroke-width="1.5"/><circle cx="${X(p.t)}" cy="${Y(p.v)}" r="5" fill="${ramp(p.v)}" stroke="#fff" stroke-width="2"/>`;else cur2=`<line x1="${X(p.t)}" x2="${X(p.t)}" y1="${T}" y2="${T+ih}" stroke="#fff" stroke-width="1.5" stroke-dasharray="3 3"/>`}
+  const svg=box.querySelector('svg');
+  svg.innerHTML=grad+g+ticks+bands+bl+paths+cur2;
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('height',H);
+  return{X,iw,L};
+}
+function scrubTo(idx,d){
+  st.scrub=idx;const tip=$('#tip'),p=d.s[idx];const m=drawDay(d);
+  const dt=new Date(d.start.getTime()+p.t*6e4);const when=pad(dt.getHours())+':'+pad(dt.getMinutes());
+  const inS=p.t>=d.sleep[0]&&p.t<=d.sleep[1],inR=p.t>=d.rest[0]&&p.t<=d.rest[1];
+  tip.hidden=false;
+  tip.innerHTML=p.v==null?`<b class="num">${when}</b> · pas de données (sangle non portée)`:`<b class="num">${when}</b> · ${f1(p.v)} · ${bandOf(p.v).k}${inS?' · sommeil':inR?' · repos':''}`;
+  const w=$('#chart').clientWidth;tip.style.left=Math.max(80,Math.min(w-80,m.X(p.t)))+'px';
+  $('#scrub').value=idx;$('#scrub').setAttribute('aria-valuetext',tip.textContent);
+}
+
+/* ---------- 7 j / 30 j ---------- */
+function drawTrend(pts){
+  const n=pts.length,box=$('#chart');const W=box.clientWidth||340,H=220,L=30,Rr=8,T=14,B=26,iw=W-L-Rr,ih=H-T-B;
+  const X=i=>L+i/(n-1)*iw,Y=v=>T+ih*(1-v/3);
+  let s=`<rect x="${L}" y="${Y(BASE.avg+BASE.sd)}" width="${iw}" height="${Y(BASE.avg-BASE.sd)-Y(BASE.avg+BASE.sd)}" fill="#60A0E0" opacity=".12"/>`;
+  [0,1,2,3].forEach(v=>s+=`<line x1="${L}" x2="${W-Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2c323b"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" fill="#8A94A4" font-size="11" class="num">${v},0</text>`);
+  s+=`<line x1="${L}" x2="${W-Rr}" y1="${Y(BASE.avg)}" y2="${Y(BASE.avg)}" stroke="#F4F6F8" stroke-opacity=".55" stroke-dasharray="5 4"/>`;
+  s+=`<path d="M${pts.map((p,i)=>X(i).toFixed(1)+' '+Y(p.avg).toFixed(1)).join('L')}" fill="none" stroke="#8A94A4" stroke-width="1.5"/>`;
+  pts.forEach((p,i)=>s+=`<circle cx="${X(i)}" cy="${Y(p.avg)}" r="${st.scrub===i?6:n>12?3:4.5}" fill="${ramp(p.avg)}" stroke="${st.scrub===i?'#fff':'none'}" stroke-width="2"/>`);
+  const lab=i=>pts[i].date.getDate()+'/'+(pts[i].date.getMonth()+1);
+  const idxs=n===7?[0,1,2,3,4,5,6]:[0,7,14,21,29];
+  idxs.forEach(i=>s+=`<text x="${X(i)}" y="${H-8}" text-anchor="${i===0?'start':i===n-1?'end':'middle'}" fill="#8A94A4" font-size="11" class="num">${lab(i)}</text>`);
+  const svg=box.querySelector('svg');svg.innerHTML=s;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('height',H);
+  return{X};
+}
+
+/* ---------- rendu écran Stress ---------- */
+function renderStress(){
+  const body=$('#stressBody'),isDay=st.period==='day';
+  $('#daynav').style.display=isDay?'grid':'none';
+  $$('#periodSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===st.period));
+  $('#dayLbl').textContent=dayLabel(st.off);
+  $('#nextDay').disabled=st.off===0;$('#prevDay').disabled=st.off>=13;
+  const S=st.state;
+  if(S==='loading'){body.innerHTML=`<div class="card"><div class="skel" style="height:150px"></div><div class="skel" style="height:200px;margin-top:12px"></div><p class="cap" style="margin:10px 0 0">Lecture de votre VFC et de votre FC de repos…</p></div>`;return}
+  if(S==='empty'){body.innerHTML=`<div class="card state"><h3>Pas encore d'historique de stress</h3>Portez votre sangle quelques jours, ou importez votre export WHOOP dans Sources de données, pour voir ce graphique.<div style="margin-top:14px"><button class="btn sec2" id="goSources">Ouvrir Sources de données</button></div></div>`;$('#goSources').onclick=()=>toast('→ Android : destination « Sources de données » (hors prototype)');return}
+  if(S==='error'){body.innerHTML=`<div class="card state"><h3>Lecture impossible</h3>Les données de stress n'ont pas pu être lues. Vos données ne sont pas perdues.<div style="margin-top:14px"><button class="btn pri" id="retry">Réessayer</button></div></div>`;$('#retry').onclick=()=>{$('#stateSel').value='ok';st.state='ok';renderStress();toast('Nouvelle lecture réussie (simulée)')};return}
+  const d=dayData(isDay?st.off:0),sum=daySummary(d);
+  let val,sub,dRhr,dHrv,pts=null;
+  if(isDay){val=sum.avg;const h=HIST[HIST.length-1-st.off];dRhr=h.rhr-BASE.rhr;dHrv=(h.hrv-BASE.hrv)/BASE.hrv*100;sub=`Moyenne · ${dayLabel(st.off).toLowerCase()} · fenêtre 24 h`}
+  else{const n=+st.period;pts=HIST.slice(-n);val=pts.reduce((a,x)=>a+x.avg,0)/n;dRhr=pts.reduce((a,x)=>a+x.rhr,0)/n-BASE.rhr;dHrv=(pts.reduce((a,x)=>a+x.hrv,0)/n-BASE.hrv)/BASE.hrv*100;sub=`Moyenne des ${n} derniers jours`}
+  const delta=val-BASE.avg,bd=bandOf(val);
+  const dTxt=Math.abs(delta)<.15?'proche de votre base':(delta>0?'au-dessus':'en dessous')+' de votre base';
+  const stale=S==='stale',calib=S==='calib';
+  const stamp=stale?'Dernier échantillon : hier 04:12 · il y a 9 h':'Dernier échantillon : 13:31';
+  let html='';
+  if(stale)html+=`<div class="card callout"><b>Données périmées.</b> <span class="note">La sangle n'a pas synchronisé récemment : la courbe s'arrête avant maintenant. Ceci ne prouve pas que votre nuit soit synchronisée.</span></div>`;
+  if(calib)html+=`<div class="card callout"><b>Base en cours de calibration.</b> <span class="note">NOOP a besoin de plus de jours pour connaître votre niveau habituel (ici 9 jours sur 14). Les comparaisons ci-dessous sont provisoires.</span></div>`;
+  html+=`<div class="gauge"><div class="g">${gaugeSVG(val)}<div class="val"><b class="num">${f1(val)}</b><span class="band" style="color:${bd.c}">${bd.k.toUpperCase()}</span></div></div><div class="ends num"><span>0,0</span><span>3,0</span></div></div>
+  <div class="row center" style="margin-top:8px">${srcPill()}<span class="pill ${stale?'warn':''}">${stamp}</span></div>
+  <p class="cap" style="text-align:center;margin:6px 0 0">${sub}</p>`;
+  html+=`<div class="card"><div class="spread"><span class="over">${isDay?'Stress sur 24 h':'Moyenne par jour'}</span><span class="cap">0–3 · ${isDay?'axe horaire réel':'bande = habitude ±1 σ'}</span></div>
+   <div class="chartwrap" id="chartwrap" style="margin-top:8px"><div id="chart"><svg role="img" aria-label="Courbe de stress" width="100%"></svg></div><div class="tip" id="tip" hidden></div></div>
+   <label class="cap" for="scrub" style="display:block;margin-top:4px">Explorer ${isDay?'la courbe (glisser sur le graphique, ou ce curseur)':'les jours (glisser, ou ce curseur)'}</label>
+   <input type="range" id="scrub" min="0" max="${isDay?d.s.length-1:pts.length-1}" value="${isDay?d.s.length-1:pts.length-1}" aria-label="Position dans la courbe">
+   <div class="legend">${isDay?`<span><i class="sw" style="background:#83A0B8"></i>Sommeil</span><span><i class="sw" style="background:#6FA8E8"></i>Repos</span><span><i class="sw" style="background:repeating-linear-gradient(45deg,#8A94A4 0 1px,transparent 1px 4px)"></i>Pas de données</span>`:`<span><i class="sw" style="background:#60A0E0;opacity:.4"></i>Plage habituelle</span>`}<span><i class="sw" style="background:none;border-top:2px dashed #C8CFD8;height:0"></i>Base 30 j</span></div></div>`;
+  html+=`<div class="card"><div class="over">Niveau : ${bd.k.toLowerCase()}</div><p style="margin:8px 0 0;font-size:16px">${explanation(val,dRhr,dHrv)}</p></div>`;
+  html+=`<div class="sec"><h2>Par rapport à votre base</h2><span class="cap">30 jours</span></div>
+  <div class="tiles">
+   <div class="tile"><div class="over">Stress</div><div class="v num">${f1(val)}<small>/3</small></div><div class="d num">${delta>=0?'+':'−'}${f1(Math.abs(delta))} · ${dTxt}</div></div>
+   <div class="tile"><div class="over">Base</div><div class="v num">${f1(BASE.avg)}<small>±${f1(BASE.sd)}</small></div><div class="d">${calib?'provisoire':'habituelle'}</div></div>
+   <div class="tile"><div class="over">FC de repos</div><div class="v num">${f0(BASE.rhr+dRhr)}<small>bpm</small></div><div class="d num">${dRhr>=0?'+':'−'}${f1(Math.abs(dRhr))} vs base ${f0(BASE.rhr)}</div></div>
+   <div class="tile"><div class="over">VFC (RMSSD)</div><div class="v num">${f0(BASE.hrv*(1+dHrv/100))}<small>ms</small></div><div class="d num">${dHrv>=0?'+':'−'}${f0(Math.abs(dHrv))} % vs base ${f0(BASE.hrv)}</div></div>
+  </div>
+  <p class="cap" style="margin:8px 0 0">Valeurs d'exemple fictives. L'écart n'est pas un seuil médical : il situe seulement la période par rapport à vos propres habitudes.</p>`;
+  const cta=`<div class="card"><div class="spread"><div><b>Prendre un moment calme ?</b><div class="cap">Exercices de respiration guidée</div></div><button class="btn sec2" id="goBreathe">Respirer</button></div></div>`;
+  if(isDay){const tot=sum.total;const row=(n,c,h)=>`<div class="bandrow"><span><i class="sw" style="background:${c};width:10px"></i> ${n}</span><div class="tube" role="img" aria-label="${n} : ${f1(h)} heures"><i style="width:${h/tot*100}%;background:${c}"></i></div><span class="h num">${f1(h)} h</span></div>`;
+   html+=`<div class="card"><div class="over">Temps par niveau</div>${row('Faible',C.calm,sum.calm)}${row('Moyen',C.steady,sum.mid)}${row('Élevé',C.tense,sum.high)}<p class="cap" style="margin:10px 0 0">Sur ${f1(tot)} h avec données (hors trous de sangle). Repère calculé par NOOP, pas une mesure de santé.</p></div>`;
+   html+=sum.run>=3?`<div class="card callout"><div class="over">Niveau élevé prolongé</div><p style="margin:8px 0 12px">Les ${sum.run} dernières heures restent dans la zone élevée. Quelques minutes de respiration guidée peuvent aider certaines personnes à se détendre ; ce n'est pas un traitement.</p><button class="btn pri block" id="goBreathe">Lancer une séance de respiration</button></div>`:cta;
+  }else html+=cta;
+  html+=`<div class="card"><div class="over">Comment c'est calculé</div><p class="note" style="margin:8px 0 0">${st.src==='noop'?'NOOP compare votre FC de repos et votre VFC à votre base glissante de 30 jours et projette l\'écart sur une échelle 0–3. Une FC plus haute et une VFC plus basse que d\'habitude poussent le score vers le haut. C\'est une approximation propre à NOOP, sans lien avec l\'algorithme d\'un autre fabricant.':'Ces valeurs proviennent d\'un export importé ; NOOP ne les a pas recalculées et ne garantit pas leur méthode. La comparaison à la base est calculée localement sur les mêmes jours importés.'}</p></div>`;
+  body.innerHTML=html;
+  $('#goBreathe').onclick=()=>go('breathe');
+  const wrap=$('#chartwrap');st.scrub=null;
+  if(isDay){drawDay(d);
+    const move=e=>{const r=$('#chart').getBoundingClientRect(),m=drawDay(d);const i=Math.round((e.clientX-r.left-m.L)/m.iw*(d.s.length-1));scrubTo(Math.max(0,Math.min(d.s.length-1,i)),d)};
+    wrap.addEventListener('pointerdown',move);wrap.addEventListener('pointermove',e=>{if(e.buttons)move(e)});
+    $('#scrub').oninput=e=>scrubTo(+e.target.value,d);
+  }else{
+    drawTrend(pts);
+    const show=i=>{st.scrub=i;const m=drawTrend(pts),p=pts[i],tip=$('#tip');tip.hidden=false;
+      tip.innerHTML=`<b class="num">${p.date.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'})}</b> · ${f1(p.avg)} · ${bandOf(p.avg).k}`;
+      tip.style.left=Math.max(80,Math.min($('#chart').clientWidth-80,m.X(i)))+'px';$('#scrub').value=i;$('#scrub').setAttribute('aria-valuetext',tip.textContent)};
+    const mv=e=>{const r=$('#chart').getBoundingClientRect();const i=Math.round((e.clientX-r.left-30)/(r.width-38)*(pts.length-1));show(Math.max(0,Math.min(pts.length-1,i)))};
+    wrap.addEventListener('pointerdown',mv);wrap.addEventListener('pointermove',e=>{if(e.buttons)mv(e)});$('#scrub').oninput=e=>show(+e.target.value);
+  }
+}
+$$('#periodSeg button').forEach(b=>b.onclick=()=>{st.period=b.dataset.p;renderStress()});
+$('#prevDay').onclick=()=>{st.off=Math.min(13,st.off+1);renderStress()};
+$('#nextDay').onclick=()=>{st.off=Math.max(0,st.off-1);renderStress()};
+$('#stateSel').onchange=e=>{st.state=e.target.value;renderStress()};
+$('#srcSel').onchange=e=>{st.src=e.target.value;renderStress()};
+$('#infoBtn').onclick=()=>{const c=$('#aboutCard'),o=c.hidden;c.hidden=!o;$('#infoBtn').setAttribute('aria-expanded',o)};
+$('#closeStress').onclick=()=>toast('X → nav.popBackStack() : retour à l\'écran précédent (hors prototype)');
+addEventListener('resize',()=>{if($('#s-stress').classList.contains('on')&&$('#chart')&&st.state!=='loading')renderStress()});
+
+/* ---------- Respiration ---------- */
+const EX=[
+ {id:'relax',n:'Détente 4-6',i:4,e:6,t:'Expiration longue · pour ralentir'},
+ {id:'coh',n:'Cohérence 5,5',i:5.5,e:5.5,t:'Souffle égal · environ 5,5 resp./min'},
+ {id:'box',n:'Carré 4-4',i:4,e:4,t:'Souffle régulier · pour se concentrer'},
+ {id:'res',n:'Résonance',t:'Votre rythme verrouillé',needLock:true},
+ {id:'calm',n:'Calme-moi · 3 min',i:4,e:6,t:'Rythme ressenti au poignet, 3 min',needStrap:true,dur:180}
+];
+const LOCK=5.8; // resp./min fictif
+const bs={sel:'relax',run:false,t0:0,elapsed:0,audio:false,strap:true,lock:true,fast:false,nudge:true,raf:0,lastPhase:-1,base:null};
+const exI=x=>x.id==='res'?60/LOCK*.4:x.i, exE=x=>x.id==='res'?60/LOCK*.6:x.e;
+const exOk=x=>!(x.needLock&&!bs.lock)&&!(x.needStrap&&!bs.strap);
+function renderEx(){
+  $('#exList').innerHTML=EX.map(x=>{const ok=exOk(x),sel=bs.sel===x.id;
+    const why=!ok?(x.needLock?' · disponible après verrouillage d\'un rythme':' · nécessite la sangle'):'';
+    return `<button class="ex" role="radio" aria-checked="${sel}" aria-disabled="${!ok}" data-id="${x.id}"><span class="n">${x.n}</span><span class="m num">${f1(exI(x))} s / ${f1(exE(x))} s<br>${f1(60/(exI(x)+exE(x)))} /min</span><span class="t">${x.t}${why}</span></button>`}).join('');
+  $$('#exList .ex').forEach(b=>b.onclick=()=>{const x=EX.find(y=>y.id===b.dataset.id);if(!exOk(x)){toast(x.needLock?'Verrouillez d\'abord un rythme de résonance (interrupteur ci-dessous).':'Connectez la sangle (simulée) pour cet exercice.');return}
+    if(bs.run)stopSess(true);bs.sel=x.id;renderEx();idle()});
+  paceTiles();
+}
+function paceTiles(){const x=EX.find(y=>y.id===bs.sel);$('#mPace').innerHTML=f1(60/(exI(x)+exE(x)))+'<small>/min</small>';$('#mPaceC').textContent=f0(exI(x))+' s / '+f0(exE(x))+' s'}
+const fmt=s=>Math.floor(s/60)+':'+pad(Math.floor(s%60));
+function idle(){const x=EX.find(y=>y.id===bs.sel);$('#count').textContent='—';$('#vesselTxt').textContent=x.n;$('#phase').textContent='';
+  const f=$('#vessel .fill');f.style.transition='none';$('#vessel').style.setProperty('--f',0);$('#clock').textContent='0:00'}
+function pill(txt,cls){const p=$('#sessPill');p.className='pill '+(cls||'');p.querySelector('span').textContent=txt}
+function setStrapUi(){$('#hapticHint').hidden=bs.strap;$('#buzzBtn').disabled=!bs.strap;
+  pill(bs.run?'Séance en cours':bs.strap?'Prêt · vibrations':'Prêt · visuel seul',bs.run?'pos':bs.strap?'':'warn')}
+function startSess(){
+  const x=EX.find(y=>y.id===bs.sel);if(!exOk(x)){toast('Exercice indisponible.');return}
+  bs.run=true;bs.t0=performance.now();bs.elapsed=0;bs.lastPhase=-1;bs.base=null;$('#outcome').hidden=true;$('#nudge').hidden=true;
+  $('#startBtn').textContent='Arrêter';setStrapUi();loop();
+}
+function loop(){
+  if(!bs.run)return;const x=EX.find(y=>y.id===bs.sel),I=exI(x),E=exE(x),cyc=I+E;
+  const real=(performance.now()-bs.t0)/1000;bs.elapsed=real*(bs.fast?10:1);
+  const c=real%cyc,inh=c<I,ph=Math.floor(real/cyc)*2+(inh?0:1);
+  if(ph!==bs.lastPhase){bs.lastPhase=ph;
+    $('#phase').textContent=inh?'Inspirez…':'Expirez…';
+    const f=$('#vessel .fill');f.style.transition=REDUCED()?'none':'height '+(inh?I:E)+'s linear';
+    $('#vessel').style.setProperty('--f',inh?1:0);
+    if(bs.audio)toast('Bip '+(inh?'aigu':'grave')+' (simulé)');
+  }
+  const rem=inh?I-c:cyc-c;$('#count').textContent=Math.ceil(rem);$('#vesselTxt').textContent=inh?'Inspiration':'Expiration';
+  $('#clock').textContent=fmt(bs.elapsed);
+  const k=Math.min(1,bs.elapsed/240),n=Math.sin(bs.elapsed*1.7)*1.2;
+  const hr=72-8*k+n,hv=38+14*k+Math.sin(bs.elapsed*.9)*2;
+  $('#mHr').innerHTML=f0(hr)+'<small>bpm</small>';$('#mHrv').innerHTML=f0(hv)+'<small>ms</small>';$('#mHrC').textContent='Simulé';$('#mHrvC').textContent='Simulé';
+  if(bs.base==null&&bs.elapsed<=60)bs.base=hv;
+  const cs=cohState(hv);$('#coh').textContent=cs[0];$('#coh').className='pill '+cs[1];
+  if(x.dur&&bs.elapsed>=x.dur){stopSess(false);return}
+  bs.raf=requestAnimationFrame(loop);
+}
+function cohState(v){return v<20?['Montée en cours','warn']:v<45?['Stabilisation','']:v<80?['Cohérent','pos']:['Calme profond','pos']}
+function stopSess(silent){
+  cancelAnimationFrame(bs.raf);const sec=bs.elapsed;bs.run=false;$('#startBtn').textContent='Démarrer';setStrapUi();idle();
+  if(silent)return;
+  const o=$('#outcome');o.hidden=false;
+  if(sec<120)o.innerHTML=`<div class="over">Bilan de séance</div><p style="margin:8px 0 0">Séance de ${fmt(sec)} : trop courte (moins de 2 min) pour comparer votre VFC. Aucune conclusion tirée.</p>`;
+  else{const hv=38+14*Math.min(1,sec/240),pc=bs.base?(hv-bs.base)/bs.base*100:null;
+    o.innerHTML=`<div class="over">Bilan de séance · ${fmt(sec)}</div><p style="margin:8px 0 0" class="num">VFC simulée : ${pc!=null?(pc>=0?'+':'−')+f0(Math.abs(pc))+' % par rapport à la 1<sup>re</sup> minute':'—'}.</p><p class="cap" style="margin:8px 0 0">Repère indicatif calculé sur des valeurs fictives ; il ne mesure ni un bénéfice de santé ni un état clinique.</p>`}
+  o.scrollIntoView({block:'nearest',behavior:REDUCED()?'auto':'smooth'});
+}
+$('#startBtn').onclick=()=>bs.run?stopSess(false):startSess();
+$('#buzzBtn').onclick=()=>toast('Vibration de test envoyée à la sangle (simulée)');
+const sw=(id,key,cb)=>{const b=$(id);b.onclick=()=>{bs[key]=!bs[key];b.setAttribute('aria-checked',bs[key]);cb&&cb()}};
+sw('#audioSw','audio',()=>toast(bs.audio?'Signal sonore activé (simulé)':'Signal sonore coupé'));
+sw('#strapSw','strap',()=>{const x=EX.find(y=>y.id===bs.sel);if(!bs.strap&&x.needStrap){if(bs.run)stopSess(true);bs.sel='relax';idle()}setStrapUi();renderEx()});
+sw('#lockSw','lock',()=>{if(!bs.lock&&bs.sel==='res'){if(bs.run)stopSess(true);bs.sel='relax';idle()}renderEx()});
+sw('#fastSw','fast',()=>toast(bs.fast?'Chronomètre ×10 : bilan après ~12 s':'Chronomètre en temps réel'));
+$('#nudgeGo').onclick=()=>{$('#nudge').hidden=true;startSess()};
+$('#nudgeLater').onclick=()=>{$('#nudge').hidden=true;toast('Rappel reporté')};
+$('#nudgeOff').onclick=()=>{bs.nudge=false;$('#nudge').hidden=true;toast('Points stress désactivés (simulé), réactivables dans Réglages')};
+$('#backBreathe').onclick=()=>{if(bs.run)stopSess(true);go('stress')};
+
+/* ---------- navigation par hash (≈ routes Android) ---------- */
+function go(r){location.hash='#/'+r}
+function route(){
+  const r=location.hash==='#/breathe'?'breathe':'stress';
+  $('#s-stress').classList.toggle('on',r==='stress');$('#s-breathe').classList.toggle('on',r==='breathe');
+  document.title=r==='stress'?'NOOP — Stress (prototype)':'NOOP — Respiration (prototype)';
+  scrollTo(0,0);
+  if(r==='stress')renderStress();else{$('#nudge').hidden=!bs.nudge||bs.run;renderEx();idle();setStrapUi()}
+}
+addEventListener('hashchange',route);route();
+</script>
+</body>
+</html>

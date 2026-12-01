@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOOP · Comprendre (prototype)</title>
+<style>
+:root{
+  --base:#121518; --raised:#25292C; --overlay:#1C1F26; --inset:#1F2229;
+  --hair:#21304A; --hair2:#2E3C57;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --rest:#83A0B8; --effort:#4090E0;
+  --pos:#03E095; --warn:#F0A020; --crit:#E0662F; --rec-r:#E0463C; --rec-y:#F9DF4A;
+  --r:18px; --pad:16px; --gap:12px;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#0b0d0f;color:var(--t1);font-family:var(--font);font-size:15px;line-height:1.4}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,[tabindex]:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+#app{max-width:430px;min-width:360px;margin:0 auto;min-height:100vh;background:var(--base);position:relative;overflow-x:hidden}
+@media(min-width:460px){#app{margin:16px auto;min-height:calc(100vh - 32px);border-radius:28px;border:1px solid var(--hair);box-shadow:0 20px 60px #000a}}
+
+.demo{display:flex;align-items:center;gap:8px;padding:8px var(--pad);background:#2a2412;color:#F2D58A;font-size:12px;border-bottom:1px solid #4a3d16}
+.demo b{background:#F0A020;color:#1a1304;border-radius:6px;padding:1px 6px;font-size:11px;letter-spacing:.06em}
+
+.top{display:flex;align-items:center;gap:4px;padding:10px 0 4px;margin-left:-12px}
+.iconbtn{width:48px;height:48px;display:grid;place-items:center;border-radius:50%}
+.iconbtn:active{background:var(--inset)}
+.iconbtn span{width:34px;height:34px;border-radius:50%;background:var(--raised);display:grid;place-items:center;font-size:18px}
+.top .sp{flex:1}
+.view{display:none;padding:0 var(--pad) 40px}
+.view.on{display:block}
+h1{font-size:28px;line-height:1.15;margin:4px 0 4px;font-weight:700}
+h1:focus{outline:none}
+.sub{color:var(--t2);margin:0 0 16px}
+.ov{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:var(--t3);font-weight:600}
+.cap{font-size:12px;color:var(--t3)}
+.foot{font-size:12px;color:var(--t3);line-height:1.45}
+section{margin:0 0 28px}
+.sh{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-bottom:10px}
+.sh h2{margin:2px 0 0;font-size:20px;font-weight:600}
+.card{background:var(--raised);border-radius:var(--r);padding:var(--pad);margin-bottom:var(--gap);border:1px solid #2c3135}
+.card.btn{display:block;width:100%;text-align:left}
+.card.btn:active{background:#2c3135}
+.row{display:flex;align-items:center;gap:8px}
+.wrap{flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;background:var(--inset);color:var(--t2);white-space:nowrap}
+.pill.pos{color:var(--pos);background:#03e0951a}
+.pill.acc{color:var(--accent);background:#60a0e01f}
+.pill.demo{color:#F2D58A;background:#f0a0201c}
+.pill.est{color:var(--accent);background:transparent;border:1px solid var(--accent)}
+.seg{display:flex;background:var(--inset);border-radius:14px;padding:3px;gap:2px;overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:1 0 auto;min-height:44px;padding:0 12px;border-radius:11px;color:var(--t2);font-size:14px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--t1);box-shadow:0 0 0 1px var(--hair2) inset;font-weight:600}
+.filters{display:grid;gap:10px;margin-bottom:20px}
+.flabel{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:8px}
+.tag{font-size:11px;color:var(--t3);border:1px dashed var(--hair2);border-radius:6px;padding:0 5px;white-space:nowrap}
+
+.dest{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);margin-bottom:24px}
+.dest button{min-height:64px;background:var(--raised);border:1px solid #2c3135;border-radius:14px;text-align:left;padding:10px 12px}
+.dest button[aria-current=page]{border-color:var(--accent);background:#60a0e014}
+.dest b{display:block;font-size:14px}
+.dest small{color:var(--t3);font-size:12px}
+@media(max-width:380px){.dest{grid-template-columns:1fr}}
+
+.mover h3{margin:0;font-size:17px;font-weight:600;line-height:1.25}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.sentence{color:var(--t2);margin:10px 0}
+.cmp{display:grid;gap:7px;margin:10px 0}
+.bar{display:grid;grid-template-columns:48px 1fr 64px;align-items:center;gap:8px;font-size:13px;color:var(--t2)}
+.bar .num{text-align:right}
+.track{height:10px;border-radius:6px;background:var(--inset);overflow:hidden}
+.fill{height:100%;border-radius:6px}
+.src{border-top:1px solid var(--hair);margin-top:12px;padding-top:10px;display:grid;gap:4px}
+.src div{display:flex;gap:10px;justify-content:space-between;font-size:12px;color:var(--t3)}
+.src b{color:var(--t2);font-weight:500;text-align:right}
+.link{color:var(--accent);font-weight:600;font-size:14px;display:inline-flex;align-items:center;min-height:44px}
+
+.advice{border:1px dashed var(--hair2);border-radius:var(--r);padding:var(--pad);margin-bottom:var(--gap)}
+.advice p{margin:8px 0;color:var(--t2)}
+.btn2{min-height:48px;padding:0 16px;border-radius:14px;background:var(--accent);color:#08121c;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.btn2.ghost{background:transparent;color:var(--accent);border:1px solid var(--hair2)}
+.btn2:active{filter:brightness(.9)}
+
+.note{border-radius:var(--r);padding:var(--pad);background:var(--raised);border:1px solid #2c3135;margin-bottom:var(--gap)}
+.note.err{border-color:#e0662f66}
+.skel{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--inset),#2a2f38,var(--inset));background-size:200% 100%;animation:sh 1.3s infinite linear;margin:8px 0}
+@keyframes sh{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.skel{animation:none}.toast{transition:none}}
+
+.big{font-size:44px;font-weight:700;line-height:1}
+.days{display:flex;align-items:flex-end;gap:3px;height:96px;margin:10px 0 6px}
+.days i{flex:1;border-radius:3px 3px 0 0;background:var(--hair2);min-width:3px}
+.days i.w{background:var(--accent)}
+.ladder{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+.ladder div{background:var(--inset);border-radius:10px;padding:8px;font-size:12px;color:var(--t3);border:1px solid transparent}
+.ladder div.cur{border-color:var(--accent);color:var(--t1)}
+.ladder b{display:block;font-size:13px;color:var(--t2)}
+.notcause{border-left:3px solid var(--warn);background:#f0a02010;border-radius:0 12px 12px 0;padding:10px 12px;font-size:14px;color:var(--t2)}
+.ring{width:170px;height:170px;margin:4px auto;display:block}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:min(400px,calc(100vw - 32px));background:#e9edf3;color:#10151b;padding:12px 16px;border-radius:14px;font-size:14px;box-shadow:0 8px 30px #000a;z-index:9;opacity:0;pointer-events:none;transition:opacity .18s}
+.toast.on{opacity:1}
+details{background:var(--raised);border-radius:var(--r);padding:0 var(--pad);margin-bottom:var(--gap);border:1px solid #2c3135}
+summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+details p{color:var(--t2);margin:0 0 12px}
+.dc{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:8px}
+.dc .v{display:flex;gap:16px;text-align:right}
+.dc .v b{display:block;font-size:17px}
+.dc .v span{font-size:11px;color:var(--t3)}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="demo" role="note"><b>DÉMO</b><span>Données fictives · aucune mesure réelle · interactions simulées</span></div>
+
+  <!-- VUE 1 : HUB -->
+  <main id="v-hub" class="view on" aria-labelledby="hubTitle">
+    <div class="top">
+      <button class="iconbtn" data-toast="Retour : ferme l'écran et revient à « Plus » (back système)" aria-label="Fermer et revenir à Plus"><span aria-hidden="true">✕</span></button>
+      <div class="sp"></div>
+    </div>
+    <h1 id="hubTitle" tabindex="-1">Comprendre</h1>
+    <p class="sub">Ce que vos propres données montrent. Observations mesurées d'un côté, pistes à tester de l'autre.</p>
+
+    <nav class="dest" aria-label="Analyses">
+      <button aria-current="page" data-toast="Vous êtes ici : hub d'analyses (route insights_hub)"><b>Hub d'analyses</b><small>insights_hub</small></button>
+      <button data-go="forecast"><b>Intelligence</b><small>intelligence · détail 2</small></button>
+      <button data-toast="Ouvrirait Journal / Insights (route insights) — non prototypé"><b>Journal</b><small>insights</small></button>
+      <button data-toast="Ouvrirait Coach (route coach) — non prototypé"><b>Coach</b><small>coach</small></button>
+      <button data-toast="Ouvrirait Explorer (route explore) — non prototypé"><b>Explorer</b><small>explore</small></button>
+      <button data-toast="Ouvrirait Comparer (route compare) — non prototypé"><b>Comparer</b><small>compare</small></button>
+    </nav>
+
+    <div class="filters">
+      <div><div class="flabel"><span class="ov">Indicateur étudié</span></div><div class="seg" id="f-outcome" role="group" aria-label="Indicateur"></div></div>
+      <div><div class="flabel"><span class="ov">Fenêtre</span><span class="tag">proposé · absent du code</span></div><div class="seg" id="f-window" role="group" aria-label="Fenêtre d'analyse"></div></div>
+      <div><div class="flabel"><span class="ov">Afficher</span><span class="tag">proposé</span></div><div class="seg" id="f-kind" role="group" aria-label="Type de contenu"></div></div>
+      <div><div class="flabel"><span class="ov">État démo</span><span class="cap">revue design</span></div><div class="seg" id="f-state" role="group" aria-label="État de démonstration"></div></div>
+    </div>
+
+    <div id="hub-body" aria-live="polite"></div>
+
+    <details>
+      <summary>Comment lire cet écran</summary>
+      <p>Chaque ligne est un motif dans vos jours notés : une association avec une taille d'effet et un niveau de confiance, jamais une cause ni un diagnostic. Approximations NOOP, pas les scores d'un autre service ; pas un dispositif médical.</p>
+    </details>
+  </main>
+
+  <!-- VUE 2 : DÉTAIL OBSERVATION -->
+  <main id="v-effect" class="view" aria-labelledby="eTitle">
+    <div class="top">
+      <button class="iconbtn" data-back aria-label="Retour au hub d'analyses"><span aria-hidden="true">←</span></button>
+      <div class="sp"></div><span class="pill demo">DÉMO</span>
+    </div>
+    <div id="effect-body"></div>
+  </main>
+
+  <!-- VUE 3 : DÉTAIL ESTIMATION / INTELLIGENCE -->
+  <main id="v-forecast" class="view" aria-labelledby="fTitle">
+    <div class="top">
+      <button class="iconbtn" data-back aria-label="Retour au hub d'analyses"><span aria-hidden="true">←</span></button>
+      <div class="sp"></div><span class="pill demo">DÉMO</span>
+    </div>
+    <div id="forecast-body"></div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s)};
+var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
+var fr=function(x,n){return Number(x).toFixed(n).replace(".",",")};
+
+/* ---------- Données de démo (fictives) ---------- */
+var OUTCOMES={
+  charge:{label:"Récupération (Charge)",short:"Charge",unit:"%",hib:true,fmt:function(v){return Math.round(v)+" %"}},
+  hrv:{label:"VFC",short:"VFC",unit:"ms",hib:true,fmt:function(v){return Math.round(v)+" ms"}},
+  rest:{label:"Sommeil (Rest)",short:"Rest",unit:"%",hib:true,fmt:function(v){return Math.round(v)+" %"}},
+  rhr:{label:"FC repos",short:"FC repos",unit:"bpm",hib:false,fmt:function(v){return Math.round(v)+" bpm"}}
+};
+/* [habitude, décalage, moy. avec, moy. sans, n avec, n sans, d] — fenêtre 30 j */
+var EFFECTS={
+  charge:[["Café après 15 h",1,54,66,9,21,-0.92],["Alcool",1,47,65,6,24,-1.31],["Marche ≥ 8 000 pas",1,71,62,12,18,0.71],["Séance en soirée",0,61,64,8,22,-0.24],["Écran tard",1,58,63,4,26,-0.4]],
+  hrv:[["Alcool",1,41,58,6,24,-1.1],["Café après 15 h",1,50,55,9,21,-0.33],["Marche ≥ 8 000 pas",1,60,53,12,18,0.58]],
+  rest:[["Écran tard",0,79,86,8,22,-0.74],["Alcool",0,75,85,6,24,-0.95],["Séance en soirée",0,83,85,8,22,-0.15]],
+  rhr:[["Alcool",1,57,52,6,24,1.05],["Café après 15 h",1,54,52,9,21,0.35],["Marche ≥ 8 000 pas",1,51,54,12,18,-0.52]]
+};
+var WINDOWS={"7":{label:"7 j",days:7,k:0},"30":{label:"30 j",days:30,k:1},"90":{label:"90 j",days:90,k:2.7}};
+var LAGTXT={0:"même jour",1:"le lendemain matin",2:"2 matins plus tard"};
+var STATES=[["data","Données"],["building","Peu de données"],["loading","Chargement"],["empty","Vide"],["error","Erreur"]];
+var KINDS=[["all","Tout"],["measured","Mesuré"],["advice","Conseils"]];
+
+var S={outcome:"charge",win:"30",kind:"all",state:"data",view:"hub",sel:null,lag:null,showDays:false,range:"W",expl:false};
+
+/* ---------- Calculs (logique documentée d'EffectRanker) ---------- */
+function conf(p){return p<5?"calibrating":(p>=10?"solid":"building")}
+function word(d){d=Math.abs(d);return d<.2?"négligeable":d<.5?"petit":d<.8?"modéré":"grand"}
+function confLabel(c){return{solid:"Solide",building:"En construction",calibrating:"Calibration"}[c]}
+function confClass(c){return{solid:"pos",building:"acc",calibrating:""}[c]}
+function rows(){
+  var w=WINDOWS[S.win],out=[],drop=0;
+  EFFECTS[S.outcome].forEach(function(e){
+    var k=w.k,nw=Math.round(e[4]*k),no=Math.round(e[5]*k);
+    if(S.state==="building"){nw=Math.min(nw,8);no=Math.min(no,14)}
+    if(!k||Math.min(nw,no)<5){drop++;return}
+    out.push({name:e[0],lag:e[1],mw:e[2],mo:e[3],nw:nw,no:no,d:e[6]*(S.win==="90"?.9:1),c:conf(Math.min(nw,no)),o:S.outcome});
+  });
+  out.sort(function(a,b){return Math.abs(b.d)-Math.abs(a.d)});
+  return {rows:out,dropped:drop};
+}
+function sentence(r){
+  var o=OUTCOMES[r.o],delta=r.mw-r.mo,pct=Math.round(Math.abs(delta)/Math.abs(r.mo)*100);
+  return "Les jours où vous avez noté « "+r.name+" », "+o.short+" était "+pct+" % "+(delta>0?"plus haut":"plus bas")+" (moy. "+Math.round(r.mw)+" contre "+Math.round(r.mo)+", n="+r.nw+" contre "+r.no+") — "+LAGTXT[r.lag]+".";
+}
+function tone(r){
+  var good=((r.mw-r.mo)>0)===OUTCOMES[r.o].hib;
+  return good?{c:"var(--pos)",w:"écart favorable"}:{c:"var(--warn)",w:"écart défavorable"};
+}
+function winLabel(){return WINDOWS[S.win].days+" derniers jours"}
+
+/* ---------- Filtres ---------- */
+function seg(el,items,cur,key){
+  el.innerHTML=items.map(function(it){return '<button aria-pressed="'+(it[0]===cur)+'" data-f="'+key+'" data-v="'+it[0]+'">'+esc(it[1])+'</button>'}).join("");
+}
+function renderFilters(){
+  seg($("#f-outcome"),Object.keys(OUTCOMES).map(function(k){return [k,OUTCOMES[k].label]}),S.outcome,"outcome");
+  seg($("#f-window"),Object.keys(WINDOWS).map(function(k){return [k,WINDOWS[k].label]}),S.win,"win");
+  seg($("#f-kind"),KINDS,S.kind,"kind");
+  seg($("#f-state"),STATES,S.state,"state");
+}
+
+/* ---------- Hub ---------- */
+function bar(l,v,max,c,txt){
+  return '<div class="bar"><span>'+l+'</span><div class="track"><div class="fill" style="width:'+Math.round(v/max*100)+'%;background:'+c+'"></div></div><span class="num">'+esc(txt)+'</span></div>';
+}
+function moverCard(r,i){
+  var o=OUTCOMES[r.o],t=tone(r),max=Math.max(r.mw,r.mo)*1.05,arrow=r.mw>r.mo?"↑":"↓";
+  var pct=Math.round(Math.abs(r.mw-r.mo)/Math.abs(r.mo)*100);
+  return '<button class="card btn mover" data-open="'+i+'" aria-label="'+esc(r.name+', '+confLabel(r.c)+'. Ouvrir le détail')+'">'+
+   '<div class="row wrap"><span class="dot" style="background:'+t.c+'"></span><h3 class="grow">'+esc(r.name)+'</h3>'+
+   '<span class="pill acc">'+LAGTXT[r.lag]+'</span><span class="pill '+confClass(r.c)+'">'+confLabel(r.c)+'</span></div>'+
+   '<p class="sentence">'+esc(sentence(r))+'</p>'+
+   '<div class="cmp">'+bar("Avec",r.mw,max,t.c,o.fmt(r.mw))+bar("Sans",r.mo,max,"var(--t3)",o.fmt(r.mo))+'</div>'+
+   '<div class="row wrap"><span class="num" style="color:'+t.c+';font-weight:700">'+arrow+' '+pct+' %</span><span class="cap">'+t.w+' · d = '+fr(r.d,2)+' ('+word(r.d)+')</span></div>'+
+   '<div class="src"><div><span>Source</span><b>Journal × '+esc(o.label)+'</b></div><div><span>Fenêtre</span><b>'+winLabel()+'</b></div><div><span>Provenance</span><b>NOOP · calculé sur ce téléphone</b></div></div>'+
+   '<span class="link">Voir le détail ›</span></button>';
+}
+function measuredHTML(){
+  var st=S.state,o=OUTCOMES[S.outcome];
+  var h='<section aria-labelledby="sm"><div class="sh"><div><div class="ov">Observations mesurées</div><h2 id="sm">Ce qui bouge · '+esc(o.short)+'</h2></div><span class="pill">Vos données</span></div>';
+  if(st==="loading")return h+'<div class="note" aria-busy="true"><div class="skel" style="width:60%"></div><div class="skel"></div><div class="skel" style="width:80%"></div><span class="cap">Lecture du journal et des résultats…</span></div></section>';
+  if(st==="error")return h+'<div class="note err"><b style="color:var(--crit)">! Lecture impossible</b><p class="sentence">Le journal ou les mesures n\'ont pas pu être lus. Aucune donnée n\'est modifiée.</p><button class="btn2 ghost" data-act="retry">Réessayer</button></div></section>';
+  if(st==="empty")return h+'<div class="note"><b>— Pas encore de chevauchement</b><p class="sentence">Pas assez de jours notés. Chaque habitude doit avoir au moins 5 jours avec et 5 jours sans avant que NOOP lise son effet.</p><button class="btn2 ghost" data-toast="Ouvrirait le Journal (route insights)">Ouvrir le journal</button></div></section>';
+  var R=rows();
+  if(!R.rows.length)return h+'<div class="note"><b>— Aucune habitude exploitable sur '+winLabel()+'</b><p class="sentence">Moins de 5 jours avec ou sans pour chaque habitude : NOOP n\'affiche rien plutôt qu\'un chiffre fragile. Élargissez la fenêtre ou continuez à noter.</p></div></section>';
+  h+=R.rows.map(moverCard).join("");
+  if(R.dropped)h+='<p class="foot">'+R.dropped+' habitude'+(R.dropped>1?'s écartées':' écartée')+' : moins de 5 jours avec ou sans sur cette fenêtre.</p>';
+  return h+'</section>';
+}
+function forecastData(){
+  return S.state==="building"?{charge:58,band:15,nights:6,conf:"building",plan:"7 h 30"}:{charge:63,band:9,nights:18,conf:"solid",plan:"7 h 30"};
+}
+function recColor(v){return v>=67?"var(--pos)":v>=34?"var(--rec-y)":"var(--rec-r)"}
+function recWord(v){return v>=67?"Élevée":v>=34?"Moyenne":"Faible"}
+function estimateHTML(){
+  if(["loading","error","empty"].indexOf(S.state)>=0)return "";
+  var f=forecastData();
+  return '<section aria-labelledby="se"><div class="sh"><div><div class="ov">Estimation · pas une mesure</div><h2 id="se">Charge de demain</h2></div><span class="pill est">Estimation</span></div>'+
+   '<button class="card btn" data-go="forecast" aria-label="Charge de demain estimée à '+f.charge+' plus ou moins '+f.band+'. Ouvrir Intelligence">'+
+   '<div class="row"><span class="big num" style="color:'+recColor(f.charge)+'">'+f.charge+'</span><div class="grow"><div class="num" style="color:var(--t2)">± '+f.band+' · '+recWord(f.charge)+'</div><div class="cap">Estimation ; la vraie Charge sera calculée demain</div></div><span class="pill '+confClass(f.conf)+'">'+confLabel(f.conf)+'</span></div>'+
+   '<div class="src"><div><span>Source</span><b>Effort du jour, sommeil habituel, base de '+f.nights+' nuits</b></div><div><span>Provenance</span><b>NOOP · calculé sur ce téléphone</b></div></div>'+
+   '<span class="link">Ouvrir Intelligence ›</span></button></section>';
+}
+function adviceHTML(){
+  if(S.state!=="data"&&S.state!=="building")return "";
+  var R=rows().rows;if(!R.length)return "";
+  var top=R[0];
+  return '<section aria-labelledby="sa"><div class="sh"><div><div class="ov">Conseils · à valider</div><h2 id="sa">Pistes à tester</h2></div><span class="pill">Pas une mesure</span></div>'+
+   '<div class="advice"><div class="row wrap"><span class="pill">Piste</span><span class="cap">Issue de l\'observation « '+esc(top.name)+' » · '+esc(OUTCOMES[top.o].short)+'</span></div>'+
+   '<p>Si vous voulez vérifier ce motif, testez-le vous-même : notez « '+esc(top.name)+' » ou son absence pendant 7 jours et comparez à vos jours sans cette habitude.</p>'+
+   '<p class="foot">Une association n\'est pas une cause. Rien ici n\'est un avis médical ni une consigne.</p>'+
+   '<button class="btn2" data-toast="Ouvrirait « Expérience personnelle » (Journal, route insights) avec cette habitude pré-choisie">Préparer une expérience de 7 jours</button></div></section>';
+}
+function renderHub(){
+  var k=S.kind,h="";
+  if(k!=="advice")h+=measuredHTML();
+  if(k==="all")h+=estimateHTML();
+  if(k!=="measured"){var a=adviceHTML();h+=a||(k==="advice"?'<div class="note"><b>— Aucune piste pour l\'instant</b><p class="sentence">Les pistes naissent d\'une observation mesurée. Sans observation exploitable, il n\'y a rien à proposer.</p></div>':"")}
+  $("#hub-body").innerHTML=h;
+}
+
+/* ---------- Détail 1 : observation ---------- */
+function lagD(r,lag){return lag===r.lag?r.d:r.d*(lag===0?.45:.25)}
+function seeded(n){var s=n;return function(){s=(s*1664525+1013904223)%4294967296;return s/4294967296}}
+function series(r){
+  var N=30,rnd=seeded(r.name.length*97+r.lag*13+r.nw),w={},c=0,i,j;
+  while(c<Math.min(r.nw,N-5)){j=Math.floor(rnd()*N);if(!w[j]){w[j]=1;c++}}
+  var sd=Math.abs(r.mw-r.mo)/Math.max(Math.abs(r.d),.1);
+  var v=[];for(i=0;i<N;i++)v.push((w[i]?r.mw:r.mo)+(rnd()-.5)*sd*1.6);
+  [true,false].forEach(function(g){var s=0,n=0;v.forEach(function(x,i){if(!!w[i]===g){s+=x;n++}});var m=s/n,t=g?r.mw:r.mo;v=v.map(function(x,i){return !!w[i]===g?x-m+t:x})});
+  return {v:v,w:w};
+}
+function renderEffect(){
+  var r=rows().rows[S.sel];if(!r){go("hub");return}
+  if(S.lag===null)S.lag=r.lag;
+  var o=OUTCOMES[r.o],t=tone(r),d=lagD(r,S.lag),kept=S.lag===r.lag,s=series(r),max=Math.max.apply(null,s.v)*1.02,pairs=Math.min(r.nw,r.no),mx=Math.max(r.mw,r.mo)*1.05;
+  var gap=Math.round(Math.abs(r.mw-r.mo)*10)/10;
+  var h='<div class="ov">Observation mesurée · '+esc(o.label)+'</div><h1 id="eTitle" tabindex="-1">'+esc(r.name)+'</h1>'+
+   '<div class="row wrap" style="margin:8px 0 12px"><span class="pill acc">'+LAGTXT[r.lag]+'</span><span class="pill '+confClass(r.c)+'">Confiance : '+confLabel(r.c)+'</span><span class="pill">'+winLabel()+'</span></div>'+
+   '<p class="sentence" style="font-size:16px;color:var(--t1)">'+esc(sentence(r))+'</p>'+
+   '<div class="card"><div class="ov">Avec / sans</div><div class="cmp">'+bar("Avec",r.mw,mx,t.c,o.fmt(r.mw))+bar("Sans",r.mo,mx,"var(--t3)",o.fmt(r.mo))+'</div>'+
+   '<div class="row"><span class="cap grow">'+r.nw+' jours avec · '+r.no+' jours sans</span><span class="num" style="color:'+t.c+';font-weight:700">'+(r.mw>r.mo?"+":"−")+fr(gap,1)+' '+o.unit+'</span></div></div>'+
+   '<div class="card"><div class="row"><span class="ov grow">Jours analysés (extrait de 30)</span><button class="link" data-act="days" aria-expanded="'+S.showDays+'">'+(S.showDays?"Masquer":"Voir les jours")+'</button></div>'+
+   (S.showDays?'<div class="days" role="img" aria-label="Valeurs quotidiennes de '+esc(o.short)+', jours avec l\'habitude en bleu">'+s.v.map(function(x,i){return '<i class="'+(s.w[i]?"w":"")+'" style="height:'+Math.round(x/max*100)+'%"></i>'}).join("")+'</div><div class="cap"><span style="color:var(--accent)">■</span> jours avec « '+esc(r.name)+' » · <span>■</span> jours sans</div>':'<p class="foot" style="margin:2px 0 0">Une barre par jour de démo ; affichez-les pour voir quels jours comptent.</p>')+'</div>'+
+   '<div class="card"><div class="ov" style="margin-bottom:8px">Décalage testé</div><div class="seg" role="group" aria-label="Décalage">'+[0,1,2].map(function(l){return '<button aria-pressed="'+(S.lag===l)+'" data-lag="'+l+'">'+(l===0?"Même jour":l===1?"+1 jour":"+2 jours")+(l===r.lag?" ✓":"")+'</button>'}).join("")+'</div>'+
+   '<p class="foot" style="margin:10px 0 0">'+(kept?"Décalage retenu : l'écart y est le plus net parmi 0, +1 et +2.":"Non retenu : l'écart y est moins net (d = "+fr(d,2)+").")+'</p></div>'+
+   '<div class="card"><div class="ov">Taille de l\'effet</div><div class="row" style="margin-top:6px"><span class="num" style="font-size:28px;font-weight:700;color:'+t.c+'">d = '+fr(d,2)+'</span><span class="pill">'+word(d)+'</span></div>'+
+   '<p class="foot" style="margin:6px 0 0">Écart entre les deux groupes rapporté à leur dispersion. Il décrit ce qui a été observé, pas une certitude.</p></div>'+
+   '<div class="card"><div class="ov">Niveau de confiance</div><div class="ladder">'+['calibrating','building','solid'].map(function(c,i){return '<div class="'+(r.c===c?"cur":"")+'"><b>'+confLabel(c)+'</b>'+["moins de 5 jours par groupe","5 à 9 jours","10 jours ou plus"][i]+'</div>'}).join("")+'</div><p class="foot" style="margin:0">Ici : '+pairs+' jours dans le plus petit groupe.</p></div>'+
+   '<div class="card"><div class="ov">D\'où vient ce chiffre</div><div class="src" style="margin-top:8px"><div><span>Habitude</span><b>Journal · « '+esc(r.name)+' »</b></div><div><span>Indicateur</span><b>'+esc(o.label)+' quotidienne</b></div><div><span>Fenêtre</span><b>'+winLabel()+'</b></div><div><span>Méthode</span><b>Avec / sans, décalage 0 à 2 j</b></div><div><span>Provenance</span><b>NOOP · calculé sur ce téléphone</b></div></div></div>'+
+   '<div class="notcause"><b>Ce que ça ne dit pas.</b> C\'est une association dans vos jours notés : elle ne prouve pas que « '+esc(r.name)+' » en est la cause, et ce n\'est pas un diagnostic.</div>'+
+   '<div class="row wrap" style="margin-top:16px"><button class="btn2 ghost" data-toast="Ouvrirait le Journal (route insights) sur cette habitude">Voir dans le journal</button>'+
+   '<button class="btn2 ghost" data-toast="Conseil · à valider : ouvrirait une expérience de 7 jours (Journal › Expérience personnelle)">Tester sur 7 jours</button></div>';
+  $("#effect-body").innerHTML=h;
+}
+
+/* ---------- Détail 2 : Intelligence ---------- */
+var DAYS=(function(){var c=[71,58,64,49,77,62,55,68,60,52,73,66,47,61],e=[9.8,12.1,10.4,14.2,8.1,11.3,13.0,9.2,10.9,12.8,8.8,11.6,14.5,10.1],r=[88,79,84,72,91,83,77,86,81,74,89,85,70,82],o=[];
+ for(var i=0;i<14;i++)o.push({ch:c[i],ef:e[i],re:r[i],src:i%5===3?"Importé":"Sur l'appareil"});return o})();
+var RANGES=[["W","7 j",7],["M","30 j",30],["Q","3 mois",90],["Y","1 an",365],["A","Tout",null]];
+var MONTH=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."],DOW=["dim.","lun.","mar.","mer.","jeu.","ven.","sam."];
+function dayLabel(i){var d=new Date(2026,10,30-i);return DOW[d.getDay()]+" "+d.getDate()+" "+MONTH[d.getMonth()]}
+function ringSvg(v){var R=70,C=2*Math.PI*R;
+  return '<svg class="ring" viewBox="0 0 170 170" role="img" aria-label="Charge estimée '+v+' sur 100"><circle cx="85" cy="85" r="'+R+'" fill="none" stroke="var(--inset)" stroke-width="16"/><circle cx="85" cy="85" r="'+R+'" fill="none" stroke="'+recColor(v)+'" stroke-width="16" stroke-linecap="round" stroke-dasharray="'+(C*v/100)+' '+C+'" transform="rotate(-90 85 85)"/><text x="85" y="98" text-anchor="middle" fill="#F4F6F8" font-size="42" font-weight="700" style="font-variant-numeric:tabular-nums">'+v+'</text></svg>';}
+function renderForecast(){
+  var st=S.state,f=forecastData(),h='<div class="ov">Intelligence · modèle expliqué</div><h1 id="fTitle" tabindex="-1">Charge de demain</h1><p class="sub">Une estimation du soir, pas une mesure.</p>';
+  if(st==="loading")h+='<div class="note" aria-busy="true"><div class="skel" style="width:50%"></div><div class="skel"></div><div class="skel" style="width:70%"></div></div>';
+  else if(st==="error")h+='<div class="note err"><b style="color:var(--crit)">! Lecture impossible</b><p class="sentence">Les jours calculés n\'ont pas pu être lus.</p><button class="btn2 ghost" data-act="retry">Réessayer</button></div>';
+  else if(st==="empty")h+='<div class="note"><b>— Pas encore de jours notés</b><p class="sentence">Synchronisez la sangle. L\'Effort et le Rest sont notés quand les données d\'une journée sont arrivées ; la Charge demande environ quatre nuits pour apprendre votre base (« Calibration » d\'ici là).</p></div>';
+  else{
+    h+='<div class="card" style="text-align:center"><div class="row" style="justify-content:center"><span class="pill est">Estimation</span><span class="pill '+confClass(f.conf)+'">'+confLabel(f.conf)+'</span></div>'+ringSvg(f.charge)+
+      '<div class="num" style="color:var(--t3)">± '+f.band+'</div><div class="ov" style="color:'+recColor(f.charge)+';margin-top:2px">'+recWord(f.charge)+'</div>'+
+      '<p class="sentence" style="text-align:left">Vous vous réveillerez probablement autour de '+f.charge+' ± '+f.band+' de Charge si vous dormez environ '+f.plan+' cette nuit.</p>'+
+      '<p class="foot" style="text-align:left">Estimation à partir de l\'effort du jour, de votre sommeil habituel et de votre base de '+f.nights+' nuits — pas une mesure. La vraie Charge sera calculée demain à partir de votre VFC.</p></div>'+
+      '<div class="card"><div class="ov">Ce qui entre dans l\'estimation</div><div class="src" style="margin-top:8px"><div><span>Effort du jour</span><b class="num">12,4 · norme 10,1</b></div><div><span>Sommeil habituel</span><b class="num">≈ '+f.plan+'</b></div><div><span>Base de Charge</span><b class="num">'+f.nights+' nuits</b></div><div><span>Provenance</span><b>NOOP · calculé sur ce téléphone</b></div></div></div>';
+  }
+  h+='<details id="expl"'+(S.expl?' open':'')+'><summary>Comment la Charge est calculée</summary><p>Selon le texte actuel de l\'écran : la VFC (face à votre base) pèse environ 55 %, la FC de repos 20 %, la qualité du Rest 15 %, la respiration 5 % et l\'écart de température cutanée 5 %. L\'Effort est une charge cardiovasculaire d\'après le temps passé dans chaque zone de FC. Les scores listés sont lus depuis les mesures quotidiennes en cache.</p></details>';
+  if(st==="data"||st==="building"){
+    var rg=RANGES.filter(function(x){return x[0]===S.range})[0],n=rg[2]?Math.min(rg[2],14):14;
+    h+='<section style="margin-top:20px"><div class="sh"><div><div class="ov">Récent</div><h2>Jour par jour</h2></div></div>'+
+      '<div class="seg" role="group" aria-label="Période">'+RANGES.map(function(x){return '<button aria-pressed="'+(x[0]===S.range)+'" data-range="'+x[0]+'">'+x[1]+'</button>'}).join("")+'</div>'+
+      '<p class="foot" style="margin:8px 0 12px">'+n+' jours affichés · la démo ne contient que 14 jours</p>';
+    for(var i=0;i<n;i++){var x=DAYS[i];
+      h+='<div class="card"><div class="row"><b class="grow">'+dayLabel(i)+'</b><span class="pill '+(x.src==="Importé"?"acc":"pos")+'">'+x.src+'</span></div>'+
+       '<div class="dc"><span class="cap">Mesures du jour</span><div class="v num"><div><b style="color:'+recColor(x.ch)+'">'+x.ch+' %</b><span>Charge</span></div><div><b style="color:var(--effort)">'+fr(x.ef,1)+'</b><span>Effort</span></div><div><b style="color:var(--rest)">'+x.re+' %</b><span>Rest</span></div></div></div></div>';}
+    h+='</section>';
+  }
+  $("#forecast-body").innerHTML=h;
+}
+
+/* ---------- Navigation ---------- */
+var stack=[];
+function go(v,push){
+  if(push!==false&&S.view!==v)stack.push(S.view);
+  S.view=v;
+  ["hub","effect","forecast"].forEach(function(k){$("#v-"+k).classList.toggle("on",k===v)});
+  rerender();
+  window.scrollTo(0,0);
+  var h=$("#v-"+v+" h1");if(h)h.focus({preventScroll:true});
+}
+function back(){go(stack.pop()||"hub",false)}
+function rerender(){if(S.view==="hub")renderHub();else if(S.view==="effect")renderEffect();else renderForecast()}
+var tt;function toast(m){var t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(function(){t.classList.remove("on")},3200)}
+
+document.addEventListener("click",function(e){
+  var b=e.target.closest("button");if(!b)return;
+  var d=b.dataset;
+  if(d.f){S[d.f]=d.v;
+    if(d.f==="state"&&d.v==="loading")setTimeout(function(){if(S.state==="loading"){S.state="data";renderFilters();rerender()}},1500);
+    renderFilters();rerender();return}
+  if(d.open!==undefined){S.sel=+d.open;S.lag=null;S.showDays=false;go("effect");return}
+  if(d.go){go(d.go);return}
+  if(b.hasAttribute("data-back")){back();return}
+  if(d.lag!==undefined){S.lag=+d.lag;renderEffect();return}
+  if(d.range){S.range=d.range;renderForecast();return}
+  if(d.act==="days"){S.showDays=!S.showDays;renderEffect();return}
+  if(d.act==="retry"){S.state="data";renderFilters();rerender();toast("Nouvelle lecture simulée : retour à l'état « Données »");return}
+  if(d.toast)toast(d.toast);
+});
+document.addEventListener("toggle",function(e){if(e.target.id==="expl")S.expl=e.target.open},true);
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&S.view!=="hub")back()});
+
+renderFilters();renderHub();
+})();
+</script>
+</body>
+</html>

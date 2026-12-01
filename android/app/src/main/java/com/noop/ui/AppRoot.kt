@@ -7,9 +7,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
@@ -86,7 +86,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -287,7 +289,11 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 GlassBottomBar(
                     current = current,
                     onTabSelected = { dest ->
-                        if (dest.route != currentRoute) nav.navigateTopLevel(dest.route)
+                        if (dest == Destination.Coach) {
+                            if (dest.route != currentRoute) nav.navigateChild(dest.route)
+                        } else if (dest.route != currentRoute) {
+                            nav.navigateTopLevel(dest.route)
+                        }
                     },
                 )
             },
@@ -310,7 +316,6 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 composable(Destination.Today.route) {
                     TodayScreen(
                         viewModel = viewModel,
-                        onSupport = { nav.navigateTopLevel(Destination.Support.route) },
                         // The quick-action "+" lives in the Today header's top-right now (off the
                         // bottom bar) — it opens the same quick-action sheet the bar used to.
                         onQuickActions = { showQuickActions = true },
@@ -318,9 +323,8 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                         // and opens the inbox sheet AppRoot presents (it owns the nav for deep-links).
                         updateStore = updateStore,
                         onOpenUpdates = { showUpdatesInbox = true },
-                        // The leading profile avatar opens Settings (where the photo is set/changed),
-                        // mirroring iOS's avatar-leading Today header. The drawer hamburger is unchanged.
-                        onOpenSettings = { nav.navigateTopLevel(Destination.Settings.route) },
+                        // The leading profile avatar opens Settings. The drawer hamburger is unchanged.
+                        onOpenSettings = { nav.navigateChild(Destination.Settings.route) },
                         // The opt-in Hydration card (only shown when Hydration tracking is on) pushes its
                         // detail. A normal push so the back-stack returns to Today.
                         onOpenHydration = { nav.navigate(Destination.Hydration.route) },
@@ -342,19 +346,19 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                         },
                         // The liquid header's strap battery ring taps through to Devices (iOS parity: the
                         // battery ring → router.openDevices()).
-                        onOpenDevices = { nav.navigateTopLevel(Destination.Devices.route) },
+                        onOpenDevices = { nav.navigateChild(Destination.Devices.route) },
                     )
                 }
                 composable(Destination.Live.route) {
                     LiveScreen(
                         viewModel = viewModel,
-                        onManageDevices = { nav.navigateTopLevel(Destination.Devices.route) },
+                        onManageDevices = { nav.navigateChild(Destination.Devices.route) },
                     )
                 }
                 composable(Destination.Sleep.route) {
                     SleepScreen(
                         vm = viewModel,
-                        onOpenJournal = { nav.navigateTopLevel(Destination.Insights.route) },
+                        onOpenJournal = { nav.navigateChild(Destination.Insights.route) },
                     )
                 }
                 composable(Destination.CoupledView.route) {
@@ -378,18 +382,20 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 composable(Destination.Stress.route) {
                     StressScreen(
                         vm = viewModel,
-                        onBreathe = { nav.navigateTopLevel(Destination.Breathe.route) },
+                        onClose = { nav.popBackStack() },
+                        onBreathe = { nav.navigateChild(Destination.Breathe.route) },
                     )
                 }
                 composable(Destination.Trends.route) { TrendsScreen(viewModel) }
-                composable(Destination.Insights.route) { InsightsScreen(viewModel, onOpenInsightsHub = { nav.navigateTopLevel(Destination.InsightsHub.route) }) }
+                composable(Destination.Insights.route) { InsightsScreen(viewModel, onOpenInsightsHub = { nav.navigateChild(Destination.InsightsHub.route) }) }
                 composable(Destination.Compare.route) { CompareScreen(viewModel) }
                 composable(Destination.Health.route) {
                     HealthScreen(
                         vm = viewModel,
                         onVitalClick = { nav.navigate("vital_detail/$it") },
-                        onOpenLabBook = { nav.navigateTopLevel(Destination.LabBook.route) },
-                        onOpenFusedRecord = { nav.navigateTopLevel(Destination.FusedRecord.route) },
+                        onOpenLabBook = { nav.navigateChild(Destination.LabBook.route) },
+                        onOpenFusedRecord = { nav.navigateChild(Destination.FusedRecord.route) },
+                        onClose = { nav.popBackStack() },
                     )
                 }
                 composable(Destination.Hydration.route) { HydrationScreen(viewModel) }
@@ -403,6 +409,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                     VitalDetailScreen(
                         vm = viewModel,
                         key = backStackEntry.arguments?.getString("key").orEmpty(),
+                        onClose = { nav.popBackStack() },
                     )
                 }
                 // --- v5 pillar screens (Wave 3 wiring) ---
@@ -419,7 +426,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 composable(Destination.Devices.route) {
                     DevicesScreen(
                         viewModel,
-                        onUseFileImport = { nav.navigateTopLevel(Destination.DataSources.route) },
+                        onUseFileImport = { nav.navigateChild(Destination.DataSources.route) },
                     )
                 }
                 composable(Destination.DataSources.route) { DataSourcesScreen(viewModel) }
@@ -436,7 +443,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 // The "More" page — the iOS More tab's twin: a navigated ScreenScaffold page hosting the
                 // full grouped destination list (was a pull-up sheet). A row navigates top-level.
                 composable(Destination.More.route) {
-                    MoreScreen(onNavigate = { nav.navigateTopLevel(it) })
+                    MoreScreen(onNavigate = { nav.navigateChild(it) })
                 }
             }
         }
@@ -494,7 +501,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                             onClick = {
                                 showQuickActions = false
                                 if (action.route != currentRoute) {
-                                    nav.navigateTopLevel(action.route)
+                                    nav.navigateChild(action.route)
                                 }
                             },
                             icon = { Icon(action.icon, contentDescription = null) },
@@ -533,7 +540,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                             "trends" -> Destination.Trends.route
                             else -> null
                         }
-                        if (route != null && route != currentRoute) nav.navigateTopLevel(route)
+                        if (route != null && route != currentRoute) nav.navigateChild(route)
                     },
                     onRestore = { cardId ->
                         // Flip the shared dismissed flag back off so the card reappears, and signal a
@@ -708,67 +715,63 @@ private fun GlassBottomBar(
             // floats free of the bottom edge rather than jamming against it — iOS clears the home-indicator
             // safe area + 4pt; here navigationBarsPadding + 12dp gives the same lift.
             .navigationBarsPadding()
-            .padding(horizontal = 22.dp)
+            .padding(horizontal = 18.dp)
             .padding(top = 4.dp, bottom = Metrics.space12),
-        contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = barShape,
-            // "Glass": a translucent raised surface — a frosted island, not a hard slab. Compose has no
-            // cheap blur, so translucency (≈0.80) + a hairline rim is the Liquid-Glass stand-in. A soft,
-            // low drop shadow reads as floating without a glow.
-            color = Palette.surfaceRaised.copy(alpha = 0.80f),
-            tonalElevation = 2.dp,
-            shadowElevation = 4.dp,
+        Row(
             modifier = Modifier
-                .fillMaxWidth()
-                // Cap the width so the pill stays a centred floating island on tablets, not a full-bleed bar.
+                .align(Alignment.Center)
                 .widthIn(max = 480.dp)
-                .border(0.5.dp, Palette.hairline.copy(alpha = 0.6f), barShape),
+                .fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            Surface(
+                shape = barShape,
+                color = Palette.surfaceRaised,
+                tonalElevation = 1.dp,
+                shadowElevation = 3.dp,
+                modifier = Modifier.weight(1f),
             ) {
-                barLeadingTabs.forEach { tab ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    barLeadingTabs.forEach { tab ->
+                        BarSlot(
+                            icon = tab.icon,
+                            label = stringResource(tab.labelRes),
+                            active = current == tab.dest,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onTabSelected(tab.dest) },
+                        )
+                    }
+                    barTrailingTabs.forEach { tab ->
+                        BarSlot(
+                            icon = tab.icon,
+                            label = stringResource(tab.labelRes),
+                            active = current == tab.dest,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onTabSelected(tab.dest) },
+                        )
+                    }
                     BarSlot(
-                        icon = tab.icon,
-                        label = stringResource(tab.labelRes),
-                        active = current == tab.dest,
+                        icon = Icons.Filled.MoreHoriz,
+                        label = stringResource(R.string.nav_more),
+                        active = current == Destination.More,
                         modifier = Modifier.weight(1f),
-                        onClick = { onTabSelected(tab.dest) },
+                        onClick = { onTabSelected(Destination.More) },
                     )
                 }
-                barTrailingTabs.forEach { tab ->
-                    BarSlot(
-                        icon = tab.icon,
-                        label = stringResource(tab.labelRes),
-                        active = current == tab.dest,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onTabSelected(tab.dest) },
-                    )
-                }
-                BarSlot(
-                    icon = Icons.Filled.MoreHoriz,
-                    label = stringResource(R.string.nav_more),
-                    // Selected on the More page itself, and also kept lit whenever the current screen is
-                    // one reached THROUGH More (i.e. not one of the bar's own three tabs) — so drilling
-                    // into any grouped destination still reads as "you're in More", never "nowhere".
-                    active = current != Destination.Today && current != Destination.Trends &&
-                        current != Destination.Sleep,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onTabSelected(Destination.More) },
-                )
             }
         }
     }
 }
 
-/** One nav slot: an icon over a small label. Active = gold accent (semibold), inactive = textSecondary.
- *  No selection pill, no glow — just the colour swap, matching the iOS bar. */
+/** One accessible tab with visible selected state and standard press/focus feedback. */
 @Composable
 private fun BarSlot(
     icon: ImageVector,
@@ -777,17 +780,17 @@ private fun BarSlot(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val tint = if (active) Palette.accent else Palette.textSecondary
+    val tint = if (active) Palette.accent else Palette.textTertiary
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
+            .clickable(role = Role.Tab, onClickLabel = label, onClick = onClick)
+            .heightIn(min = 48.dp)
             .padding(vertical = 3.dp)
-            .semantics { contentDescription = label },
+            .semantics {
+                contentDescription = label
+                selected = active
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -799,6 +802,12 @@ private fun BarSlot(
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             ),
             color = tint,
+        )
+        Box(
+            Modifier
+                .size(4.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (active) Palette.accent else Color.Transparent),
         )
     }
 }
@@ -873,6 +882,11 @@ private fun NavHostController.navigateTopLevel(route: String) {
         launchSingleTop = true
         restoreState = true
     }
+}
+
+/** Push a non-tab destination so Back returns to the screen that opened it. */
+private fun NavHostController.navigateChild(route: String) {
+    navigate(route) { launchSingleTop = true }
 }
 
 /**

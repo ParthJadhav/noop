@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T20:25:27+04:00",
+  "title": "Design System: NOOP",
+  "extensions": {
+    "colorMeta": {
+      "canvas": { "role": "neutral", "displayName": "Graphite canvas", "canonical": "#171B20", "tonalRamp": ["#20262D", "#171B20", "#111519"] },
+      "surface": { "role": "neutral", "displayName": "Charcoal surface", "canonical": "#292D32", "tonalRamp": ["#3A3F45", "#292D32", "#20252A"] },
+      "sleep": { "role": "secondary", "displayName": "Sleep blue-grey", "canonical": "#89A9C0", "tonalRamp": ["#B7CFDE", "#89A9C0", "#445D70"] },
+      "recovery": { "role": "primary", "displayName": "Recovery lime", "canonical": "#42E51C", "tonalRamp": ["#8CF976", "#42E51C", "#1B5D0D"] },
+      "effort": { "role": "tertiary", "displayName": "Effort blue", "canonical": "#2789E8", "tonalRamp": ["#8CC5FA", "#2789E8", "#124A81"] },
+      "stress": { "role": "secondary", "displayName": "Stress blue", "canonical": "#70A9DF", "tonalRamp": ["#B7D7F4", "#70A9DF", "#355B7F"] }
+    },
+    "shadows": [],
+    "motion": [],
+    "breakpoints": [
+      { "name": "phone-min", "value": "320px" },
+      { "name": "phone-max", "value": "430px" }
+    ]
+  },
+  "components": [],
+  "narrative": {
+    "northStar": "A clear morning readout",
+    "rules": [
+      "Metric colors stay stable across rings, labels, charts, and trends.",
+      "Tonal surfaces separate cards; blue outlines are not used as decoration.",
+      "Sync completion, latest sample, and detected-night times remain distinct."
+    ],
+    "do": [
+      "Use the supplied WHOOP screenshots as visual references for composition and contrast.",
+      "Preserve NOOP wording, data provenance, and Android navigation semantics."
+    ],
+    "dont": [
+      "Do not reuse WHOOP logo, wordmark, or proprietary claims.",
+      "Do not use color alone to communicate a health or sync state."
+    ]
+  }
+}

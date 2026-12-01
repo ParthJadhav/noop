@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NOOP · Plus et navigation</title>
+<style>
+:root{
+  --base:#121518; --raised:#25292C; --overlay:#1C1F26; --inset:#1F2229;
+  --hair:#21304A; --hair-strong:#2E3C57;
+  --t1:#F4F6F8; --t2:#C8CFD8; --t3:#8A94A4;
+  --accent:#60A0E0; --warn:#F0A020; --crit:#E0662F; --pos:#03E095;
+  --r-card:18px; --bar-h:76px;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:#0c0e10;color:var(--t1);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+button:focus-visible,input:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.stage{min-height:100%;display:grid;gap:16px;justify-content:center;align-items:start}
+@media (min-width:880px){.stage{grid-template-columns:minmax(360px,410px) 300px;padding:20px;gap:24px}}
+.phone{position:relative;width:100%;max-width:430px;min-width:0;height:100dvh;background:var(--base);display:flex;flex-direction:column;overflow:hidden;margin:0 auto}
+@media (min-width:880px){.phone{height:min(860px,calc(100dvh - 40px));border-radius:34px;border:1px solid var(--hair-strong);box-shadow:0 20px 60px #000a}}
+.screen{flex:1;min-height:0;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;gap:8px;padding:10px 12px 6px 12px;min-height:64px}
+.iconbtn{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--t1)}
+.iconbtn:hover{background:var(--inset)}
+.avatar{width:40px;height:40px;border-radius:50%;background:var(--raised);border:1px solid var(--hair-strong);display:grid;place-items:center;color:var(--t2)}
+.titles{flex:1;min-width:0}
+.titles h1{font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.2px}
+.titles h1.sm{font-size:20px;font-weight:650}
+.titles p{font-size:12px;color:var(--t2)}
+.titles h1:focus{outline:none}
+.content{flex:1;min-height:0;overflow-y:auto;padding:4px 16px calc(var(--bar-h) + 28px);scrollbar-width:thin;scrollbar-color:var(--hair-strong) transparent}
+@media (min-width:431px){.content{padding-inline:20px}}
+.fade{animation:fade .24s cubic-bezier(.22,1,.36,1)}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.fade{animation:none}*{transition:none!important}}
+.overline{font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--t3)}
+.card{background:var(--raised);border-radius:var(--r-card);overflow:hidden}
+.pad{padding:16px}
+.sp{height:12px}
+/* search */
+.search{display:flex;align-items:center;gap:8px;background:var(--inset);border:1px solid var(--hair);border-radius:14px;padding:0 6px 0 14px;min-height:48px;margin:6px 0 4px}
+.search input{flex:1;min-width:0;background:none;border:0;color:var(--t1);font:inherit;min-height:44px}
+.search input::placeholder{color:var(--t3)}
+.search svg{color:var(--t3);flex:none}
+/* sections */
+.sec{margin-top:22px}
+.sec-head{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:4px 4px;border-radius:10px}
+.sec-head .tx{flex:1;min-width:0}
+.sec-head .sub{display:block;font-size:12px;color:var(--t3);text-transform:none;letter-spacing:0;font-weight:400;margin-top:1px}
+.count{font-size:12px;color:var(--t2);background:var(--inset);border-radius:999px;padding:2px 9px;font-variant-numeric:tabular-nums}
+.chev{transition:transform .24s cubic-bezier(.22,1,.36,1);flex:none;color:var(--t3)}
+.chev.open{transform:rotate(90deg)}
+.row{display:flex;align-items:center;gap:14px;width:100%;min-height:56px;padding:8px 16px}
+.row:hover{background:#2c3135}
+.row + .row{border-top:1px solid var(--hair)}
+.row .ico{color:var(--accent);flex:none;display:grid}
+.row .lab{flex:1;min-width:0}
+.row .lab b{font-weight:500;display:block}
+.row .lab small{display:block;font-size:12px;color:var(--t2)}
+.row .go{color:var(--t3);flex:none}
+.badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--warn);color:var(--warn);white-space:nowrap}
+.badge.info{border-color:var(--hair-strong);color:var(--t2)}
+.empty{padding:28px 16px;text-align:center;color:var(--t2)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 18px;border-radius:14px;background:var(--inset);border:1px solid var(--hair-strong);color:var(--t1);font-weight:600}
+.btn.primary{background:var(--accent);color:#0b1520;border-color:var(--accent)}
+.btn:hover{filter:brightness(1.1)}
+/* tab bar */
+.barwrap{position:absolute;left:0;right:0;bottom:0;padding:4px 22px 12px;display:flex;justify-content:center;pointer-events:none;background:linear-gradient(transparent,var(--base) 70%)}
+.bar{pointer-events:auto;width:100%;max-width:480px;display:flex;gap:2px;padding:7px 8px;border-radius:999px;background:#25292Ccc;backdrop-filter:blur(14px);border:.5px solid #2E3C5799;box-shadow:0 4px 14px #0008}
+.slot{flex:1;min-height:48px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--t2);font-size:11px;font-weight:500;text-align:center}
+.slot[aria-current="page"]{color:var(--accent);font-weight:700}
+.slot:hover{background:#ffffff0d}
+/* placeholders */
+.ph{height:12px;border-radius:6px;background:var(--inset);margin:6px 0}
+.ph.w60{width:60%}.ph.w40{width:40%}
+.ring{width:84px;height:84px;border-radius:50%;border:8px solid var(--inset);flex:none}
+.rings{display:flex;justify-content:space-around;padding:16px 8px}
+.rings .it{display:grid;justify-items:center;gap:8px;text-align:center;min-height:48px}
+.note{font-size:12px;color:var(--t2);padding:10px 12px;border-radius:12px;background:var(--overlay);border:1px dashed var(--hair-strong);margin:12px 0}
+.note b{color:var(--t1)}
+.linkcard{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 16px}
+.linkcard+.linkcard{border-top:1px solid var(--hair)}
+.linkcard .lab{flex:1}
+.linkcard small{display:block;font-size:12px;color:var(--t2)}
+.kv{display:grid;gap:6px;font-size:13px;color:var(--t2)}
+.kv code,.note code{font:12px ui-monospace,Consolas,monospace;background:var(--inset);padding:1px 6px;border-radius:6px;color:var(--t1)}
+.warnchip{display:inline-block;font-size:12px;color:var(--warn);border:1px solid var(--warn);border-radius:10px;padding:4px 10px;margin:8px 0}
+/* sheet + toast */
+.scrim{position:absolute;inset:0;background:#000a;display:flex;align-items:flex-end;z-index:5}
+.sheet{width:100%;background:var(--overlay);border-radius:24px 24px 0 0;padding:8px 8px 20px;max-height:80%;overflow:auto}
+.sheet .grab{width:36px;height:4px;border-radius:2px;background:var(--hair-strong);margin:4px auto 10px}
+.toast{position:absolute;left:16px;right:16px;bottom:calc(var(--bar-h) + 24px);background:var(--overlay);border:1px solid var(--hair-strong);border-radius:14px;padding:12px 14px;font-size:13px;z-index:6}
+/* dev panel */
+.panel{width:100%;max-width:430px;margin:0 auto;padding:16px;color:var(--t2);font-size:13px;display:grid;gap:14px;align-content:start}
+@media (min-width:880px){.panel{padding:0;margin:0;max-width:none}}
+.panel h2{font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--t3)}
+.panel section{background:var(--overlay);border:1px solid var(--hair);border-radius:16px;padding:14px;display:grid;gap:8px}
+.stack{list-style:none;padding:0;display:grid;gap:4px;font:12px ui-monospace,Consolas,monospace}
+.stack li{padding:6px 10px;background:var(--inset);border-radius:8px;color:var(--t1)}
+.stack li.top{outline:1px solid var(--accent)}
+.radio{display:flex;gap:10px;align-items:flex-start;min-height:48px;padding:6px 0;cursor:pointer}
+.radio input{margin-top:4px;accent-color:var(--accent);width:18px;height:18px}
+.radio b{color:var(--t1);font-weight:600}
+.sr{position:absolute;left:-9999px}
+</style>
+<style id="noop-shared-visual-foundation">
+/*
+ * NOOP visual foundation, based on the WHOOP screenshots supplied for this project.
+ * This is an inspiration layer for static prototypes, not WHOOP source code or branding.
+ */
+:root {
+  --base: #171b20;
+  --bg: #171b20;
+  --bg-out: #111519;
+  --raised: #292d32;
+  --raised-hi: #33383e;
+  --overlay: #20252a;
+  --inset: #3a3f45;
+  --hair: #343a40;
+  --hair2: #454b51;
+  --t1: #f7f8f9;
+  --t2: #b8bdc2;
+  --t3: #9ba1a7;
+  --accent: #89a9c0;
+  --rest: #89a9c0;
+  --rest2: #89a9c0;
+  --sleep: #89a9c0;
+  --recovery: #42e51c;
+  --charge: #42e51c;
+  --pos: #42e51c;
+  --effort: #2789e8;
+  --stress: #70a9df;
+  --warn: #f2a33a;
+  --crit: #e5382f;
+  --err: #e5382f;
+  --awake: #c8c8c8;
+  --light: #a39be8;
+  --deep: #ee8fee;
+  --rem: #a05ce0;
+  --card-radius: 24px;
+  --control-radius: 14px;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: linear-gradient(180deg, #20262d 0%, #171b20 54%, #111519 100%);
+  color: var(--t1);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: #89a9c0; color: #111519; }
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #f7f8f9;
+  outline-offset: 3px;
+}
+
+.card,
+.tile,
+.panel,
+.surface {
+  background: var(--raised);
+  border-color: transparent;
+  border-radius: var(--card-radius);
+  box-shadow: none;
+}
+
+.over,
+.eyebrow,
+.section-label {
+  color: #f1f2f3;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+
+.cap,
+.caption,
+.muted,
+.subtle {
+  color: #aeb4b9;
+}
+
+.btn,
+.button,
+.chip,
+.badge,
+.pill {
+  box-shadow: none;
+}
+
+.tabs button[aria-current="page"],
+.tabs button[aria-selected="true"] {
+  color: #ffffff !important;
+}
+
+.seg button[aria-pressed="true"] {
+  background: #e8e9e9;
+  color: #15191d;
+}
+
+.btn.sec,
+.btn.secondary,
+.button.secondary {
+  border-color: transparent;
+  border-radius: var(--control-radius);
+  background: var(--inset);
+  color: var(--t1);
+}
+
+.sk,
+.skel,
+.skeleton {
+  background: linear-gradient(90deg, #292d32, #343a40, #292d32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div class="stage">
+  <main class="phone" id="phone" aria-label="Maquette de l'application NOOP">
+    <div class="screen" id="screen"></div>
+    <div class="barwrap"><nav class="bar" id="bar" aria-label="Navigation principale"></nav></div>
+    <div id="overlay"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </main>
+  <aside class="panel" id="panel" aria-label="Contrôles du prototype (hors application)"></aside>
+</div>
+<div class="sr" id="live" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ---------- Icônes (trait 24x24, génériques : le rendu Android utilise Icons.Filled.*) ---------- */
+const P = {
+  grid:'<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  trend:'<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  bed:'<path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.6"/>',
+  more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  chev:'<path d="M9 6l6 6-6 6"/>', close:'<path d="M6 6l12 12M18 6L6 18"/>', plus:'<path d="M12 5v14M5 12h14"/>',
+  search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+  user:'<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1-4 4-5.5 7-5.5s6 1.5 7 5.5"/>',
+  pulse:'<path d="M2 12h4l2.5-6 4 12 2.5-6h7"/>', heart:'<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.500-7 10-7 10z"/>',
+  dumbbell:'<path d="M6 8v8M3 10v4M18 8v8M21 10v4M6 12h12"/>', shield:'<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',
+  spa:'<path d="M12 20c-5 0-8-3-8-8 4 0 7 1.500 8 5 1-3.500 4-5 8-5 0 5-3 8-8 8z"/><path d="M12 17V8"/>',
+  wind:'<path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h7"/>', drop:'<path d="M12 3s6 6.500 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z"/>',
+  flask:'<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>', line:'<path d="M3 17l4-6 4 3 4-8 6 6"/>',
+  spark:'<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>', brain:'<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a2 2 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/>',
+  compass:'<circle cx="12" cy="12" r="9"/><path d="M15.500 8.500l-2 5-5 2 2-5z"/>', compare:'<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',
+  bolt:'<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>', clock:'<circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2M5 4L3 6M19 4l2 2"/>',
+  bell:'<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15zM10 21h4"/>', gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100"/>',
+  bug:'<rect x="8" y="8" width="8" height="11" rx="4"/><path d="M9 5l2 3M15 5l-2 3M4 12h4M16 12h4M5 18l3-2M19 18l-3-2"/>',
+  help:'<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.400-1 .9-1 1.700M12 17v.1"/>',
+  sensor:'<circle cx="12" cy="12" r="2.500"/><path d="M7.500 7.500a6.400 6.400 0 0 0 0 9M16.500 7.500a6.400 6.400 0 0 1 0 9M4.500 4.500a10.500 10.500 0 0 0 0 15M19.500 4.500a10.500 10.500 0 0 1 0 15"/>',
+  db:'<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.700 3 3 7 3s7-1.300 7-3V6M5 12c0 1.700 3 3 7 3s7-1.300 7-3"/>',
+  cloud:'<path d="M7 18a4 4 0 0 1-.5-8A5.500 5.500 0 0 1 17 8.500 4.800 4.800 0 0 1 17 18z"/>', hex:'<path d="M12 3l7.500 4.500v9L12 21l-7.500-4.500v-9z"/>',
+  leaf:'<path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15"/><path d="M5 19l8-8"/>', battery:'<rect x="3" y="8" width="15" height="8" rx="2"/><path d="M21 11v2"/>',
+  ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/>', back:'<path d="M15 6l-6 6 6 6"/>'
+};
+const ic = (n, s=22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+
+/* ---------- Modèle de routes (miroir de enum Destination dans AppRoot.kt) ---------- */
+const R = {
+  today:{t:'Accueil',en:'Today',dest:'Today',i:'grid'}, trends:{t:'Tendances',en:'Trends',dest:'Trends',i:'trend'},
+  sleep:{t:'Sommeil',en:'Sleep',dest:'Sleep',i:'bed'}, more:{t:'Plus',en:'More',dest:'More',i:'more'},
+  workouts:{t:'Séances',en:'Workouts',dest:'Workouts',i:'dumbbell'}, health:{t:'Santé',en:'Health',dest:'Health',i:'pulse'},
+  vital_signs:{t:'Signes vitaux',en:'Vital Signs',dest:'VitalSigns',i:'shield'}, stress:{t:'Stress',en:'Stress',dest:'Stress',i:'spa',xExists:true},
+  breathe:{t:'Respiration',en:'Breathe',dest:'Breathe',i:'wind'}, live:{t:'FC en direct',en:'Live',dest:'Live',i:'heart'},
+  intervals:{t:'Intervalles',en:'Intervals',dest:'Intervals',i:'line'}, rhythm:{t:'Rythme',en:'Rhythm',dest:'Rhythm',i:'pulse'},
+  hydration:{t:'Hydratation',en:'Hydration',dest:'Hydration',i:'drop'}, lab_book:{t:'Carnet de labo',en:'Lab Book',dest:'LabBook',i:'flask'},
+  insights_hub:{t:'Hub d’analyses',en:'What Moves You',dest:'InsightsHub',i:'spark'}, intelligence:{t:'Intelligence',en:'Intelligence',dest:'Intelligence',i:'brain'},
+  coach:{t:'Coach',en:'Coach',dest:'Coach',i:'spark'}, insights:{t:'Journal et analyses',en:'Insights',dest:'Insights',i:'spark'},
+  explore:{t:'Explorer',en:'Explore',dest:'Explore',i:'compass'}, compare:{t:'Comparer',en:'Compare',dest:'Compare',i:'compare'},
+  devices:{t:'Appareils',en:'Devices',dest:'Devices',i:'sensor'}, data_sources:{t:'Sources de données',en:'Data Sources',dest:'DataSources',i:'db'},
+  backup_sync:{t:'Sauvegarde',en:'Backup & Sync',dest:'BackupSync',i:'cloud'}, fused_record:{t:'Dossier fusionné',en:'Your Data, Fused',dest:'FusedRecord',i:'compare'},
+  apple_health:{t:'Apple Santé',en:'Apple Health',dest:'AppleHealth',i:'leaf'},
+  settings:{t:'Paramètres',en:'Settings',dest:'Settings',i:'gear'}, smart_alarm:{t:'Alarmes',en:'Alarms',dest:'SmartAlarm',i:'clock'},
+  notifications:{t:'Notifications',en:'Notifications',dest:'Notifications',i:'bell'}, automations:{t:'Automatisations',en:'Automations',dest:'Automations',i:'bolt'},
+  support:{t:'Support',en:'Support',dest:'Support',i:'help'}, test_centre:{t:'Centre de tests',en:'Test Centre',dest:'TestCentre',i:'bug'},
+  coupled_view:{t:'Vue couplée',en:'Coupled view',dest:'CoupledView',i:'hex'},
+  'vital_detail/rhr':{t:'Signe vital (détail)',en:'Vital Signs (detail)',dest:'VitalSignsDetail',i:'shield',xExists:true}
+};
+/* Sections de Plus : ordre et regroupement du board §3.3 */
+const SECTIONS = [
+  {id:'body',t:'Corps et activité',sub:'Mesures, séances, stress',from:'Body (+ Hydratation)',items:['workouts','health','vital_signs','stress','breathe','live','intervals','rhythm','hydration','lab_book']},
+  {id:'understand',t:'Comprendre',sub:'Analyses et accompagnement',from:'Insights',items:['insights_hub','intelligence','coach','insights','explore','compare']},
+  {id:'data',t:'Données et appareils',sub:'Sangle, imports, sauvegarde',from:'Data',items:['devices','data_sources','backup_sync','fused_record','apple_health']},
+  {id:'app',t:'Réglages et aide',sub:'Paramètres, alarmes, assistance',from:'App',items:['settings','smart_alarm','notifications','automations','support','test_centre']}
+];
+const BADGES = {rhythm:['Expérimental','warn'], hydration:['Suivi optionnel','info'], test_centre:['Diagnostic','info']};
+/* Liens internes réels entre écrans (câblage de AppRoot.kt) : how = 'top' (navigateTopLevel) | 'push' (nav.navigate) */
+const LINKS = {
+  health:[['vital_detail/rhr','push','Ouvrir un signe vital (exemple)'],['lab_book','top','Carnet de labo'],['fused_record','top','Dossier fusionné']],
+  vital_signs:[['vital_detail/rhr','push','Ouvrir un signe vital (exemple)']],
+  settings:[['test_centre','push','Centre de tests']],
+  stress:[['breathe','top','Respirer maintenant']],
+  devices:[['data_sources','top','Importer un fichier (Sources de données)']],
+  insights:[['insights_hub','top','Hub d’analyses']],
+  live:[['devices','top','Gérer les appareils']]
+};
+const NEIGHBOR = {today:'today',sleep:'sleep',trends:'trends',settings:'settings',devices:'devices',health:'health',stress:'stress',workouts:'workouts'};
+const QUICK = [['live','Fréquence cardiaque en direct','heart'],['workouts','Démarrer une séance','dumbbell'],['insights','Ajouter au journal','spark'],['breathe','Respirer','wind']];
+
+/* ---------- État ---------- */
+const S = {stack:[{route:'today',from:null}], mode:'target', filter:'', collapsed:new Set(), sheet:false};
+const TABS = ['today','trends','sleep','more'];
+const top = () => S.stack[S.stack.length-1];
+const name = r => (R[r]||{t:r}).t;
+let toastTimer;
+function toast(m){const e=document.getElementById('toast');e.className='toast';e.textContent=m;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{e.className='';e.textContent=''},3200)}
+function saveScroll(){const c=document.querySelector('.content');if(c)top().scroll=c.scrollTop}
+
+/* navigateTopLevel : popUpTo(start) + singleTop → pile [today, route] */
+function navTop(route){ if(top().route===route) return; S.stack = route==='today' ? [{route:'today',from:null}] : [{route:'today',from:null},{route,from:top().route}]; }
+/* Ouvre un écran. how = ce que fait AppRoot aujourd'hui ; en mode « cible » tout est un push. */
+function open(route, how){
+  if(!R[route]) return; saveScroll();
+  if(top().route===route) return;
+  const from = top().route;
+  if(S.mode==='current' && how==='top'){ S.stack=[{route:'today',from:null},{route,from}]; }
+  else S.stack.push({route,from});
+  S.sheet=false; render(true);
+}
+function tab(route){ if(top().route===route) return; saveScroll(); navTop(route); S.sheet=false; render(true); }
+function back(){
+  if(S.sheet){S.sheet=false;render();return}
+  if(S.stack.length>1){ S.stack.pop(); render(true); }
+  else toast('Back sur Accueil : l’application se fermerait (comportement système, non simulé).');
+}
+const activeTab = () => { const r=top().route; return (r==='today'||r==='trends'||r==='sleep')?r:'more'; };
+
+/* ---------- Écrans ---------- */
+function screenToday(){
+  const d=new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+  return `<header class="topbar">
+    <button class="iconbtn" data-a="open" data-r="settings" data-how="top" aria-label="Profil et paramètres"><span class="avatar">${ic('user',22)}</span></button>
+    <div class="titles"><h1 id="h" tabindex="-1" class="sm">Accueil</h1><p>${d}</p></div>
+    <button class="iconbtn" data-a="sheet" aria-label="Actions rapides">${ic('plus')}</button>
+    <button class="iconbtn" data-a="open" data-r="devices" data-how="top" aria-label="Batterie de la sangle : ouvrir Appareils">${ic('battery')}</button>
+  </header>
+  <div class="content">
+    <div class="note"><b>Maquette de navigation.</b> Le contenu d’Accueil est couvert par le prototype voisin. Ici : seuls les points d’entrée vers d’autres écrans, tels que câblés dans <code>AppRoot.kt</code>.</div>
+    <div class="card rings" aria-label="Anneaux (emplacements, sans données)">
+      <button class="it" data-a="tab" data-r="sleep"><span class="ring"></span><span class="overline">Sommeil ›</span></button>
+      <div class="it"><span class="ring"></span><span class="overline">Récupération</span></div>
+      <div class="it"><span class="ring"></span><span class="overline">Effort</span></div>
+    </div><div class="sp"></div>
+    <div class="card">
+      ${link('stress','push','Stress','Carte du tableau de bord')}
+      ${link('health','push','Santé','Moniteur santé')}
+      ${link('vital_detail/rhr','push','Signe vital (exemple)','Chaque carte ouvre sa propre tendance')}
+      ${link('hydration','push','Hydratation','Visible seulement si le suivi est activé')}
+      ${link('coupled_view','push','Vue couplée','Optionnelle, désactivée par défaut')}
+    </div>
+    ${neighbor('today')}
+  </div>`;
+}
+function screenTab(route){
+  const e=R[route]; const extra = route==='sleep'
+    ? `<div class="card">${link('insights','top','Ouvrir le journal','Câblage SleepScreen : onOpenJournal')}</div>` : '';
+  return `<header class="topbar"><div class="titles" style="padding-left:8px"><h1 id="h" tabindex="-1">${e.t}</h1></div></header>
+  <div class="content"><div class="note"><b>Maquette de navigation.</b> Racine de l’onglet ${e.t} : le contenu est couvert par un prototype voisin. Pas de bouton X sur une racine.</div>
+  <div class="card pad"><div class="ph w60"></div><div class="ph"></div><div class="ph w40"></div></div><div class="sp"></div>${extra}${neighbor(route)}</div>`;
+}
+function link(r,how,label,sub){
+  return `<button class="linkcard" data-a="open" data-r="${r}" data-how="${how}"><span class="lab"><b style="font-weight:500">${label}</b>${sub?`<small>${sub}</small>`:''}</span><span style="color:var(--t3)">${ic('chev',20)}</span></button>`;
+}
+function neighbor(slug){
+  if(!NEIGHBOR[slug]) return '';
+  return `<p style="margin:14px 4px;font-size:12px;color:var(--t2)"><a style="color:var(--accent);display:inline-flex;align-items:center;gap:6px;min-height:48px" href="../${NEIGHBOR[slug]}/index.html">${ic('ext',16)} Prototype voisin : ${name(slug)}</a><br>Lien relatif, à vérifier une fois le lot livré.</p>`;
+}
+function screenChild(entry){
+  const r=entry.route, e=R[r]; const prev=S.stack[S.stack.length-2];
+  const mismatch = entry.from && prev && entry.from!==prev.route;
+  const links=(LINKS[r]||[]).map(([to,how,l])=>link(to,how,l,R[to]?'Route '+to:'')).join('');
+  return `<header class="topbar">
+    <button class="iconbtn" data-a="back" aria-label="Fermer, retour à ${name(prev.route)}">${ic('close')}</button>
+    <div class="titles"><h1 id="h" tabindex="-1" class="sm">${e.t}</h1><p>Écran enfant · route <code style="font-size:11px">${r}</code></p></div></header>
+  <div class="content">
+    <div class="note"><b>Maquette de navigation.</b> Écran enfant ouvert depuis ${entry.from?`« ${name(entry.from)} »`:'—'}. Le contenu réel de ${e.t} est couvert par un autre prototype ou reste à concevoir.</div>
+    ${mismatch?`<div class="warnchip" role="status">Mode « actuel » : X ramène à « ${name(prev.route)} », pas à l’origine « ${name(entry.from)} ».</div>`:''}
+    <div class="card pad kv"><div>Retour (X et Back système) : <code>popBackStack()</code> → <b style="color:var(--t1)">${name(prev.route)}</b></div>
+    <div>Bouton X dans le code : <b style="color:var(--t1)">${e.xExists?'existant (écran local non commité)':'à implémenter (board §3.4)'}</b></div></div>
+    ${links?`<div class="sp"></div><div class="overline" style="margin:8px 4px">Liens internes réels</div><div class="card">${links}</div>`:''}
+    ${neighbor(r)}
+  </div>`;
+}
+function moreList(){
+  const q=S.filter.trim().toLowerCase(); let any=false;
+  const html = SECTIONS.map(s=>{
+    const items=s.items.filter(r=>!q||R[r].t.toLowerCase().includes(q)||R[r].en.toLowerCase().includes(q)||r.includes(q));
+    if(!items.length) return ''; any=true;
+    const open = q ? true : !S.collapsed.has(s.id);
+    const rows = items.map(r=>{const b=BADGES[r];return `<button class="row" data-a="open" data-r="${r}" data-how="top"><span class="ico">${ic(R[r].i)}</span><span class="lab"><b>${R[r].t}</b></span>${b?`<span class="badge ${b[1]}">${b[0]}</span>`:''}<span class="go">${ic('chev',20)}</span></button>`}).join('');
+    return `<section class="sec" aria-labelledby="s-${s.id}">
+      <button class="sec-head" data-a="toggle" data-s="${s.id}" aria-expanded="${open}" aria-controls="b-${s.id}">
+        <span class="tx"><span class="overline" id="s-${s.id}">${s.t}</span><span class="sub">${s.sub}</span></span>
+        <span class="count">${items.length}</span><span class="chev ${open?'open':''}">${ic('chev',20)}</span></button>
+      <div class="card" id="b-${s.id}" ${open?'':'hidden'}>${rows}</div></section>`;
+  }).join('');
+  return any?html:`<div class="card empty" style="margin-top:22px">Aucun écran ne correspond à « ${S.filter.replace(/[<&]/g,'')} ».<br><br><button class="btn" data-a="clear">Effacer le filtre</button></div>`;
+}
+function screenMore(){
+  return `<header class="topbar">
+    <button class="iconbtn" data-a="open" data-r="settings" data-how="top" aria-label="Profil et paramètres"><span class="avatar">${ic('user',22)}</span></button>
+    <div class="titles"><h1 id="h" tabindex="-1">Plus</h1><p>Tout le reste, à un toucher</p></div>
+    <button class="iconbtn" data-a="open" data-r="settings" data-how="top" aria-label="Paramètres">${ic('gear')}</button>
+  </header>
+  <div class="content">
+    <label class="search">${ic('search',20)}<input id="q" type="search" placeholder="Filtrer les écrans" aria-label="Filtrer les écrans" value="${S.filter.replace(/"/g,'&quot;')}" autocomplete="off"></label>
+    <div id="list">${moreList()}</div>
+  </div>`;
+}
+
+/* ---------- Rendu ---------- */
+function render(focus){
+  const t=top(); const sc=document.getElementById('screen');
+  sc.innerHTML = t.route==='today'?screenToday() : t.route==='more'?screenMore() : (t.route==='trends'||t.route==='sleep')?screenTab(t.route) : screenChild(t);
+  const c=sc.querySelector('.content'); if(c){c.classList.add('fade'); c.scrollTop=t.scroll||0}
+  const a=activeTab();
+  document.getElementById('bar').innerHTML = TABS.map(r=>`<button class="slot" data-a="tab" data-r="${r}" ${a===r?'aria-current="page"':''} aria-label="${R[r].t}">${ic(R[r].i,22)}<span>${R[r].t}</span></button>`).join('');
+  const ov=document.getElementById('overlay');
+  ov.innerHTML = S.sheet?`<div class="scrim" data-a="sheet-close"><div class="sheet" role="dialog" aria-label="Actions rapides"><div class="grab"></div><div class="overline" style="padding:6px 16px">Actions rapides</div>${QUICK.map(([r,l,i])=>`<button class="row" data-a="open" data-r="${r}" data-how="top"><span class="ico">${ic(i)}</span><span class="lab"><b>${l}</b></span><span class="go">${ic('chev',20)}</span></button>`).join('')}<p style="padding:8px 16px;font-size:12px;color:var(--t3)">La ligne « Mises à jour » du code n’est pas simulée.</p></div></div>`:'';
+  renderPanel();
+  if(focus){const h=document.getElementById('h'); if(h) h.focus({preventScroll:true}); document.getElementById('live').textContent=name(t.route);}
+  const q=document.getElementById('q');
+  if(q) q.addEventListener('input',()=>{S.filter=q.value;document.getElementById('list').innerHTML=moreList()});
+}
+function renderPanel(){
+  document.getElementById('panel').innerHTML = `
+  <section><h2>Pile de navigation</h2>
+    <ol class="stack" aria-label="Back stack">${S.stack.map((e,i)=>`<li class="${i===S.stack.length-1?'top':''}">${e.route}${e.from?` ← ${e.from}`:''}</li>`).reverse().join('')}</ol>
+    <button class="btn primary" data-a="back">Back système</button>
+    <button class="btn" data-a="reset">Réinitialiser</button></section>
+  <section><h2>Comportement de retour</h2>
+    <label class="radio"><input type="radio" name="m" value="target" ${S.mode==='target'?'checked':''}><span><b>Cible</b> : tout écran enfant est un push (<code>navigateChild</code>). X ramène à l’origine.</span></label>
+    <label class="radio"><input type="radio" name="m" value="current" ${S.mode==='current'?'checked':''}><span><b>Actuel</b> : les routes ouvertes via <code>navigateTopLevel</code> vident la pile jusqu’à Accueil.</span></label></section>
+  <section><h2>Hors application</h2><p>Ce panneau n’existe pas dans l’app. Pas de persistance d’état (<code>saveState</code>/<code>restoreState</code> non simulés, à valider sur appareil). Aucune donnée réelle.</p></section>`;
+  document.querySelectorAll('input[name=m]').forEach(i=>i.addEventListener('change',()=>{S.mode=i.value;S.stack=[{route:'today',from:null}];S.sheet=false;render()}));
+}
+
+document.addEventListener('click',ev=>{
+  const el=ev.target.closest('[data-a]'); if(!el) return; const a=el.dataset.a;
+  if(a==='sheet-close'){ if(ev.target===el){S.sheet=false;render()} return; }
+  if(a==='open') open(el.dataset.r, el.dataset.how);
+  else if(a==='tab') tab(el.dataset.r);
+  else if(a==='back') back();
+  else if(a==='sheet'){S.sheet=true;render()}
+  else if(a==='toggle'){const id=el.dataset.s; S.collapsed.has(id)?S.collapsed.delete(id):S.collapsed.add(id); saveScroll(); render(); }
+  else if(a==='clear'){S.filter='';saveScroll();render()}
+  else if(a==='reset'){S.stack=[{route:'today',from:null}];S.sheet=false;S.filter='';S.collapsed.clear();render(true)}
+});
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&S.sheet){S.sheet=false;render()} });
+render();
+</script>
+</body>
+</html>

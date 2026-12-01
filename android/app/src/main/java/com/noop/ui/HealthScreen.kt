@@ -2,7 +2,6 @@ package com.noop.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -20,9 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -101,6 +102,7 @@ fun HealthScreen(
     onVitalClick: (String) -> Unit = {},
     onOpenLabBook: () -> Unit = {},
     onOpenFusedRecord: () -> Unit = {},
+    onClose: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val profile = remember { ProfileStore.from(context.applicationContext) }
@@ -143,6 +145,11 @@ fun HealthScreen(
     LazyScreenScaffold(
         title = tr("Health Monitor"),
         subtitle = tr("Live vitals, streamed from the strap."),
+        leading = {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Filled.Close, contentDescription = tr("Close"), tint = Palette.textSecondary)
+            }
+        },
         topBackground = if (showDayCycleBackground) { { LiquidScreenSky() } } else null,
     ) {
         if (today == null && !hasLiveHr) {
@@ -756,7 +763,6 @@ private fun LiquidHeroCard(content: @Composable () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(HEALTH_HERO_RADIUS))
             .background(HEALTH_HERO_FILL)
-            .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(HEALTH_HERO_RADIUS))
             .padding(Metrics.cardPadding),
     ) {
         content()
@@ -1199,11 +1205,15 @@ private fun HeartRateSection(vm: AppViewModel, hrMax: Int) {
                             color = Palette.textSecondary,
                         )
                     }
-                    Text(
-                        text = if (hasLiveHr) "$displayHr bpm" else "—",
-                        style = NoopType.metricInline,
-                        color = if (hasLiveHr) zoneColor else Palette.textTertiary,
-                    )
+                    // Big live number (hero), with a small "bpm" unit under it; muted em-dash when absent.
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = if (hasLiveHr) "$displayHr" else "—",
+                            style = NoopType.number(44f, weight = FontWeight.Bold),
+                            color = if (hasLiveHr) zoneColor else Palette.textTertiary,
+                        )
+                        Text("bpm", style = NoopType.footnote, color = Palette.textTertiary)
+                    }
                 }
 
                 // Hero chart: a tall HR line tinted to the current zone, with a status
@@ -1696,14 +1706,23 @@ private fun VitalTile(
 ) {
     // The tile borrows its accent as a faint card wash, so each vital reads as part of its colour
     // world while staying legible on the deep blue-black — matching Today's StatTile.
-    NoopCard(modifier = modifier.height(Metrics.tileHeight), padding = Metrics.space14, tint = accent) {
+    // Hierarchy: the number is the hero (primary text colour); colour is reserved for STATE — a faint wash
+    // only when a reading is outside its range, otherwise a plain graphite card. The state dot beside the
+    // caption carries the in-range/out-of-range tone; "No data" tiles stay muted with an em-dash.
+    val hasValue = vital.value != null
+    val outOfRange = vital.banding.band == VitalBands.Band.OUT_OF_RANGE
+    NoopCard(
+        modifier = modifier.height(Metrics.tileHeight),
+        padding = Metrics.space14,
+        tint = if (outOfRange) accent else null,
+    ) {
         Column {
             Overline(vital.label)
             Spacer(Modifier.weight(1f))
             Text(
                 text = value,
                 style = NoopType.tileValueLarge,
-                color = accent,
+                color = if (hasValue) Palette.textPrimary else Palette.textTertiary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1719,14 +1738,27 @@ private fun VitalTile(
                         .padding(top = Metrics.space4),
                 )
             }
-            Text(
-                text = caption,
-                style = NoopType.footnote,
-                color = Palette.textTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
                 modifier = Modifier.padding(top = Metrics.space2),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Metrics.space6),
+            ) {
+                if (vital.banding.band != VitalBands.Band.NO_DATA) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(accent),
+                    )
+                }
+                Text(
+                    text = caption,
+                    style = NoopType.footnote,
+                    color = Palette.textTertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -1815,7 +1847,7 @@ private data class VitalDetailModel(
 private val SERIES_BACKED_VITAL_KEYS = setOf("fitness_age", "vitality", "steps_est", "active_kcal")
 
 @Composable
-fun VitalDetailScreen(vm: AppViewModel, key: String) {
+fun VitalDetailScreen(vm: AppViewModel, key: String, onClose: () -> Unit = {}) {
     val days by vm.recentDays.collectAsStateWithLifecycle()
     val tempUnit = UnitPrefs.temperature(LocalContext.current)
     val isSeriesBacked = key in SERIES_BACKED_VITAL_KEYS
@@ -1838,6 +1870,11 @@ fun VitalDetailScreen(vm: AppViewModel, key: String) {
     ScreenScaffold(
         title = detail?.title ?: tr("Vital Signs"),
         subtitle = tr("Historical trend from cached daily metrics."),
+        leading = {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Filled.Close, contentDescription = tr("Close"), tint = Palette.textSecondary)
+            }
+        },
     ) {
         if (isSeriesBacked && !seriesLoaded) {
             DataPendingNote(
