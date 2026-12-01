@@ -51,6 +51,27 @@ class ResolverUnionTest {
         )
     }
 
+    /** A Rest series read after strap re-pair must include the active computed source first, while
+     *  retaining older canonical nights as fallbacks. This is the Today/Trends source-resolution path. */
+    @Test
+    fun reAddedStrapRestSeriesPrefersActiveAndKeepsCanonicalHistory() {
+        val candidates = WhoopRepository.sourceCandidates("sleep_performance", canonical, reAdded)
+        val rowsBySource = mapOf(
+            reAdded to listOf(WhoopRepository.CandidateRow("2026-06-29", 74.0)),
+            "$reAdded-noop" to listOf(WhoopRepository.CandidateRow("2026-06-30", 81.0)),
+            "my-whoop-noop" to listOf(WhoopRepository.CandidateRow("2026-06-28", 69.0)),
+        )
+        val resolved = WhoopRepository.resolveFirstWins(
+            candidates.map { candidate -> candidate to rowsBySource[candidate.source].orEmpty() },
+        )
+
+        assertEquals(
+            listOf("2026-06-28" to 69.0, "2026-06-29" to 74.0, "2026-06-30" to 81.0),
+            resolved.map { it.day to it.value },
+        )
+        assertEquals("the active strap's source wins the day", reAdded, resolved.first { it.day == "2026-06-29" }.source)
+    }
+
     /** A vital with a declared Apple-Health mapping appends the Apple candidate LAST , after the whole
      *  WHOOP union , so a real Apple export fills only days no WHOOP source covers. The Apple candidate
      *  carries the MAPPED key ("rhr" → "resting_hr"), not the WHOOP key. */

@@ -119,9 +119,9 @@ fun TrendsScreen(vm: AppViewModel) {
     // resolved series and key it by day for the existing windowing/widening below. Mirrors the source
     // TodayScreen's restScore reads, so the two screens now plot the same number.
     var sleepPerfByDay by remember { mutableStateOf<Map<String, Double>>(emptyMap()) }
-    LaunchedEffect(days) {
+    LaunchedEffect(days, vm.activeStrapId) {
         sleepPerfByDay = runCatching {
-            vm.repo.resolvedSeries("sleep_performance", "my-whoop", "0000-00-00", "9999-99-99")
+            vm.repo.resolvedSeries("sleep_performance", "my-whoop", "0000-00-00", "9999-99-99", vm.activeStrapId)
                 .values.associate { it.first to it.second }
         }.getOrDefault(emptyMap())
     }

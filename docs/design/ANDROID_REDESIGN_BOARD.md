@@ -760,11 +760,12 @@ Source de textes existants à réutiliser : `ScoreState.noteText`-like (`ScoreSt
 | P3 | **Séances** | détail en feuille, cartes empilées en grande police, confirmations | faible |
 | P4 | **Polish** | cibles 48 dp, 360 dp, grande police, Accueil réordonné | moyen |
 
-### 9.1.1 Avancement vérifié au 2026-12-01
+### 9.1.1 Avancement vérifié au 2026-12-02
 
 - **Direction native appliquée en première passe** : fond graphite, cartes tonales sans contour décoratif, palette stable des scores, anneaux Accueil Sommeil/Récupération/Effort, navigation enfant avec retour système, anneau de score et jalons de stade de sommeil. Les prototypes HTML restent des références de composition, pas une preuve ni le rendu livré.
 - **Température cutanée Accueil/Santé** : défaut confirmé. Santé sélectionnait la mesure la plus récente par champ; Accueil exigeait par erreur un score Récupération sur la même ligne. Accueil sélectionne maintenant la mesure cutanée la plus récente, d'abord aujourd'hui puis dans l'historique, avec garde contre les lignes datées dans le futur. Tests ciblés `TodayMetricTilesTest` passés.
 - **Rest indisponible** : le code affichait « Calibrating » dès qu'une récupération existait sans score Rest. Aucun état de calibration Rest n'est établi par cette condition; l'accueil dit maintenant « Non calculé / pour cette nuit », sans supposer que la nuit n'a pas été suivie.
+- **Rest absent après réappairage** : cause de code identifiée, pas encore confirmée sur les données du téléphone. Plusieurs lectures de scores/séries utilisaient seulement le défaut canonique `my-whoop` ou le source calculé canonique `my-whoop-noop`, alors qu'une sangle réajoutée peut écrire sous son nouvel identifiant. Today, Tendances, Santé, Comparer et Carnet utilisent maintenant la résolution active + canonique; l'API exige explicitement l'identifiant actif, et un test vérifie que la série active gagne tout en conservant l'historique canonique. Reste à faire passer CI puis à vérifier les données de l'utilisateur.
 - **FC 24 h** : le modèle `HrSeries` et l'axe temps réel sont déjà intégrés; le sélecteur est glissant pour 24/12/6/3/1 h et « Jour » reste calendaire. Les hachures d'absence, l'annonce d'accessibilité du point sélectionné et le contrôle visuel appareil restent ouverts.
 - **Limites de validation** : compilation/tests unitaires ciblés passés. Aucun appareil ni émulateur n'est disponible sur l'hôte; aucun rendu Compose de cette version n'a donc été inspecté. Fuseau de la nuit de Dubaï non attribué faute de ligne SleepSession/export source.
 
