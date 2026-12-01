@@ -14,16 +14,17 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 - [x] Un premier hub de catégories a été ajouté aux Réglages; deux erreurs de compilation ont été corrigées.
 - [x] Les cartes Santé, Tendances, Séances et Stress ont reçu des retouches ciblées; leurs nouvelles chaînes ont été traduites.
 - [x] Le repository expose le dernier échantillon stocké et la fin du sommeil détecté comme faits séparés de l'heure du transfert.
-- [x] La création du snapshot de retour arrière est maintenant extraite dans un helper vérifié; un test instrumenté SQLite/WAL est ajouté.
-- [x] La protection de la sauvegarde SQLite/WAL a été revue et modifiée localement.
-- [ ] Aucun rendu de la version courante n'a encore été validé sur téléphone ou émulateur.
-- **Release publiée :** `v8.2.15` corrige la résolution des séries après réappairage en privilégiant la sangle active, avec l'historique canonique en repli. Les tests, le build signé, la version `8.2.15`/`274` et la continuité du certificat ont été vérifiés par GitHub Actions. L'installation et la validation avec les données réelles restent à confirmer sur téléphone.
+- [x] La création du snapshot de retour arrière est extraite dans un helper vérifié; le test instrumenté SQLite/WAL passe sur l'émulateur Android API 35.
+- [x] La CI Android et la CI de release lancent maintenant les tests unitaires et instrumentés avant toute publication.
+- [ ] Aucun rendu UI complet n'a été inspecté sur téléphone ou émulateur; la CI valide la base SQLite, pas les écrans Compose.
+- **Release publiée :** [`v8.2.16`](https://github.com/MatB57/noop/releases/tag/v8.2.16) (`versionCode` 275) affiche le fuseau courant du téléphone et les offsets UTC du coucher/réveil dans Sommeil. L'APK signé et sa continuité de certificat ont été vérifiés par GitHub Actions. L'installation et l'affichage avec les données réelles restent à confirmer sur téléphone.
+- **Release précédente :** `v8.2.15` corrige la résolution des séries après réappairage en privilégiant la sangle active, avec l'historique canonique en repli.
 - **Correction incluse en v8.2.14 :** l'accueil traduit « Aujourd'hui / Hier » et formate la date selon la langue du téléphone.
 - **Rest vide après réappairage :** PR #10 est fusionnée sur `main`; la compilation debug et les tests JVM GitHub ont réussi. Le correctif suit maintenant l'identifiant de sangle actif. La validation avec les vraies données de la sangle reste à faire.
-- **Dernière vérification locale :** après l'intégration des changements Workouts, Stress, WAL et version, 2 397 tests JVM passent, `:app:assembleFullDebug` passe et `:app:compileFullDebugAndroidTestKotlin` compile le test instrumenté. Le test instrumenté ne s'est pas exécuté faute d'appareil connecté.
+- **Dernière vérification CI :** pour `v8.2.16`, `testFullDebugUnitTest`, `connectedFullDebugAndroidTest`, l'APK signé, le `versionCode` et la continuité du certificat passent sur GitHub Actions.
 - **Revue visuelle statique finale :** halo FC recalé sur le dernier timestamp, marqueur Stress visible même à zéro, barre de navigation centrée et accessible, état Plus réservé à sa page, scores annoncés par TalkBack, teinte de sommeil harmonisée, statut de connexion neutre et libellés de période traduits. Les corrections compilent; le rendu réel reste à confirmer sur appareil.
 
-## P0 - Bloquants avant publication
+## P0 - Vérifications restantes après publication
 
 ### P0.1 Compiler et valider les changements en cours
 
@@ -50,8 +51,8 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 ### P0.3 Prouver la sauvegarde et la restauration
 
 - [ ] Confirmer le flux sûr de restauration avec le WAL actif : checkpoint réussi, writers arrêtés ou transaction exclusive, snapshot cohérent, remplacement et reprise après erreur.
-- [x] Compiler `RollbackWalSnapshotTest`; le test instrumenté avec vraie base SQLite/WAL est ajouté.
-- [ ] Exécuter `RollbackWalSnapshotTest` sur Android et contrôler le snapshot sur le runtime du téléphone ou de l'émulateur. La gate GitHub actuelle lance seulement les tests JVM; ce test instrumenté n'est pas dans la gate.
+- [x] Compiler et exécuter `RollbackWalSnapshotTest` sur émulateur; le test valide une vraie base SQLite/WAL.
+- [x] Exécuter `RollbackWalSnapshotTest` sur l'émulateur Android API 35 dans la CI de la PR #14 et de la release `v8.2.16`.
 - [ ] Vérifier qu'une erreur ne supprime ni la base active ni le seul snapshot de retour arrière.
 - [ ] Faire un essai sur une copie de base contenant des écritures récentes encore présentes dans le WAL.
 - [ ] Faire un essai de restauration réussie et un essai interrompu; contrôler ensuite l'ouverture de la base et la présence des données attendues.
@@ -112,13 +113,13 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 ## Publication et installation
 
 - [x] Publier des pull requests dédiées avec un résumé des changements et des vérifications : PR #10 (fix sangle active) et PR #11 (préparation de release) fusionnées.
-- [x] Checks Android et tests JVM passés pour les PR #6, #8, #10, #11 et les releases v8.2.13, v8.2.14 et v8.2.15. Les artefacts Apple sont ignorés; le test WAL instrumenté reste à exécuter sur un appareil ou émulateur.
-- [x] La signature Android de v8.2.15 correspond à celle de v8.2.14, vérifiée par GitHub Actions.
-- [x] Incrémenter les versions Android de `8.2.14`/`273` à `8.2.15`/`274` et aligner `MARKETING_VERSION`.
-- [x] Faire correspondre `v8.2.15` à `versionName` et confirmer que le `versionCode` 274 est supérieur à 273.
-- [x] Publier `v8.2.15` après réussite des tests, du build et du contrôle de signature.
+- [x] Checks Android passés pour les PR #6, #8, #10, #11, #13, #14 et les releases v8.2.13 à v8.2.16. Les artefacts Apple sont ignorés; la suite instrumentée tourne maintenant sur émulateur dans les gates Android et release.
+- [x] La signature Android de v8.2.16 correspond à celle de la release précédente, vérifiée par GitHub Actions.
+- [x] Incrémenter les versions Android à `8.2.16`/`275` et aligner `MARKETING_VERSION`.
+- [x] Faire correspondre `v8.2.16` à `versionName` et confirmer que le `versionCode` 275 dépasse celui de l'APK `latest`.
+- [x] Publier `v8.2.16` après réussite des tests unitaires et instrumentés, du build et du contrôle de signature.
 - [ ] Installer la mise à jour via le mécanisme intégré sur un téléphone Android et contrôler le démarrage, la conservation des données, la synchronisation et les quatre onglets.
-- [x] Ajouter le patchnote français à la release GitHub `v8.2.15`.
+- [x] Ajouter un patchnote français clair à la release GitHub `v8.2.16`.
 
 ## Ordre de travail et lots sans chevauchement
 
