@@ -1,4 +1,5 @@
 # Compile-only verification for the macOS and iOS app targets.
+# Android-only changes do not queue Apple runners; run this workflow manually when needed.
 #
 # Why this exists: the iOS app is a build-from-source community port (no App Store —
 # NOOP stays anonymous), so it isn't exercised on a device by the maintainer. This job
@@ -17,7 +18,6 @@ on:
       - 'StrandiOSShared/**'
       - 'StrandiOSWidgets/**'
       - 'Packages/**'
-      - 'project.yml'
       - '.github/workflows/app-build.yml'
   push:
     branches: [main]
@@ -27,7 +27,6 @@ on:
       - 'StrandiOSShared/**'
       - 'StrandiOSWidgets/**'
       - 'Packages/**'
-      - 'project.yml'
       - '.github/workflows/app-build.yml'
   workflow_dispatch:
 
