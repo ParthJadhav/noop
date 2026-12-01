@@ -16,11 +16,10 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 - [x] Le repository expose le dernier échantillon stocké et la fin du sommeil détecté comme faits séparés de l'heure du transfert.
 - [x] La création du snapshot de retour arrière est maintenant extraite dans un helper vérifié; un test instrumenté SQLite/WAL est ajouté.
 - [x] La protection de la sauvegarde SQLite/WAL a été revue et modifiée localement.
-- [ ] Aucun rendu de la version courante n'a encore ?t? valid? sur un t?l?phone ou ?mulateur.
-- **Release de retour utilisateur :** `v8.2.14` est publiée. Les tests, le build signé, la progression du `versionCode` et la continuité du certificat ont réussi. L'installation et la revue visuelle sur téléphone restent à confirmer.
-- **Release en préparation :** `v8.2.15` corrige la résolution des séries après réappairage en privilégiant la sangle active, avec l'historique canonique en repli. PR #10 est fusionnée et sa compilation/tests JVM sont verts; la release doit encore passer les contrôles de publication.
+- [ ] Aucun rendu de la version courante n'a encore été validé sur téléphone ou émulateur.
+- **Release publiée :** `v8.2.15` corrige la résolution des séries après réappairage en privilégiant la sangle active, avec l'historique canonique en repli. Les tests, le build signé, la version `8.2.15`/`274` et la continuité du certificat ont été vérifiés par GitHub Actions. L'installation et la validation avec les données réelles restent à confirmer sur téléphone.
 - **Correction incluse en v8.2.14 :** l'accueil traduit « Aujourd'hui / Hier » et formate la date selon la langue du téléphone.
-- **Rest vide après réappairage :** PR #10 est fusionnée sur `main`; la compilation debug et les tests JVM GitHub ont réussi. La validation avec les vraies données de la sangle reste à faire.
+- **Rest vide après réappairage :** PR #10 est fusionnée sur `main`; la compilation debug et les tests JVM GitHub ont réussi. Le correctif suit maintenant l'identifiant de sangle actif. La validation avec les vraies données de la sangle reste à faire.
 - **Dernière vérification locale :** après l'intégration des changements Workouts, Stress, WAL et version, 2 397 tests JVM passent, `:app:assembleFullDebug` passe et `:app:compileFullDebugAndroidTestKotlin` compile le test instrumenté. Le test instrumenté ne s'est pas exécuté faute d'appareil connecté.
 - **Revue visuelle statique finale :** halo FC recalé sur le dernier timestamp, marqueur Stress visible même à zéro, barre de navigation centrée et accessible, état Plus réservé à sa page, scores annoncés par TalkBack, teinte de sommeil harmonisée, statut de connexion neutre et libellés de période traduits. Les corrections compilent; le rendu réel reste à confirmer sur appareil.
 
@@ -112,14 +111,14 @@ Les écrans doivent rester natifs en Jetpack Compose. Le but est de reprendre la
 
 ## Publication et installation
 
-- [x] Publier une branche ou pull request dédiée avec un résumé des changements et des vérifications : PR #6 fusionnée.
-- [x] Checks Android et tests JVM passés pour les PR #6 et #8 et les releases v8.2.13 et v8.2.14. Les artefacts Apple sont ignorés; le test WAL instrumenté reste à exécuter sur un appareil ou émulateur.
-- [x] La signature Android de v8.2.14 correspond à celle de v8.2.13, vérifiée par GitHub Actions.
-- [x] Incrémenter les versions Android de `8.2.13`/`272` à `8.2.14`/`273` et aligner `MARKETING_VERSION`.
-- [x] Faire correspondre `v8.2.14` à `versionName` et confirmer que le `versionCode` 273 est supérieur à 272.
-- [x] Publier `v8.2.14` après réussite des tests, du build et du contrôle de signature.
+- [x] Publier des pull requests dédiées avec un résumé des changements et des vérifications : PR #10 (fix sangle active) et PR #11 (préparation de release) fusionnées.
+- [x] Checks Android et tests JVM passés pour les PR #6, #8, #10, #11 et les releases v8.2.13, v8.2.14 et v8.2.15. Les artefacts Apple sont ignorés; le test WAL instrumenté reste à exécuter sur un appareil ou émulateur.
+- [x] La signature Android de v8.2.15 correspond à celle de v8.2.14, vérifiée par GitHub Actions.
+- [x] Incrémenter les versions Android de `8.2.14`/`273` à `8.2.15`/`274` et aligner `MARKETING_VERSION`.
+- [x] Faire correspondre `v8.2.15` à `versionName` et confirmer que le `versionCode` 274 est supérieur à 273.
+- [x] Publier `v8.2.15` après réussite des tests, du build et du contrôle de signature.
 - [ ] Installer la mise à jour via le mécanisme intégré sur un téléphone Android et contrôler le démarrage, la conservation des données, la synchronisation et les quatre onglets.
-- [x] Ajouter le patchnote français à la release GitHub `v8.2.14`.
+- [x] Ajouter le patchnote français à la release GitHub `v8.2.15`.
 
 ## Ordre de travail et lots sans chevauchement
 
