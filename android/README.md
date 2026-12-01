@@ -137,6 +137,57 @@ permissions at first launch** before scanning — handle this in the UI permissi
 
 ---
 
+## Health Connect import and export
+
+Automatic import updates the displayed last-sync time only when the importer reports success. A completed
+read with zero new rows counts as success. A reported permission, read, or persistence failure leaves the
+previous timestamp in place so a later foreground resume can retry.
+
+Writeback is opt-in and exports only values whose persisted lineage verifies acquisition from NOOP's
+BLE sensor streams. Daily metrics use per-field lineage because one computed row can combine fields
+with different sources. Raw heart-rate samples and computed sleep sessions carry their own lineage;
+sleep requires verified HR and gravity plus verified lineage for every present RR, respiration,
+band sleep-state and wrist-event input. Capture files and other file imports, including rejected
+frames retained in the raw archive, are marked imported and retain that origin on replay. Missing or
+legacy lineage remains null and is excluded. The provenance migration is additive, so existing cached data is preserved but cannot be
+written back until recomputed from attributable live or historical strap samples.
+The LiveState flow is for display only and never creates workout samples. A separate bounded live-HR
+event flow carries the accepted acquisition timestamp in milliseconds, registry device id, and R-R
+intervals when the source supplies them. R-R updates still reach the live display without creating HR
+samples. Queue overflow is counted and logged without blocking BLE callbacks. Battery and other UI
+updates cannot replay HR as a new point. A manual session stays bound to the device active at start,
+rejects events from another device or outside the exact millisecond session window, and persists the
+owner on every point. WHOOP custom-frame and standard HR/R-R buffers capture owner and protocol family
+per row, group inserts by owner, and retain the owner across async teardown and retry.
+Each GATT callback obtains owner, family, decoder, and accepting state from one atomic immutable
+connection snapshot before parsing. A callback already admitted for strap A keeps A's snapshot if
+strap B connects while it is paused; later callbacks for retired GATTs are rejected. Failed custom
+live inserts retry the already-decoded `StreamBatch`, preserving its wall-clock anchor and timestamps.
+Disconnect callbacks carry their source `BluetoothGatt`; a delayed disconnect from a replaced GATT only
+closes that retired handle. If a callback is inadmissible while its GATT is still current, it triggers
+the normal teardown instead of closing the handle in isolation. Connection replacement and disconnect handling run on Main; the GATT reference
+is volatile for callback readers, and the gate invalidates by source GATT with CAS before state teardown.
+Backfill queue entries retain the acquisition snapshot and are checked against the current GATT and the
+owner/family pinned when the backfill session began before ingestion. END processing pins a session nonce,
+owner, family and GATT through insert, cursor write and ACK. Session validity is checked again after each
+suspending persistence step, and the ACK write is queued with the captured GATT and characteristic plus a
+last-moment session guard. `strap_trim` remains one global preference key and currently has no read path;
+per-device cursor storage is a separate follow-up.
+The cursor preference writer treats `SharedPreferences.commit() == false` as a persistence failure, so
+the backfill holds the strap ACK instead of advancing on a non-durable cursor write.
+Workout snapshots use v3; older v1/v2 points remain usable for scoring but lack per-point owner proof
+and are excluded from the Health Connect-exportable HR table.
+
+The Data Sources disclosure explains that imported, unknown, and legacy values are excluded. The old
+writeback consent is revoked once on upgrade so users must opt in again with that behavior disclosed.
+The raw-HR export cursor is reset during that reconciliation because an older exporter may have moved
+it past locally eligible samples; the next successful write rescans and upserts by stable Health Connect
+record IDs. Existing records in Health Connect are not deleted.
+Regression coverage is in `HealthConnectProvenanceTest`, `ImportSummaryTest`, `HealthExportPlanTest`,
+`ActiveWorkoutPersistenceTest`, `GpsSessionOwnershipTest`, `SourceCoordinatorAdoptionTest`, and
+`HrMeasurementEventBufferTest`, and `OwnedStreamBatchingTest`. Permissions and actual Health Connect writes
+still require device verification.
+
 ## BLE contract (must match the strap)
 
 These come from the hardware-verified reference (`Strand/Strand/BLE/BLEManager.swift`)

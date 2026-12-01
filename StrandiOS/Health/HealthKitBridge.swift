@@ -37,6 +37,7 @@ final class HealthKitBridge: ObservableObject {
     private let appleDeviceId: String
     /// NOOP's own strap-derived source id, read back when writing into Health.
     private let noopDeviceId: String
+    private static let readOptInKey = "noop.appleHealth.readOptIn.v1"
     /// NOOP's on-device COMPUTED daily scores (recovery/HRV/RHR/SpO₂/resp) live under the sibling
     /// `deviceId + "-noop"` id — mirrors `Repository.computedDeviceId` / `IntelligenceEngine.computedId`.
     /// `writeBack` must read this, not the raw import id: a Bluetooth-only WHOOP user has no imported
@@ -87,7 +88,7 @@ final class HealthKitBridge: ObservableObject {
         .bodyMass, .bodyFatPercentage, .leanBodyMass, .bodyMassIndex
     ]
     private static let quantityWriteIds: [HKQuantityTypeIdentifier] = [
-        .restingHeartRate, .heartRateVariabilitySDNN, .oxygenSaturation, .respiratoryRate
+        .restingHeartRate, .oxygenSaturation, .respiratoryRate
     ]
 
     // MARK: - Authorization
@@ -104,7 +105,8 @@ final class HealthKitBridge: ObservableObject {
         // can never appear). Detect via the embedded provisioning profile up front (#348).
         guard HealthKitBridge.hasHealthKitEntitlement else { auth = .entitlementMissing; return }
         do {
-            try await store.requestAuthorization(toShare: writeTypes, read: readTypes)
+            let shareTypes = HealthExportConsent.isEnabled() ? writeTypes : []
+            try await store.requestAuthorization(toShare: shareTypes, read: readTypes)
             // The entitlement is present (the guard above proved it via the embedded profile, or there's
             // no profile = App Store build), so a successful request means the bridge is usable. We do
             // NOT reclassify to `.entitlementMissing` off the post-request `.notDetermined` heuristic
@@ -114,6 +116,7 @@ final class HealthKitBridge: ObservableObject {
             // the authoritative signal; the `.notDetermined` fallback only matters when that check can't
             // run, which on iOS means an App Store build that by definition has the entitlement.
             auth = .authorized
+            UserDefaults.standard.set(true, forKey: Self.readOptInKey)
         } catch {
             // A thrown error here is on a build that carries the entitlement (guarded above), so it's a
             // genuine denial / request failure — keep the normal `.denied` "enable in Settings" path,
@@ -135,7 +138,8 @@ final class HealthKitBridge: ObservableObject {
     /// status, so no system permission sheet is shown.
     func refreshAuthIfPreviouslyGranted() {
         guard auth == .unknown, HKHealthStore.isHealthDataAvailable() else { return }
-        let granted = writeTypes.allSatisfy { store.authorizationStatus(for: $0) == .sharingAuthorized }
+        let granted = UserDefaults.standard.bool(forKey: Self.readOptInKey)
+            || writeTypes.allSatisfy { store.authorizationStatus(for: $0) == .sharingAuthorized }
         if granted {
             auth = .authorized
             // A returning user who already granted access should get the live stream re-armed for this
@@ -402,7 +406,9 @@ final class HealthKitBridge: ObservableObject {
             try await store.upsertDailyMetrics(dmRows, deviceId: appleDeviceId)
             try await store.upsertMetricSeries(points, deviceId: appleDeviceId)
             if !workoutRows.isEmpty { try await store.upsertWorkouts(workoutRows, deviceId: appleDeviceId) }
-            try await writeBack(whoopStore: store)
+            if HealthExportConsent.isEnabled() {
+                try await writeBack(whoopStore: store)
+            }
             lastSync = Date()
             lastError = nil
         } catch {
@@ -412,14 +418,12 @@ final class HealthKitBridge: ObservableObject {
 
     // MARK: - Write back (NOOP → Health)
 
-    /// Write NOOP's strap-derived daily metrics (resting HR, HRV, SpO₂, respiratory rate) into Apple
-    /// Health so they appear across the user's Health ecosystem.
+    /// Write NOOP's strap-derived daily metrics (resting HR, SpO₂, respiratory rate) into Apple Health
+    /// so they appear across the user's Health ecosystem. NOOP's `avgHrv` is RMSSD, while HealthKit's
+    /// `heartRateVariabilitySDNN` type requires SDNN; do not export that value under the wrong measure.
     ///
-    /// Dedup model: each emitted sample carries a deterministic `HKMetadataKeyExternalUUID` derived
-    /// from `noopDeviceId + metric + day`. Before saving, we delete any of *our* prior samples that
-    /// carry the same key (scoped to `HKSource.default()` so we never touch another app's data) and
-    /// then save the fresh batch. HealthKit assigns a new UUID per save, so the previous strategy
-    /// (no metadata, no delete) flooded Health with duplicates on every `sync()`.
+    /// Each emitted sample has a stable sync identifier for `noopDeviceId + metric + day` and a fresh
+    /// increasing sync version. This method never deletes previously written HealthKit samples.
     ///
     /// Throws on save failure so the caller can decide whether to advance `lastSync`.
     private func writeBack(whoopStore: WhoopStore, days: Int = 14) async throws {
@@ -429,18 +433,18 @@ final class HealthKitBridge: ObservableObject {
         guard let fromDate = cal.date(byAdding: .day, value: -days, to: Date()) else { return }
         let from = HealthKitBridge.dayString(fromDate)
         // Read NOOP's COMPUTED dailies (deviceId + "-noop"), which is the only place a strap-only
-        // user's recovery/HRV/RHR/SpO₂/resp lives, then union with any imported `noopDeviceId` rows so
-        // a user who ALSO imported a WHOOP export still gets the imported values. Imported overrides
-        // computed per day, matching the dashboard's source precedence.
+        // Only the computed cache can carry field-level provenance. Imported summaries have no
+        // attributable BLE provenance and are intentionally excluded.
         let computed = (try? await whoopStore.dailyMetrics(deviceId: computedDeviceId, from: from, to: to)) ?? []
-        let imported = (try? await whoopStore.dailyMetrics(deviceId: noopDeviceId, from: from, to: to)) ?? []
-        var byDay: [String: DailyMetric] = [:]
-        for r in computed { byDay[r.day] = r }   // computed first
-        for r in imported { byDay[r.day] = r }   // imported overrides
-        let rows = byDay.keys.sorted().map { byDay[$0]! }
+        let rows = computed
 
-        struct Candidate { let type: HKQuantityType; let key: String; let sample: HKQuantitySample }
+        struct Candidate {
+            let type: HKQuantityType
+            let legacyExternalUUID: String
+            let sample: HKQuantitySample
+        }
         var candidates: [Candidate] = []
+        let syncVersion = Int64(Date().timeIntervalSince1970 * 1_000_000)
         func add(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit, _ value: Double, _ day: String, _ at: Date) {
             guard let type = HKQuantityType.quantityType(forIdentifier: id) else { return }
             let key = "noop:\(noopDeviceId):\(id.rawValue):\(day)"
@@ -448,43 +452,77 @@ final class HealthKitBridge: ObservableObject {
                 type: type,
                 quantity: .init(unit: unit, doubleValue: value),
                 start: at, end: at,
-                metadata: [HKMetadataKeyExternalUUID: key]
+                metadata: [
+                    HKMetadataKeySyncIdentifier: key,
+                    HKMetadataKeySyncVersion: NSNumber(value: syncVersion),
+                ]
             )
-            candidates.append(Candidate(type: type, key: key, sample: sample))
+            candidates.append(Candidate(type: type, legacyExternalUUID: key, sample: sample))
         }
 
         for row in rows {
             guard let date = HealthKitBridge.date(from: row.day) else { continue }
             let noon = cal.date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date
-            if let rhr = row.restingHr {
+            if let rhr = row.healthExportableRestingHr {
                 add(.restingHeartRate, HKUnit.count().unitDivided(by: .minute()), Double(rhr), row.day, noon)
             }
-            if let hrv = row.avgHrv {
-                add(.heartRateVariabilitySDNN, .secondUnit(with: .milli), hrv, row.day, noon)
-            }
-            if let spo2 = row.spo2Pct {
+            // `avgHrv` is NOOP RMSSD, not HealthKit SDNN. The old bridge incorrectly wrote RMSSD
+            // as SDNN; this writer stops adding those samples, while existing HealthKit data is retained.
+            if let spo2 = row.healthExportableSpo2Pct {
                 add(.oxygenSaturation, .percent(), spo2 / 100, row.day, noon)
             }
-            if let rr = row.respRateBpm {
+            if let rr = row.healthExportableRespRateBpm {
                 add(.respiratoryRate, HKUnit.count().unitDivided(by: .minute()), rr, row.day, noon)
             }
         }
-        guard !candidates.isEmpty else { return }
-
-        // Delete any of OUR prior samples that carry the same metadata keys, then write the fresh
-        // batch. Scoped to HKSource.default() so we never touch a sample written by another app
-        // that happens to use the same external UUID. Delete failures are non-fatal (e.g., nothing
-        // to delete on first run) — only the save throws.
-        let bySource = HKQuery.predicateForObjects(from: HKSource.default())
-        let grouped = Dictionary(grouping: candidates, by: { $0.type })
-        for (type, items) in grouped {
-            let keys = Array(Set(items.map { $0.key }))
-            let byKey = HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID,
-                                                    allowedValues: keys)
-            let pred = NSCompoundPredicate(andPredicateWithSubpredicates: [bySource, byKey])
-            _ = try? await self.store.deleteObjects(of: type, predicate: pred)
+        // HealthKit reports share authorization per sample type. A user may allow some write types
+        // and deny others, so don't let an unauthorized type poison the entire batch and mark an
+        // otherwise successful read sync as failed. Keep authorized types in separate saves so a
+        // partial grant or a single type failure cannot suppress unrelated writes.
+        let candidatesByType = Dictionary(grouping: candidates, by: { $0.type.identifier })
+        for candidatesForType in candidatesByType.values {
+            guard let type = candidatesForType.first?.type, isShareAuthorized(type) else { continue }
+            var samplesToSave: [HKQuantitySample] = []
+            for candidate in candidatesForType {
+                // Legacy ExternalUUID samples use this same stable key. Keep them in place and
+                // skip that day/type until the user removes the old sample manually.
+                let legacyLookup = await lookupLegacyExternalUUID(type: candidate.type, key: candidate.legacyExternalUUID)
+                guard HealthExportLegacySamplePolicy.shouldWrite(
+                    legacySampleFound: legacyLookup.found, queryFailed: legacyLookup.failed) else { continue }
+                samplesToSave.append(candidate.sample)
+            }
+            guard !samplesToSave.isEmpty else { continue }
+            guard HealthExportConsent.isEnabled(),
+                  isShareAuthorized(type) else { continue }
+            do {
+                try await self.store.save(samplesToSave)
+            } catch {
+                // Authorization can be revoked between the status check and the asynchronous save.
+                // Treat that race like a denied type; surface all other save errors to the caller.
+                if isShareAuthorized(type) { throw error }
+            }
         }
-        try await self.store.save(candidates.map { $0.sample })
+
+    }
+
+    private func isShareAuthorized(_ type: HKSampleType) -> Bool {
+        store.authorizationStatus(for: type) == .sharingAuthorized
+    }
+
+    /// Treat query errors as an existing legacy sample so a transient/denied read can never create
+    /// a duplicate beside an older NOOP-authored value.
+    private func lookupLegacyExternalUUID(type: HKSampleType, key: String) async -> (found: Bool, failed: Bool) {
+        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForObjects(from: HKSource.default()),
+            HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [key]),
+        ])
+        return await withCheckedContinuation { (cont: CheckedContinuation<(found: Bool, failed: Bool), Never>) in
+            let query = HKSampleQuery(sampleType: type, predicate: predicate, limit: 1, sortDescriptors: nil) {
+                _, samples, error in
+                cont.resume(returning: (found: !(samples ?? []).isEmpty, failed: error != nil))
+            }
+            store.execute(query)
+        }
     }
 
     private struct DayAgg {

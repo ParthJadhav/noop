@@ -9,6 +9,26 @@ import WhoopStore
 /// logic the drivers stand on. Mirrors the StandardHeartRate / FTMSDecode test discipline.
 final class ExperimentalDriversTests: XCTestCase {
 
+    @MainActor
+    func testWhoopCentralIsNotConstructedBeforeCurrentTermsAcceptance() {
+        let defaults = UserDefaults.standard
+        let key = "noop.acceptedTermsVersion"
+        let previous = defaults.object(forKey: key)
+        defer {
+            if let previous { defaults.set(previous, forKey: key) }
+            else { defaults.removeObject(forKey: key) }
+        }
+        defaults.set("stale-terms-version", forKey: key)
+
+        let manager = BLEManager(state: LiveState())
+
+        XCTAssertFalse(manager.isCentralManagerInitialized,
+                       "The WHOOP central must not enable scanning or restoration before clickwrap")
+        XCTAssertFalse(manager.startCentralManagerAfterTermsAcceptance(),
+                       "The central must remain deferred while the accepted version is stale")
+        XCTAssertFalse(manager.isCentralManagerInitialized)
+    }
+
     // MARK: - Huami custom HR parse
 
     /// The 2-byte [status, hr] shape: byte 0 is a status/flags byte, byte 1 the bpm.
@@ -148,7 +168,7 @@ final class ExperimentalDriversTests: XCTestCase {
             startWhoop: { startWhoopCalls += 1 },
             stopWhoop: { stopWhoopCalls += 1 },
             setWhoopPreferredPeripheral: { _ in },
-            setWhoopActiveDeviceId: { _ in },
+            setWhoopActiveDeviceId: { _, _ in },
             connectedPeripheralUUID: Empty<String?, Never>().eraseToAnyPublisher(),
             straplog: { strapLogLines.append($0) })
 
@@ -159,5 +179,104 @@ final class ExperimentalDriversTests: XCTestCase {
         XCTAssertEqual(startWhoopCalls, 0, "The HealthKit watch source must not re-scan WHOOP")
         XCTAssertFalse(strapLogLines.contains(where: { $0.hasPrefix("HR-strap:") }),
                        "No StandardHRSource should be started for a HealthKit pseudo-device")
+    }
+
+    /// REGRESSION GUARD: a persisted generic active device must not transition to its BLE scanner before
+    /// the current Terms version is accepted.
+    @MainActor
+    func testGenericBleActivationWaitsForTermsAcceptance() async throws {
+        let store = try await WhoopStore.inMemory()
+        let registry = DeviceRegistry(store: DeviceRegistryStore(dbQueue: store.registryWriter))
+        registry.reload()
+        registry.add(PairedDevice(
+            id: "polar-terms", brand: "Polar", model: "H10", peripheralId: nil,
+            sourceKind: .liveBLE, capabilities: [.hr, .hrv], status: .paired, addedAt: 0, lastSeenAt: 0))
+        registry.setActive("polar-terms")
+
+        var termsAccepted = false
+        var stopWhoopCalls = 0
+        var strapLogLines: [String] = []
+        let coordinator = SourceCoordinator(
+            registry: registry,
+            live: LiveState(),
+            storeHandle: { nil },
+            startWhoop: {},
+            stopWhoop: { stopWhoopCalls += 1 },
+            setWhoopPreferredPeripheral: { _ in },
+            setWhoopActiveDeviceId: { _, _ in },
+            connectedPeripheralUUID: Empty<String?, Never>().eraseToAnyPublisher(),
+            straplog: { strapLogLines.append($0) },
+            canRunNonWhoop: { termsAccepted })
+
+        coordinator.activeDeviceChanged(to: "polar-terms")
+
+        XCTAssertEqual(stopWhoopCalls, 0, "The terms gate must not tear down WHOOP")
+        XCTAssertFalse(strapLogLines.contains(where: { $0.hasPrefix("HR-strap:") }),
+                       "No generic BLE source should be constructed while terms are pending")
+    }
+
+    /// Regression guard for the legacy id: returning A → B → `my-whoop` must invoke the
+    /// writer binding every time, including the final transition back to the seeded id.
+    @MainActor
+    func testWhoopRoutingRebindsOnAtoBtoLegacyId() async throws {
+        let store = try await WhoopStore.inMemory()
+        let registry = DeviceRegistry(store: DeviceRegistryStore(dbQueue: store.registryWriter))
+        registry.reload()
+        registry.add(PairedDevice(
+            id: "whoop-a", brand: "WHOOP", model: "WHOOP 4.0", peripheralId: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
+            sourceKind: .liveBLE, capabilities: [.hr, .hrv], status: .paired, addedAt: 0, lastSeenAt: 0))
+        registry.add(PairedDevice(
+            id: "whoop-b", brand: "WHOOP", model: "WHOOP 4.0", peripheralId: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB",
+            sourceKind: .liveBLE, capabilities: [.hr, .hrv], status: .paired, addedAt: 0, lastSeenAt: 0))
+
+        var bindings: [(String, String?)] = []
+        let coordinator = SourceCoordinator(
+            registry: registry,
+            live: LiveState(),
+            storeHandle: { nil },
+            startWhoop: {},
+            stopWhoop: {},
+            setWhoopPreferredPeripheral: { _ in },
+            setWhoopActiveDeviceId: { bindings.append(($0, $1)) },
+            connectedPeripheralUUID: Empty<String?, Never>().eraseToAnyPublisher(),
+            straplog: { _ in })
+
+        for id in ["whoop-a", "whoop-b", "my-whoop"] {
+            registry.setActive(id)
+            coordinator.activeDeviceChanged(to: id)
+        }
+
+        XCTAssertEqual(bindings.map { $0.0 }, ["whoop-a", "whoop-b", "my-whoop"])
+        XCTAssertEqual(bindings.map { $0.1 }, [
+            "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
+            "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB",
+            nil
+        ])
+    }
+
+    @MainActor
+    func testExplicitSameDeviceActivationRebindsAfterPurge() async throws {
+        let store = try await WhoopStore.inMemory()
+        let registry = DeviceRegistry(store: DeviceRegistryStore(dbQueue: store.registryWriter))
+        registry.reload()
+        var bindings: [(String, String?)] = []
+        let coordinator = SourceCoordinator(
+            registry: registry,
+            live: LiveState(),
+            storeHandle: { nil },
+            startWhoop: {},
+            stopWhoop: {},
+            setWhoopPreferredPeripheral: { _ in },
+            setWhoopActiveDeviceId: { bindings.append(($0, $1)) },
+            connectedPeripheralUUID: Empty<String?, Never>().eraseToAnyPublisher(),
+            straplog: { _ in })
+        coordinator.start()
+        let initialCount = bindings.count
+
+        registry.setActive("my-whoop")
+
+        XCTAssertEqual(bindings.count, initialCount + 1,
+                       "reselecting the same WHOOP must re-arm its purged history owner gate")
+        XCTAssertEqual(bindings.last?.0, "my-whoop")
     }
 }

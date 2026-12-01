@@ -79,6 +79,23 @@ final class BackupSettingsTests: XCTestCase {
         XCTAssertEqual(back["profile.hrMax"] as? Int, 185, "Valid siblings still decode")
     }
 
+    func testUnsupportedDisplayPreferenceValuesAreDropped() throws {
+        let crafted = Data(#"{"profile.sex":"unknown","units.system":"moon","units.temperature":"kelvin","effort.scale":"42"}"#.utf8)
+        let decoded = BackupSettings.decode(crafted)
+        XCTAssertNil(decoded["profile.sex"])
+        XCTAssertNil(decoded["units.system"])
+        XCTAssertNil(decoded["units.temperature"])
+        XCTAssertNil(decoded["effort.scale"])
+
+        let encoded = BackupSettings.encode([
+            "profile.sex": "unknown",
+            "units.system": "moon",
+            "units.temperature": "kelvin",
+            "effort.scale": "42",
+        ])
+        XCTAssertNil(encoded, "unsupported enum values must not be exported either")
+    }
+
     func testIntegralDoubleDecodesToIntForIntKeys() {
         // Android writes JSON numbers; 34.0 for an int-kind key must land as Int 34.
         let crafted = Data(#"{"profile.age": 34.0}"#.utf8)

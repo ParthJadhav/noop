@@ -16,7 +16,7 @@ class ActiveWorkoutIndicatorTest {
     private fun sport(name: String) = Sport(exerciseType = 0, name = name, isDistanceSport = false)
 
     private fun workout(startMs: Long, sportName: String) =
-        AppViewModel.ActiveWorkout(startMs = startMs, sport = sport(sportName), gpsEnabled = false)
+        AppViewModel.ActiveWorkout(startMs = startMs, sport = sport(sportName), gpsEnabled = false, deviceId = "my-whoop")
 
     @Test
     fun elapsedClock_formatsMinutesSecondsUnderAnHour() {

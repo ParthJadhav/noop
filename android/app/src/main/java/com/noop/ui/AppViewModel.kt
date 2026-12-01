@@ -29,7 +29,9 @@ import kotlinx.coroutines.Job
 import com.noop.ble.HrBroadcaster
 import com.noop.ble.LiveState
 import com.noop.ble.PuffinExperiment
+import com.noop.ble.RawHistoryArchive
 import com.noop.ble.WhoopConnectionService
+import com.noop.ble.WhoopBleClient
 import com.noop.ble.WhoopModel
 import androidx.health.connect.client.HealthConnectClient
 import com.noop.data.DailyMetric
@@ -56,6 +58,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
 
 /**
@@ -66,6 +70,9 @@ import kotlin.math.roundToInt
  * `bpm` smoothing, health-alert string) without any networking.
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
+
+    /** Serializes active-source changes with destructive per-device cleanup. */
+    private val deviceMutationMutex = Mutex()
 
     /** Process-wide context for prefs + the background-connection service. */
     private val appContext = app.applicationContext
@@ -107,9 +114,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Make [id] the single active device, then tell the [SourceCoordinator] so it swaps the live source
      *  (a no-op for a single-WHOOP install). Mirrors macOS DevicesView's `registry.setActive`. */
     suspend fun setActiveDevice(id: String) {
-        noopApp.deviceRegistry.setActive(id)
-        noopApp.sourceCoordinator.onActiveDeviceChanged(id)
-        refreshActiveDeviceName()
+        deviceMutationMutex.withLock {
+            val wasWhoop = com.noop.ble.SourceCoordinator.isWhoop(id, noopApp.deviceRegistry.all())
+            val previousId = deviceId
+            activeDeviceIdState.value = id
+            try {
+                noopApp.deviceRegistry.setActive(id)
+            } catch (t: Throwable) {
+                activeDeviceIdState.value = previousId
+                throw t
+            }
+            if (wasWhoop) RawHistoryArchive(appContext).allowDevice(id)
+            noopApp.sourceCoordinator.onActiveDeviceChanged(id)
+            refreshActiveDeviceName()
+        }
     }
 
     /** The active band's display name (nickname, else collapsed brand+model), surfaced on the Live screen
@@ -143,7 +161,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         noopApp.deviceRegistry.rename(id, nickname)
 
     /** Permanently delete all of a device's recorded data (its registry row is kept). */
-    suspend fun deletePairedDeviceData(id: String) = noopApp.deviceRegistry.deleteDeviceData(id)
+    suspend fun deletePairedDeviceData(id: String): Boolean = deviceMutationMutex.withLock {
+        val devices = noopApp.deviceRegistry.all()
+        val target = devices.firstOrNull { it.id == id }
+        val isWhoop = target != null && com.noop.ble.SourceCoordinator.isWhoop(id, devices)
+        val activeId = noopApp.deviceRegistry.activeDeviceId()
+        // WHOOP archive cleanup is only offered for removed cards. Refuse unless the registry confirms
+        // the strap is archived and non-active; the mutex serializes this check with source changes.
+        // Other sources (for example Apple Health) retain their existing delete-data flow.
+        if (!shouldAllowDeviceDataDeletion(
+                isWhoop = isWhoop,
+                targetExists = target != null,
+                isArchived = target?.status == com.noop.data.DeviceStatus.archived.name,
+                isActive = activeId == id,
+            )
+        ) {
+            return@withLock false
+        }
+        val archive = RawHistoryArchive(appContext)
+        withContext(Dispatchers.IO) {
+            archive.withReplayPaused {
+                archive.withBackfillPaused {
+                    // Keep the raw archive intact if Room fails, because it may be the only copy of
+                    // rejected frames. Replay/backfill stay paused across both operations; remove()
+                    // then purges atomically with append() and tombstones late callbacks.
+                    noopApp.deviceRegistry.deleteDeviceData(id)
+                    if (isWhoop) archive.remove(id)
+                    true
+                }
+            }
+        }
+    }
 
     /**
      * A DISCOVERY-ONLY [StandardHrSource] for the Add-a-strap wizard. It runs its OWN scan and never
@@ -155,7 +203,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         com.noop.ble.StandardHrSource(
             context = appContext,
             deviceId = "scan-preview",
-            liveSink = { _, _ -> },
+            liveSink = { _, _, _ -> },
             persist = { _, _ -> },
             // Route the throwaway scanner's diagnostics into the SAME exported strap log the active path
             // uses (issue #421 parity), so a tester's wizard scan is captured. The source self-prefixes
@@ -172,7 +220,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun makeFtmsScanner(): com.noop.ble.FtmsSource =
         com.noop.ble.FtmsSource(
             context = appContext,
-            liveSink = { },
+            liveSink = { _, _ -> },
             // Wizard scan diagnostics → the SAME exported strap log the active path uses (issue #421).
             // The source self-prefixes "FTMS: "; [externalLog] redacts addresses. Statuses / counts only.
             log = { ble.externalLog(it) },
@@ -188,7 +236,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         com.noop.ble.HuamiHrSource(
             context = appContext,
             deviceId = "scan-preview",
-            liveSink = { },
+            liveSink = { _, _ -> },
             // Wizard scan diagnostics → the SAME exported strap log the active path uses (issue #421).
             // The source self-prefixes "Huami: "; [externalLog] redacts addresses. Statuses / counts only.
             log = { ble.externalLog(it) },
@@ -211,7 +259,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             context = appContext,
             deviceId = "scan-preview",
             ringGen = com.noop.oura.OuraRingGen.GEN3,
-            liveSink = { _, _ -> },
+            liveSink = { _, _, _ -> },
             authKey = { null },
             persist = { _, _ -> },
             // Route the scanner's diagnostics into the SAME exported strap log the active path uses
@@ -296,10 +344,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // store the Settings screen edits. Feeds the on-device scorer's HRmax/zones/calories.
     private val profileStore = ProfileStore.from(app.applicationContext)
 
-    /** The active strap source id (raw streams + imported history live under this). Resolved once at
-     *  startup from the device registry (see [NoopApplication.activeDeviceId]); falls back to the
-     *  legacy "my-whoop", so behaviour is unchanged today. */
-    private val deviceId = noopApp.activeDeviceId
+    /** Runtime active source id. Seeded from the registry then updated before each active-device switch,
+     *  so incoming live events and newly-started sessions use the latest selection without a relaunch. */
+    private val activeDeviceIdState = MutableStateFlow(noopApp.activeDeviceId)
+    private val deviceId: String get() = activeDeviceIdState.value
 
     /** Live connection + biometric snapshot, surfaced straight from the BLE client. */
     val live: StateFlow<LiveState> = ble.state
@@ -526,14 +574,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // #577 — surface the strap's smart-alarm wake as a local notification too (iOS AppModel.postSmartAlarm
         // twin), so a pocketed phone doesn't miss the wrist buzz. Self-gates on the wrist-alerts master.
         ble.onSmartAlarmFired = { com.noop.notif.SmartAlarmNotifier.onFired(appContext) }
-        // Smooth HR from each LiveState emission, and re-arm the strap's firmware alarm whenever it
+        // Smooth HR from acquisition events, and re-arm the strap's firmware alarm whenever it
         // (re)bonds. A smart-alarm time changed while the strap was away never reached it — the send
         // is gated on bond — so the strap kept the OLD time and fired at it (#59). Gated on enabled so
         // a disabled alarm doesn't disarm on every reconnect.
         viewModelScope.launch {
             var lastBonded = false
             ble.state.collect { state ->
-                state.heartRate?.let { ingestHr(it) }
                 // #39 parity with iOS: clear the smoothed median on a true disconnect (no HR AND no R-R) so the
                 // Health hero falls to "—" rather than freezing on the last value; a transient gap with R-R
                 // still flowing keeps the median (matches AppModel.ingestHR's disconnect guard).
@@ -550,6 +597,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 lastBonded = state.bonded
             }
+        }
+        viewModelScope.launch {
+            ble.heartRateEvents.collect { event -> ingestHr(event) }
         }
         // Multi-WHOOP identity adoption: feed the connected strap's BLE address into the coordinator so the
         // active WHOOP row adopts it on first connect (and a different-but-registered strap is logged, not
@@ -826,7 +876,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // cycle just upserts. Never let an HC hiccup (perm revoked mid-flight, provider
                 // update) break the analysis loop.
                 if (_hcWriteback.value) {
-                    runCatching { HealthConnectWriter.write(appContext, repository) }
+                    val exportOwner = deviceId
+                    runCatching { HealthConnectWriter.write(appContext, repository, exportOwner) }
                 }
                 delay(ANALYZE_INTERVAL_MS) // 15 min, matches the offload cadence
             }
@@ -847,7 +898,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      *  "Keep connected in the background" — the latter is what holds the link up for the stream to ride,
      *  so continuous capture is meaningless without it. */
     private fun continuousHrvEffective(): Boolean =
-        NoopPrefs.continuousHrv(appContext) && NoopPrefs.backgroundConnection(appContext)
+        WhoopBleClient.continuousHrvCaptureEnabled(
+            continuousHrv = NoopPrefs.continuousHrv(appContext),
+            backgroundConnection = NoopPrefs.backgroundConnection(appContext),
+        )
 
     /**
      * On launch, reconnect DIRECTLY to the strap we last bonded to (no scan), so the connection
@@ -856,17 +910,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * BLE client itself no-ops if already connected or the runtime permission isn't granted yet.
      */
     private fun autoReconnectOnLaunch() {
+        if (!NoopPrefs.currentTermsAccepted(appContext)) return
+        if (!NoopPrefs.of(appContext).getBoolean(NoopPrefs.KEY_ONBOARDED, false)) return
         val saved = NoopPrefs.lastDevice(appContext) ?: return
         // Restore the model selection whenever a strap is remembered — deliberately NOT gated on the
         // background-connection pref, so an opted-out 5/MG user's picker and scan family still
         // survive restarts. Only the reconnect itself respects the pref. (#78 fork)
         _selectedModel.value = saved.second
+        if (NoopPrefs.userDisconnected(appContext)) return
         if (!NoopPrefs.backgroundConnection(appContext)) return
-        // APK updates tear down the old foreground service along with the old process. Re-promote it
-        // on the first launch after update/restart before reconnecting, so the persistent notification
-        // and long-lived connection both come back without the user toggling the setting again.
-        WhoopConnectionService.start(appContext)
-        ble.reconnectToAddress(saved.first, saved.second)
+        viewModelScope.launch {
+            if (!noopApp.canRestoreSavedWhoop(saved.first)) {
+                android.util.Log.i("NOOP", "Not reconnecting saved WHOOP because it does not match the active source")
+                return@launch
+            }
+            // APK updates tear down the old foreground service along with the old process. Re-promote it
+            // on the first launch after update/restart before reconnecting, so the persistent notification
+            // and long-lived connection both come back without the user toggling the setting again.
+            WhoopConnectionService.start(appContext)
+            ble.reconnectToAddress(saved.first, saved.second)
+        }
+    }
+
+    /** Terms gate is composed after this ViewModel exists, so resume eligible BLE work on acceptance. */
+    fun onCurrentTermsAccepted() {
+        noopApp.sourceCoordinator.onCurrentTermsAccepted()
+        autoReconnectOnLaunch()
     }
 
     /** Snapshot the user's body profile from SharedPreferences as an analytics [UserProfile]. */
@@ -881,13 +950,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // MARK: - HR smoothing (median filter)
 
-    private fun ingestHr(raw: Int) {
-        if (raw <= 0) return
+    private fun ingestHr(event: com.noop.ble.HrMeasurementEvent) {
+        if (!ActiveWorkoutPersistence.isFreshEventForActiveDevice(
+                event, activeDeviceIdState.value, System.currentTimeMillis(),
+            )
+        ) return
+        val raw = event.bpm
         hrWindow.addLast(raw)
         while (hrWindow.size > hrWindowSize) hrWindow.removeFirst()
         val sorted = hrWindow.sorted()
         _bpm.value = sorted[sorted.size / 2]
-        captureWorkoutSample(_bpm.value!!)
+        captureWorkoutSample(event)
     }
 
     // MARK: - Manual workout tracking
@@ -904,6 +977,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val startMs: Long,
         val sport: Sport,
         val gpsEnabled: Boolean,
+        val deviceId: String,
         val samples: List<HrSample> = emptyList(),
         val track: List<RouteMath.LatLng> = emptyList(),
         val distanceM: Double = 0.0,
@@ -965,7 +1039,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (_activeWorkout.value != null) return
         _lastWorkout.value = null
         val startMs = System.currentTimeMillis()
-        _activeWorkout.value = ActiveWorkout(startMs = startMs, sport = sport, gpsEnabled = gpsEnabled)
+        _activeWorkout.value = ActiveWorkout(startMs = startMs, sport = sport, gpsEnabled = gpsEnabled, deviceId = deviceId)
         buzz(1)
         // Workouts & GPS test mode (Test Centre): one session-start line tagged .workouts. Zero-cost when off.
         emitWorkoutsTrace {
@@ -977,7 +1051,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // Hand the route to the process-level session and make sure the foreground service is up to
             // collect it — even if the user hasn't opted into background connection, the route must keep
             // tracking with the screen off (#215). Then mirror the shared route back into the UI state.
-            GpsSession.start(startMs, sport.name)
+            GpsSession.start(startMs, sport.name, deviceId)
             WhoopConnectionService.start(appContext)
             observeGpsSession()
         } else {
@@ -997,7 +1071,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ActiveWorkoutPersistence.Snapshot(
                     startMs = w.startMs,
                     sportName = w.sport.name,
-                    deviceId = deviceId,
+            deviceId = w.deviceId,
                     samples = w.samples,
                     avgHr = w.avgHr,
                     peakHr = w.peakHr,
@@ -1030,7 +1104,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!s.active || _activeWorkout.value != null) return
         val sport = WorkoutSport.all.firstOrNull { it.name == s.sportName } ?: WorkoutSport.default
         _activeWorkout.value = ActiveWorkout(
-            startMs = s.startMs, sport = sport, gpsEnabled = true,
+            startMs = s.startMs, sport = sport, gpsEnabled = true, deviceId = s.deviceId,
             track = s.track, distanceM = s.distanceM, paceSecPerKm = s.paceSecPerKm,
         )
         observeGpsSession()
@@ -1049,7 +1123,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val snap = activeWorkoutStore.load() ?: return
         val sport = WorkoutSport.all.firstOrNull { it.name == snap.sportName } ?: WorkoutSport.default
         _activeWorkout.value = ActiveWorkout(
-            startMs = snap.startMs, sport = sport, gpsEnabled = false,
+            startMs = snap.startMs, sport = sport, gpsEnabled = false, deviceId = snap.deviceId,
             samples = snap.samples, avgHr = snap.avgHr, peakHr = snap.peakHr, liveStrain = snap.liveStrain,
         )
     }
@@ -1100,7 +1174,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 .first.takeIf { it > 0 }
         else null
         val row = WorkoutRow(
-            deviceId = deviceId, startTs = w.startMs / 1000, endTs = endMs / 1000,
+            deviceId = w.deviceId, startTs = w.startMs / 1000, endTs = endMs / 1000,
             sport = w.sport.name, source = "manual", durationS = (endMs - w.startMs) / 1000.0,
             energyKcal = energyKcal,
             avgHr = avg, maxHr = peak, strain = strain,
@@ -1125,9 +1199,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // at full resolution NOW (the HR export keeps workout-window samples un-decimated), instead
             // of only after the next strap offload sync. IGNORE-on-conflict makes a later sync of the
             // same seconds a no-op.
-            runCatching { if (samples.isNotEmpty()) repository.insertHr(samples) }
+            val sensorSamples = ActiveWorkoutPersistence.exportableSamples(samples, w.deviceId)
+            runCatching { if (sensorSamples.isNotEmpty()) repository.insertHr(sensorSamples) }
             if (_hcWriteback.value) {
-                runCatching { HealthConnectWriter.writeExercise(appContext, row, w.sport.exerciseType) }
+                runCatching { HealthConnectWriter.writeExercise(appContext, row, w.sport.exerciseType, w.deviceId) }
                 // #528: export the just-captured HR series now (workout row already upserted above, so
                 // the export's window logic keeps these samples at full 1 Hz rather than ~1/30 s).
                 writebackHealthConnectNow()
@@ -1135,17 +1210,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Append the current smoothed bpm to the active workout and recompute its running strain. Called
-     *  from ingestHr on every fresh sample; a no-op when no workout is running. */
-    private fun captureWorkoutSample(bpm: Int) {
-        // `_activeWorkout` (declared further down) can still be null HERE: the HR collector in the first
-        // init block can fire ingestHr -> captureWorkoutSample INLINE during construction (a StateFlow
-        // replays its current value to a new collector), before this field's initializer has run — the
-        // JVM field-init footgun. The safe-call tolerates that one-shot race; once constructed it is
-        // never null. (Fixes the NPE in @maddognik's ADB: captureWorkoutSample -> getValue on null.)
+    /** Append the source event's original bpm/time/owner to the active workout and recompute its running
+     *  strain. Called from ingestHr only for fresh accepted measurements; no-op without a workout. */
+    private fun captureWorkoutSample(event: com.noop.ble.HrMeasurementEvent) {
+        // `_activeWorkout` is declared below the init block and an acquisition callback can race VM
+        // construction. The safe-call tolerates that narrow initialization window.
         @Suppress("UNNECESSARY_SAFE_CALL")
         val w = _activeWorkout?.value ?: return
-        val s = w.samples + HrSample(deviceId = deviceId, ts = System.currentTimeMillis() / 1000, bpm = bpm)
+        // Preserve the live event's acquisition time and owner. A session remains bound to the source
+        // selected when it started, even after a switch or process restoration.
+        val s = ActiveWorkoutPersistence.appendSensorEvent(
+            w.samples, event, w.deviceId, w.startMs,
+        )
+        if (s === w.samples) return
         val strain = StrainScorer.strain(s, maxHR = profileStore.hrMax.toDouble(), sex = profileStore.sex) ?: 0.0
         val updated = w.copy(
             samples = s, avgHr = s.sumOf { it.bpm } / s.size, peakHr = s.maxOf { it.bpm }, liveStrain = strain,
@@ -1459,6 +1536,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // MARK: - Strap controls (thin pass-throughs to the BLE client)
 
     fun connect(promoteService: Boolean = true) {
+        NoopPrefs.setUserDisconnected(appContext, false)
         // An explicit user-driven Connect must start the reconnect schedule fresh — never inherit a
         // backoff delay accumulated by a prior involuntary-reconnect loop (#48, iOS connect() parity).
         ble.resetReconnectBackoff()
@@ -1486,6 +1564,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun disconnect() {
+        NoopPrefs.setUserDisconnected(appContext, true)
         // User asked to disconnect: drop the foreground promotion first, then the link itself.
         WhoopConnectionService.stop(appContext)
         ble.disconnect()
@@ -1501,6 +1580,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setBackgroundConnection(enabled: Boolean) {
         NoopPrefs.setBackgroundConnection(appContext, enabled)
         if (enabled) {
+            NoopPrefs.setUserDisconnected(appContext, false)
             if (ble.state.value.connected || ble.state.value.bonded) {
                 WhoopConnectionService.start(appContext)
             }
@@ -1644,9 +1724,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** One immediate writeback (permissions assumed granted — the UI gates on that). */
     fun writebackHealthConnectNow() {
+        if (!_hcWriteback.value) return
         viewModelScope.launch {
+            if (!_hcWriteback.value) return@launch
             withContext(Dispatchers.IO) {
-                runCatching { HealthConnectWriter.write(appContext, repository) }
+                val exportOwner = deviceId
+                runCatching { HealthConnectWriter.write(appContext, repository, exportOwner) }
             }
         }
     }
@@ -1674,7 +1757,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // Partial permissions are fine (#150): auto-import as long as at least one type is granted.
                 if (granted.none { it in HealthConnectImporter.PERMISSIONS }) return@withContext false
                 // Pass the profile height so the importer can derive BMI (Health Connect has no BMI record).
-                runCatching { HealthConnectImporter.import(appContext, repository, profileStore.heightCm) }.isSuccess
+                runCatching { HealthConnectImporter.import(appContext, repository, profileStore.heightCm) }
+                    .onFailure { if (it is kotlin.coroutines.cancellation.CancellationException) throw it }
+                    .getOrNull()?.succeeded == true
             }
             if (ran) {
                 val t = System.currentTimeMillis()
@@ -2060,6 +2145,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val DOUBLE_TAP_ACTION_KEY = "noop.doubleTapAction"
     }
 }
+
+/** Delete archived WHOOP data only; non-WHOOP sources retain their existing delete flow. */
+internal fun shouldAllowDeviceDataDeletion(
+    isWhoop: Boolean,
+    targetExists: Boolean,
+    isArchived: Boolean,
+    isActive: Boolean,
+): Boolean = !isWhoop || (targetExists && isArchived && !isActive)
 
 /**
  * What a strap double-tap does on Android (parity promised since 4.2.8). Mirrors the Apple-applicable

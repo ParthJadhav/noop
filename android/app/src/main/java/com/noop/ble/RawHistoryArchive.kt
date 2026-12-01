@@ -6,6 +6,7 @@ import com.noop.protocol.DeviceFamily
 import com.noop.protocol.extractHistoricalStreams
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.sync.Mutex
 
 /**
  * Append-only on-device archive of HISTORICAL_DATA record frames that FAILED to decode (#77 / #91).
@@ -18,7 +19,7 @@ import java.io.FileOutputStream
  * needs. Frames carry sensor payloads, not identifiers (no serials/MACs).
  *
  * Format: one JSON object per line (JSONL) in the app-private filesDir, file [REJECTED_ARCHIVE_FILE]:
- *   {"capturedAtMs":<Long>,"trim":<Long>,"family":"whoop4"|"whoop5","frameHex":"<hex>"}
+ *   {"capturedAtMs":<Long>,"trim":<Long>,"family":"whoop4"|"whoop5","deviceId":"<id>","frameHex":"<hex>"}
  * Each [append] flushes + fsyncs before returning, so a row is durable before the caller acks.
  *
  * Size cap ([maxBytes], ~5 MB): if appending would push the file past the cap, [append] EVICTS oldest
@@ -37,6 +38,22 @@ class RawHistoryArchive(
     // Overridable so tests can drive eviction with a small archive instead of 5 MB of frames. (#344)
     private val perVersionFloor: Int = PER_VERSION_FLOOR,
 ) {
+    data class ArchivedFrame(
+        val frame: ByteArray,
+        val family: DeviceFamily,
+        /** Null only for historical archive lines written before device provenance was recorded. */
+        val deviceId: String?,
+        /** Null means the legacy line has no acquisition lineage and must fail closed on replay. */
+        val origin: String? = null,
+    )
+
+    data class ReplayBatch(
+        val deviceId: String,
+        val family: DeviceFamily,
+        val frames: List<ByteArray>,
+        val origin: String?,
+    )
+
     /**
      * Outcome of an [append]. [ok] is true whenever the offload may proceed to ack; [written] is true
      * only when the bytes were actually persisted. (ok=true, written=false) is the archive-full case:
@@ -55,7 +72,34 @@ class RawHistoryArchive(
      * archive-full-skipped. Throws [java.io.IOException] (and propagates other write errors) ONLY when
      * the bytes could not be made durable — the caller must then NOT ack so the strap re-sends.
      */
-    fun append(frames: List<ByteArray>, trim: Long, family: DeviceFamily): AppendResult {
+    fun append(
+        frames: List<ByteArray>, trim: Long, family: DeviceFamily, deviceId: String,
+        origin: String = com.noop.data.DataOrigin.UNKNOWN,
+    ): AppendResult = synchronized(ARCHIVE_FILE_LOCK) { appendLocked(frames, trim, family, deviceId, origin) }
+
+    /** Backfill-only append: refuse a stale callback after the app has switched its active device. */
+    fun appendForCurrentDevice(
+        frames: List<ByteArray>,
+        trim: Long,
+        family: DeviceFamily,
+        deviceId: String,
+        origin: String = com.noop.data.DataOrigin.UNKNOWN,
+        currentDeviceId: () -> String,
+    ): AppendResult = synchronized(ARCHIVE_FILE_LOCK) {
+        if (!canAppendForDevice(deviceId, currentDeviceId(), REMOVED_DEVICE_IDS)) {
+            AppendResult(ok = false, written = false)
+        } else {
+            appendLocked(frames, trim, family, deviceId, origin)
+        }
+    }
+
+    private fun appendLocked(
+        frames: List<ByteArray>,
+        trim: Long,
+        family: DeviceFamily,
+        deviceId: String,
+        origin: String,
+    ): AppendResult {
         if (frames.isEmpty()) return AppendResult(ok = true, written = false)
 
         val f = file
@@ -64,7 +108,7 @@ class RawHistoryArchive(
 
         // Build the new JSONL lines (each newline-terminated). The version that drives floor-aware
         // retention (#344) is re-derived per line from the stored frame inside [evictLines].
-        val newLines = frames.map { frame -> encodeLine(now, trim, familyTag, frame) + "\n" }
+        val newLines = frames.map { frame -> encodeLine(now, trim, familyTag, deviceId, origin, frame) + "\n" }
         val incomingBytes = newLines.sumOf { it.toByteArray(Charsets.UTF_8).size.toLong() }
 
         // Fast path: it all fits — plain append, fsync BEFORE returning (the point of the archive).
@@ -101,13 +145,37 @@ class RawHistoryArchive(
         return AppendResult(ok = true, written = true)
     }
 
-    private fun encodeLine(capturedAtMs: Long, trim: Long, familyTag: String, frame: ByteArray): String =
+    private fun encodeLine(
+        capturedAtMs: Long,
+        trim: Long,
+        familyTag: String,
+        deviceId: String,
+        origin: String,
+        frame: ByteArray,
+    ): String =
         buildString {
             append("{\"capturedAtMs\":").append(capturedAtMs)
             append(",\"trim\":").append(trim)
             append(",\"family\":\"").append(familyTag).append('"')
+            append(",\"deviceId\":\"").append(escapeJsonString(deviceId)).append('"')
+            append(",\"origin\":\"").append(escapeJsonString(origin)).append('"')
             append(",\"frameHex\":\"").append(frame.toHex()).append("\"}")
         }
+
+    private fun escapeJsonString(value: String): String = buildString {
+        for (char in value) {
+            when (char) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                else -> if (char < ' ') append("\\u%04x".format(char.code)) else append(char)
+            }
+        }
+    }
 
     private fun familyTag(family: DeviceFamily): String =
         if (family == DeviceFamily.WHOOP5) "whoop5" else "whoop4"
@@ -119,10 +187,9 @@ class RawHistoryArchive(
      * [append] writes. Malformed lines are skipped; an absent/empty file yields []. Mirrors the macOS
      * RawHistoryArchive.readAll (#151).
      */
-    fun readAll(): List<Pair<ByteArray, DeviceFamily>> {
+    fun readAll(): List<ArchivedFrame> = synchronized(ARCHIVE_FILE_LOCK) {
         val f = file
-        if (!f.exists()) return emptyList()
-        return f.readLines().mapNotNull { parseArchiveLine(it) }
+        if (!f.exists()) emptyList() else f.readLines().mapNotNull { parseArchiveLine(it) }
     }
 
     /**
@@ -135,28 +202,75 @@ class RawHistoryArchive(
      * gate un-advanced so these records (whose only surviving copy is this archive) retry next launch.
      * Returns the rows recovered (for logging). Port of the macOS replay + BLEManager gate (#151, #152).
      */
-    suspend fun replayIfNeeded(repository: WhoopRepository, deviceId: String, appVersion: String): Int {
+    suspend fun replayIfNeeded(repository: WhoopRepository, appVersion: String): Int = withReplayPaused {
         val prefs = context.getSharedPreferences(REPLAY_PREFS, Context.MODE_PRIVATE)
-        if (prefs.getString(KEY_REPLAYED_APP_VERSION, null) == appVersion) return 0
-        val archived = readAll()
+        if (prefs.getString(KEY_REPLAYED_APP_VERSION, null) == appVersion) return@withReplayPaused 0
+        val archived = replayBatches(readAll())
         var rows = 0
-        for (family in archived.map { it.second }.toSet()) {
-            val frames = archived.filter { it.second == family }.map { it.first }
+        for (batch in archived) {
             // type-47 records carry their own real-unix ts (clock offset ignored), so an identity clock
             // ref is correct here — the same fallback the Backfiller uses when clockRef is nil.
-            val decoded = extractHistoricalStreams(frames, 0, 0, family)
+            val decoded = extractHistoricalStreams(batch.frames, 0, 0, batch.family)
             // Count rows ACTUALLY inserted, not decoded: under the per-app-version gate the archive
             // replays every release, and dedupe makes those re-runs insert 0 — counting decoded rows
             // would log a false "retro-decoded N" success on every update. (#152)
             rows += try {
-                repository.insert(decoded, deviceId).gravity
+                repository.insert(decoded, batch.deviceId, batch.origin ?: com.noop.data.DataOrigin.UNKNOWN).gravity
             } catch (t: Throwable) {
                 // Do NOT advance the gate — retry the whole replay next launch (inserts are idempotent).
-                return rows
+                return@withReplayPaused rows
             }
         }
         prefs.edit().putString(KEY_REPLAYED_APP_VERSION, appVersion).apply()
-        return rows
+        rows
+    }
+
+    suspend fun <T> withReplayPaused(block: suspend () -> T): T {
+        REPLAY_LOCK.lock()
+        return try { block() } finally { REPLAY_LOCK.unlock() }
+    }
+
+    /** Quiesces in-flight backfill commits while a device's rows and raw archive are deleted. */
+    suspend fun <T> withBackfillPaused(block: suspend () -> T): T {
+        BACKFILL_LOCK.lock()
+        return try { block() } finally { BACKFILL_LOCK.unlock() }
+    }
+
+    fun isDeviceRemoved(deviceId: String): Boolean = synchronized(ARCHIVE_FILE_LOCK) {
+        deviceId in REMOVED_DEVICE_IDS
+    }
+
+    /** Atomically removes only lines tagged with [deviceId], preserving other and legacy lines. */
+    fun remove(deviceId: String): Int = synchronized(ARCHIVE_FILE_LOCK) {
+        val f = file
+        if (!f.exists()) {
+            tombstoneDevice(deviceId, REMOVED_DEVICE_IDS)
+            return@synchronized 0
+        }
+        val lines = f.readLines()
+        val kept = linesAfterRemoval(lines, deviceId)
+        val removed = lines.size - kept.size
+        if (removed == 0) {
+            tombstoneDevice(deviceId, REMOVED_DEVICE_IDS)
+            return@synchronized 0
+        }
+        val tmp = File(context.filesDir, "$REJECTED_ARCHIVE_FILE.tmp")
+        FileOutputStream(tmp).use { out ->
+            if (kept.isNotEmpty()) out.write((kept.joinToString("\n") + "\n").toByteArray(Charsets.UTF_8))
+            out.flush()
+            out.fd.sync()
+        }
+        if (!tmp.renameTo(f)) {
+            tmp.delete()
+            throw java.io.IOException("reject-archive device removal failed (rename)")
+        }
+        tombstoneDevice(deviceId, REMOVED_DEVICE_IDS)
+        removed
+    }
+
+    /** A later deliberate activation starts a fresh provenance lifetime for this device. */
+    fun allowDevice(deviceId: String) = synchronized(ARCHIVE_FILE_LOCK) {
+        clearDeviceTombstone(deviceId, REMOVED_DEVICE_IDS)
     }
 
     companion object {
@@ -199,8 +313,8 @@ class RawHistoryArchive(
          */
         private fun lineVersionKey(line: String): VersionKey? {
             val parsed = parseArchiveLine(line) ?: return null
-            val tag = if (parsed.second == DeviceFamily.WHOOP5) "whoop5" else "whoop4"
-            return VersionKey(tag, versionByte(parsed.first, parsed.second))
+            val tag = if (parsed.family == DeviceFamily.WHOOP5) "whoop5" else "whoop4"
+            return VersionKey(tag, versionByte(parsed.frame, parsed.family))
         }
 
         /**
@@ -240,14 +354,41 @@ class RawHistoryArchive(
         const val REPLAY_PREFS = "noop_reject_replay"
         const val KEY_REPLAYED_APP_VERSION = "replayed_app_version"
 
+        internal val ARCHIVE_FILE_LOCK = Any()
+        private val REMOVED_DEVICE_IDS = HashSet<String>()
+        private val REPLAY_LOCK = Mutex()
+        private val BACKFILL_LOCK = Mutex()
+
+        fun canAppendForDevice(deviceId: String, currentDeviceId: String, removedDeviceIds: Set<String>): Boolean =
+            deviceId == currentDeviceId && deviceId !in removedDeviceIds
+
+        fun tombstoneDevice(deviceId: String, removedDeviceIds: MutableSet<String>) {
+            removedDeviceIds.add(deviceId)
+        }
+
+        fun clearDeviceTombstone(deviceId: String, removedDeviceIds: MutableSet<String>) {
+            removedDeviceIds.remove(deviceId)
+        }
+
+        /** Legacy rows have no deviceId and are deliberately excluded from replay. */
+        fun replayBatches(lines: List<ArchivedFrame>): List<ReplayBatch> =
+            lines.filter { it.deviceId != null }
+                .groupBy { Triple(it.deviceId!!, it.family, it.origin) }
+                .map { (key, frames) -> ReplayBatch(key.first, key.second, frames.map { it.frame }, key.third) }
+
+        /** Keep other-device, malformed, and legacy lines when removing one known owner. */
+        fun linesAfterRemoval(lines: List<String>, deviceId: String): List<String> =
+            lines.filter { parseArchiveLine(it)?.deviceId != deviceId }
+
         /**
-         * Parse one archive JSONL line to (frame, family); null if malformed. Pure (no I/O) so the
-         * read-back is unit-testable. Hand-parsed to match the hand-built [encodeLine] writer — the only
-         * dynamic fields are `family` and the [0-9a-f] `frameHex`.
+         * Parse one archive JSONL line; null if malformed. A missing `deviceId` is a valid legacy row,
+         * but [replayBatches] deliberately never assigns it to a device. Pure (no I/O) and unit-testable.
          */
-        fun parseArchiveLine(line: String): Pair<ByteArray, DeviceFamily>? {
+        fun parseArchiveLine(line: String): ArchivedFrame? {
             val fam = jsonString(line, "family") ?: return null
             val hex = jsonString(line, "frameHex") ?: return null
+            val deviceId = jsonString(line, "deviceId")
+            val origin = jsonString(line, "origin")
             val family = if (fam == "whoop5") DeviceFamily.WHOOP5 else DeviceFamily.WHOOP4
             if (hex.length % 2 != 0) return null
             val bytes = try {
@@ -255,15 +396,36 @@ class RawHistoryArchive(
                     ((hex[it * 2].digitToInt(16) shl 4) or hex[it * 2 + 1].digitToInt(16)).toByte()
                 }
             } catch (e: IllegalArgumentException) { return null }
-            return bytes to family
+            return ArchivedFrame(bytes, family, deviceId, origin)
         }
 
         private fun jsonString(line: String, key: String): String? {
             val marker = "\"$key\":\""
-            val i = line.indexOf(marker); if (i < 0) return null
-            val start = i + marker.length
-            val end = line.indexOf('"', start); if (end < 0) return null
-            return line.substring(start, end)
+            val markerIndex = line.indexOf(marker); if (markerIndex < 0) return null
+            val start = markerIndex + marker.length
+            val result = StringBuilder()
+            var i = start
+            while (i < line.length) {
+                val char = line[i++]
+                if (char == '"') return result.toString()
+                if (char != '\\') { result.append(char); continue }
+                if (i >= line.length) return null
+                when (val escaped = line[i++]) {
+                    '"', '\\', '/' -> result.append(escaped)
+                    'b' -> result.append('\b')
+                    'f' -> result.append('\u000C')
+                    'n' -> result.append('\n')
+                    'r' -> result.append('\r')
+                    't' -> result.append('\t')
+                    'u' -> {
+                        if (i + 4 > line.length) return null
+                        val code = line.substring(i, i + 4).toIntOrNull(16) ?: return null
+                        result.append(code.toChar()); i += 4
+                    }
+                    else -> return null
+                }
+            }
+            return null
         }
     }
 }

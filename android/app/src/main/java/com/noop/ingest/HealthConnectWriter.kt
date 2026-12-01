@@ -19,6 +19,7 @@ import androidx.health.connect.client.units.Energy
 import androidx.health.connect.client.units.Length
 import androidx.health.connect.client.units.Percentage
 import com.noop.data.WhoopRepository
+import com.noop.data.DataOrigin
 import com.noop.data.WorkoutRow
 import com.noop.ui.NoopPrefs
 import java.time.Instant
@@ -28,20 +29,34 @@ import java.time.ZoneId
 import kotlin.reflect.KClass
 
 /**
- * OPT-IN writeback: pushes NOOP's on-device computed nightly metrics (resting HR, HRV RMSSD, sleep
- * SpO2, respiratory rate) INTO Health Connect, so other apps can see what the strap measured.
+ * OPT-IN writeback: publishes only values whose persisted lineage proves local BLE sensor acquisition.
  * Inverse of [HealthConnectImporter]; default OFF (NoopPrefs.hcWriteback), toggled in Data Sources.
  *
  * Two deliberate scope limits:
- *  - **Computed days only** (`repo.days(computedDeviceId)`) — never imported ones. Echoing imported
- *    WHOOP-export or Health-Connect-sourced rows back into HC would duplicate another app's data
- *    (or loop our own import). What NOOP computed from the strap is genuinely ours to contribute.
- *  - **Idempotent by clientRecordId** (`noop-<metric>-<day>`): Health Connect does NOT auto-dedupe
+ *  - **Verified local lineage only**. Null/legacy, imported, and unknown values are omitted.
+ *  - **Single active source**: each call exports only the explicitly captured active device. Non-legacy
+ *    owner identities are isolated; the legacy `my-whoop` owner retains its original IDs so existing
+ *    records continue to upsert in place.
+ *  - **Idempotent by clientRecordId**: Health Connect does NOT auto-dedupe
  *    on re-insert the way HealthKit does — without a client id every 15-min recompute would stack
  *    duplicates. With it, HC upserts: same id + higher [Metadata.clientRecordVersion] replaces, so
  *    we stamp the version with the write time and the latest computation always wins.
  */
 object HealthConnectWriter {
+
+    internal fun isVerifiedSensorOrigin(origin: String?): Boolean = origin == DataOrigin.LOCAL_SENSOR
+
+    internal fun exportableDailyInput(d: com.noop.data.DailyMetric) = HealthExportPlan.DayInput(
+        d.day,
+        d.steps?.takeIf { isVerifiedSensorOrigin(d.stepsOrigin) },
+        d.activeKcalEst?.takeIf { isVerifiedSensorOrigin(d.activeKcalEstOrigin) },
+    )
+
+    internal fun exportableHeartRate(rows: List<com.noop.data.HrSample>): List<HealthExportPlan.HrPoint> =
+        rows.filter { isVerifiedSensorOrigin(it.origin) }.map { HealthExportPlan.HrPoint(it.ts, it.bpm) }
+
+    internal fun nextHeartRateFrontier(current: Long, planned: Long, newestScanned: Long): Long =
+        maxOf(current, planned, newestScanned)
 
     /** How far back to write. Recomputation only ever touches recent nights; 60 days is generous. */
     private const val WINDOW_DAYS = 60L
@@ -67,7 +82,8 @@ object HealthConnectWriter {
      * 0 when HC is unavailable / nothing computed yet. Assumes [PERMISSIONS] are granted (HC
      * throws SecurityException otherwise — callers wrap in runCatching).
      */
-    suspend fun write(context: Context, repo: WhoopRepository, deviceId: String = "my-whoop"): Int {
+    suspend fun write(context: Context, repo: WhoopRepository, deviceId: String): Int {
+        if (!NoopPrefs.hcWriteback(context)) return 0
         if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) return 0
         val client = HealthConnectClient.getOrCreate(context)
 
@@ -88,28 +104,28 @@ object HealthConnectWriter {
             val instant: Instant = time.toInstant()
             val offset = time.offset
 
-            d.restingHr?.let {
+            d.restingHr?.takeIf { isVerifiedSensorOrigin(d.restingHrOrigin) }?.let {
                 records.add(RestingHeartRateRecord(
                     time = instant, zoneOffset = offset, beatsPerMinute = it.toLong(),
-                    metadata = meta("rhr", d.day, version),
+                    metadata = meta(deviceId, "rhr", d.day, version),
                 ))
             }
-            d.avgHrv?.let {
+            d.avgHrv?.takeIf { isVerifiedSensorOrigin(d.avgHrvOrigin) }?.let {
                 records.add(HeartRateVariabilityRmssdRecord(
                     time = instant, zoneOffset = offset, heartRateVariabilityMillis = it,
-                    metadata = meta("hrv", d.day, version),
+                    metadata = meta(deviceId, "hrv", d.day, version),
                 ))
             }
-            d.spo2Pct?.let {
+            d.spo2Pct?.takeIf { isVerifiedSensorOrigin(d.spo2PctOrigin) }?.let {
                 records.add(OxygenSaturationRecord(
                     time = instant, zoneOffset = offset, percentage = Percentage(it),
-                    metadata = meta("spo2", d.day, version),
+                    metadata = meta(deviceId, "spo2", d.day, version),
                 ))
             }
-            d.respRateBpm?.let {
+            d.respRateBpm?.takeIf { isVerifiedSensorOrigin(d.respRateBpmOrigin) }?.let {
                 records.add(RespiratoryRateRecord(
                     time = instant, zoneOffset = offset, rate = it,
-                    metadata = meta("resp", d.day, version),
+                    metadata = meta(deviceId, "resp", d.day, version),
                 ))
             }
         }
@@ -120,7 +136,7 @@ object HealthConnectWriter {
         // all-or-nothing per call.
         val aggRecords = ArrayList<Record>()
         val aggs = HealthExportPlan.dailyAggregates(
-            days.map { HealthExportPlan.DayInput(it.day, it.steps, it.activeKcalEst) },
+            days.map(::exportableDailyInput),
         ) { day ->
             val date = runCatching { LocalDate.parse(day) }.getOrNull() ?: return@dailyAggregates null
             val s = date.atStartOfDay(zone).toEpochSecond()
@@ -137,14 +153,14 @@ object HealthConnectWriter {
                 aggRecords.add(ActiveCaloriesBurnedRecord(
                     startTime = start, startZoneOffset = offStart, endTime = end, endZoneOffset = offEnd,
                     energy = Energy.kilocalories(it),
-                    metadata = meta("energy", a.day, version),
+                    metadata = meta(deviceId, "energy", a.day, version),
                 ))
             }
             a.steps?.let {
                 aggRecords.add(StepsRecord(
                     startTime = start, startZoneOffset = offStart, endTime = end, endZoneOffset = offEnd,
                     count = it,
-                    metadata = meta("steps", a.day, version),
+                    metadata = meta(deviceId, "steps", a.day, version),
                 ))
             }
         }
@@ -152,26 +168,39 @@ object HealthConnectWriter {
         // Each export concern inserts independently (own runCatching) so a failure in one — e.g. a
         // revoked per-type WRITE permission — can't suppress the others.
         var total = 0
-        if (records.isNotEmpty()) {
+        if (records.isNotEmpty() && NoopPrefs.hcWriteback(context)) {
             total += runCatching { client.insertRecords(records); records.size }.getOrDefault(0)
         }
-        if (aggRecords.isNotEmpty()) {
+        if (aggRecords.isNotEmpty() && NoopPrefs.hcWriteback(context)) {
             total += runCatching { client.insertRecords(aggRecords); aggRecords.size }.getOrDefault(0)
         }
-        total += runCatching { writeHeartRate(client, context, repo, deviceId, version) }.getOrDefault(0)
-        total += runCatching { writeSleep(client, repo, deviceId) }.getOrDefault(0)
+        if (NoopPrefs.hcWriteback(context)) {
+            total += runCatching { writeHeartRate(client, context, repo, deviceId, version) }.getOrDefault(0)
+        }
+        if (NoopPrefs.hcWriteback(context)) {
+            total += runCatching { writeSleep(context, client, repo, deviceId) }.getOrDefault(0)
+        }
         return total
     }
 
-    private fun meta(metric: String, day: String, version: Long) = Metadata(
-        clientRecordId = "noop-$metric-$day",
+    private fun meta(ownerId: String, metric: String, day: String, version: Long) = Metadata(
+        clientRecordId = HealthExportPlan.clientRecordId(ownerId, "$metric-$day"),
         clientRecordVersion = version,
     )
 
     /** Health Connect caps records per insert call; insert in batches to stay well under it. */
-    private suspend fun insertChunked(client: HealthConnectClient, records: List<Record>, batch: Int = 1000): Int {
+    private suspend fun insertChunked(
+        context: Context,
+        client: HealthConnectClient,
+        records: List<Record>,
+        batch: Int = 1000,
+    ): Int {
         var n = 0
-        records.chunked(batch).forEach { client.insertRecords(it); n += it.size }
+        for (chunk in records.chunked(batch)) {
+            if (!NoopPrefs.hcWriteback(context)) break
+            client.insertRecords(chunk)
+            n += chunk.size
+        }
         return n
     }
 
@@ -185,11 +214,18 @@ object HealthConnectWriter {
     private suspend fun writeHeartRate(client: HealthConnectClient, context: Context, repo: WhoopRepository, deviceId: String, version: Long): Int {
         val now = System.currentTimeMillis() / 1000
         val floor = now - WINDOW_DAYS * 86_400
-        val frontier = maxOf(NoopPrefs.hcHrFrontier(context), floor)
+        val frontier = maxOf(NoopPrefs.hcHrFrontier(context, deviceId), floor)
 
-        val samples = repo.hrSamples(deviceId, from = frontier + 1, to = now, limit = 200_000)
-            .map { HealthExportPlan.HrPoint(it.ts, it.bpm) }
-        if (samples.isEmpty()) return 0
+        val scanned = repo.hrSamples(deviceId, from = frontier + 1, to = now, limit = 200_000)
+        val newestScanned = scanned.maxOfOrNull { it.ts } ?: frontier
+        val samples = exportableHeartRate(scanned)
+        if (samples.isEmpty()) {
+            // Unknown/imported rows still move the scan cursor; otherwise they would be re-read forever
+            // and could delay later verified BLE rows beyond the bounded query window.
+            val next = nextHeartRateFrontier(frontier, frontier, newestScanned)
+            if (next > frontier) NoopPrefs.setHcHrFrontier(context, deviceId, next)
+            return 0
+        }
 
         // Workout + sleep windows where the full-resolution series matters; everything else decimates.
         val windows = buildList {
@@ -197,9 +233,10 @@ object HealthConnectWriter {
             repo.sleepSessions(deviceId, frontier, now).forEach { add(HealthExportPlan.Window(it.startTs, it.endTs)) }
         }
 
-        val plan = HealthExportPlan.heartRate(samples, windows, frontier)
+        val plan = HealthExportPlan.heartRate(samples, windows, frontier, ownerId = deviceId)
         if (plan.chunks.isEmpty()) {
-            if (plan.newFrontierSec > frontier) NoopPrefs.setHcHrFrontier(context, plan.newFrontierSec)
+            val next = nextHeartRateFrontier(frontier, plan.newFrontierSec, newestScanned)
+            if (next > frontier) NoopPrefs.setHcHrFrontier(context, deviceId, next)
             return 0
         }
 
@@ -218,24 +255,23 @@ object HealthConnectWriter {
                 metadata = Metadata(clientRecordId = c.clientId, clientRecordVersion = version),
             )
         }
-        val n = insertChunked(client, records)
-        NoopPrefs.setHcHrFrontier(context, plan.newFrontierSec)
+        val n = insertChunked(context, client, records)
+        if (n < records.size) return n // opt-in was revoked during batching; retain the old frontier
+        NoopPrefs.setHcHrFrontier(context, deviceId, nextHeartRateFrontier(frontier, plan.newFrontierSec, newestScanned))
         return n
     }
 
     /**
      * #528 — export finalized sleep sessions as a session + AWAKE/SLEEPING stages (no deep/REM/light
      * split yet — only the validated asleep-vs-awake distinction is shared so we don't over-claim the
-     * stager's precision). Uses the MERGED view (imported wins, on-device-computed gap-fills) so a
-     * strap-only user's locally-computed nights (stored under the "-noop" computed id) are included.
+     * stager's precision). Export only locally computed sessions from this device. The merged sleep
+     * view includes imported sessions, including Health Connect records owned by other apps.
      * The clientRecordId keys off the immutable detected startTs so a re-write upserts in place.
      */
-    private suspend fun writeSleep(client: HealthConnectClient, repo: WhoopRepository, deviceId: String): Int {
+    private suspend fun writeSleep(context: Context, client: HealthConnectClient, repo: WhoopRepository, deviceId: String): Int {
         val now = System.currentTimeMillis() / 1000
         val floor = now - WINDOW_DAYS * 86_400
-        val sessions = repo.sleepSessionsMerged(deviceId, from = floor, to = now)
-            .map { HealthExportPlan.SleepInput(it.startTs, it.endTs, it.stagesJSON) }
-        val plans = HealthExportPlan.sleepSessions(sessions, now)
+        val plans = planComputedSleepWriteback(repo, deviceId, from = floor, to = now)
         if (plans.isEmpty()) return 0
 
         val zone = ZoneId.systemDefault()
@@ -257,7 +293,20 @@ object HealthConnectWriter {
                 metadata = Metadata(clientRecordId = p.clientId, clientRecordVersion = p.endSec),
             )
         }
-        return insertChunked(client, records)
+        return insertChunked(context, client, records)
+    }
+
+    /** The exact computed namespace excludes imported and legacy-device sessions from writeback. */
+    internal suspend fun planComputedSleepWriteback(
+        repo: WhoopRepository,
+        deviceId: String,
+        from: Long,
+        to: Long,
+    ): List<HealthExportPlan.SleepPlan> {
+        val sessions = repo.sleepSessions(repo.computedDeviceId(deviceId), from = from, to = to)
+            .filter { isVerifiedSensorOrigin(it.origin) }
+            .map { HealthExportPlan.SleepInput(it.startTs, it.endTs, it.stagesJSON) }
+        return HealthExportPlan.sleepSessions(sessions, to, ownerId = deviceId)
     }
 
     // --- Workout (ExerciseSession) writeback (GPS workouts, v1.71) ---
@@ -269,7 +318,7 @@ object HealthConnectWriter {
     )
 
     /** Pure: build the records for one workout (testable without a client). */
-    fun buildExerciseRecords(row: WorkoutRow, exerciseType: Int): List<Record> {
+    fun buildExerciseRecords(row: WorkoutRow, exerciseType: Int, ownerId: String): List<Record> {
         val start = Instant.ofEpochSecond(row.startTs)
         val end = Instant.ofEpochSecond(row.endTs)
         val offset = ZoneId.systemDefault().rules.getOffset(start)
@@ -278,7 +327,7 @@ object HealthConnectWriter {
             ExerciseSessionRecord(
                 startTime = start, startZoneOffset = offset, endTime = end, endZoneOffset = offset,
                 exerciseType = exerciseType, title = row.sport,
-                metadata = Metadata(clientRecordId = "noop-workout-${row.startTs}", clientRecordVersion = row.endTs),
+                metadata = Metadata(clientRecordId = HealthExportPlan.clientRecordId(ownerId, "workout-${row.startTs}"), clientRecordVersion = row.endTs),
             ),
         )
         row.distanceM?.let {
@@ -286,7 +335,7 @@ object HealthConnectWriter {
                 DistanceRecord(
                     startTime = start, startZoneOffset = offset, endTime = end, endZoneOffset = offset,
                     distance = Length.meters(it),
-                    metadata = Metadata(clientRecordId = "noop-workout-dist-${row.startTs}", clientRecordVersion = row.endTs),
+                    metadata = Metadata(clientRecordId = HealthExportPlan.clientRecordId(ownerId, "workout-dist-${row.startTs}"), clientRecordVersion = row.endTs),
                 ),
             )
         }
@@ -294,9 +343,11 @@ object HealthConnectWriter {
     }
 
     /** Insert one workout's records into Health Connect. Opt-in caller; wrap in runCatching. */
-    suspend fun writeExercise(context: Context, row: WorkoutRow, exerciseType: Int): Int {
+    suspend fun writeExercise(context: Context, row: WorkoutRow, exerciseType: Int, ownerId: String): Int {
+        if (!NoopPrefs.hcWriteback(context)) return 0
         if (HealthConnectClient.getSdkStatus(context) != HealthConnectClient.SDK_AVAILABLE) return 0
-        val recs = buildExerciseRecords(row, exerciseType)
+        val recs = buildExerciseRecords(row, exerciseType, ownerId)
+        if (!NoopPrefs.hcWriteback(context)) return 0
         HealthConnectClient.getOrCreate(context).insertRecords(recs)
         return recs.size
     }

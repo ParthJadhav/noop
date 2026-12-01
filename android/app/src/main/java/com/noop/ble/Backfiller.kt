@@ -13,6 +13,41 @@ import com.noop.protocol.extractHistoricalStreams
 import com.noop.protocol.rejectedHistoricalRecords
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
+
+/** Immutable identity captured for one history offload; [connectionToken] is its physical GATT. */
+data class BackfillSession(
+    val nonce: Long,
+    val ownerId: String,
+    val family: DeviceFamily,
+    val connectionToken: Any,
+)
+
+/** Run one suspending persistence step only for the captured session, checking again on resume. */
+internal object BackfillSessionCommit {
+    suspend fun <T : Any> afterSuspension(
+        session: BackfillSession,
+        isCurrent: (BackfillSession) -> Boolean,
+        operation: suspend () -> T,
+    ): T? {
+        if (!isCurrent(session)) return null
+        val result = operation()
+        return result.takeIf { isCurrent(session) }
+    }
+}
+
+/** Ensure a deferred HISTORY_END ACK still targets the exact physical/session owner. */
+internal object BackfillAckTarget {
+    fun accepts(
+        session: BackfillSession,
+        sessionIsCurrent: Boolean,
+        activeGatt: Any?,
+        activeOwnerId: String?,
+        activeFamily: DeviceFamily?,
+    ): Boolean = sessionIsCurrent && session.connectionToken === activeGatt &&
+        session.ownerId == activeOwnerId && session.family == activeFamily
+}
 
 /**
  * Historical-offload state machine (idle / backfilling).
@@ -48,9 +83,7 @@ import kotlinx.coroutines.sync.withLock
  */
 class Backfiller(
     private val repository: WhoopRepository,
-    /** The device id every offloaded row is stamped with (read at finishChunk). MUTABLE so a
-     *  WHOOP→WHOOP active-device switch re-points it via [WhoopBleClient.setActiveDeviceId] and the
-     *  next chunk attributes to the new id; the single-WHOOP path never reassigns it ("my-whoop"). */
+    /** Default owner for the next backfill session; in-flight sessions use their immutable owner. */
     var deviceId: String,
     private val cursorStore: TrimCursorStore,
     /**
@@ -58,7 +91,7 @@ class Backfiller(
      * end_data, persisted as the `strap_trim` cursor) and the verbatim 8-byte `end_data` (the raw
      * HISTORY_END metadata.data[10:18]) the high-freq-sync ack form requires.
      */
-    private val ackTrim: (trim: Long, endData: ByteArray) -> Unit,
+    private val ackTrim: suspend (session: BackfillSession, trim: Long, endData: ByteArray) -> Boolean,
     /**
      * Fires after a chunk's decoded rows are durably committed AND acked — i.e. real new data just
      * landed. Lets the client schedule on-device scoring right away instead of leaving fresh history
@@ -88,7 +121,9 @@ class Backfiller(
      * invariant as a failed repository insert). The default keeps old behaviour for tests/callers that
      * do not wire an archive (no archive → nothing to preserve → proceed).
      */
-    private val rejectedSink: (frames: List<ByteArray>, trim: Long) -> Boolean = { _, _ -> true },
+    private val rejectedSink: (session: BackfillSession, frames: List<ByteArray>, trim: Long) -> Boolean = { _, _, _ -> true },
+    /** Fail-closed gate for stale chunks queued after a device's data was deleted. */
+    private val canPersistDevice: (deviceId: String) -> Boolean = { true },
     /**
      * The (device, wall) clock reference. type-47 records carry their OWN real unix timestamp so
      * the offset is a no-op for them; this is supplied only for the REALTIME_RAW_DATA fallback and
@@ -139,11 +174,10 @@ class Backfiller(
      * client init (before the family is known), so this is settable per-offload rather than a
      * constructor arg. Mirrors Swift `Backfiller.family` set in `begin(family:)`. (#78)
      */
-    private var family: DeviceFamily = DeviceFamily.WHOOP4
+    @Volatile private var family: DeviceFamily = DeviceFamily.WHOOP4
 
     /** True while a historical offload session is active. */
-    @Volatile
-    var isBackfilling = false
+    @Volatile var isBackfilling = false
         private set
 
     /** Serialises the suspend [ingest] calls so chunk boundaries are never crossed concurrently. */
@@ -232,6 +266,8 @@ class Backfiller(
      */
     var sessionDroppedImplausible = 0
         private set
+    private val nextSessionNonce = AtomicLong(0L)
+    @Volatile private var activeSession: BackfillSession? = null
 
     /**
      * Called by [WhoopBleClient] when the strap signals a historical offload is beginning.
@@ -239,9 +275,19 @@ class Backfiller(
      * HISTORY_START then repeated HISTORY_ENDs, so we must accumulate from the outset.
      * Port of Swift `begin()`.
      */
-    fun begin(family: DeviceFamily = DeviceFamily.WHOOP4) {
+    fun begin(
+        family: DeviceFamily = DeviceFamily.WHOOP4,
+        ownerId: String = deviceId,
+        connectionToken: Any = this,
+    ): BackfillSession {
+        val session = BackfillSession(nextSessionNonce.incrementAndGet(), ownerId, family, connectionToken)
         this.family = family
-        isBackfilling = true
+        synchronized(chunkLock) {
+            activeSession = session
+            isBackfilling = true
+            chunk.clear()
+            chunkOpen = true
+        }
         sessionRowsPersisted = 0
         sessionMotionRows = 0
         sessionSkinTempRows = 0
@@ -257,35 +303,72 @@ class Backfiller(
         // re-publishes them as soon as the range reply arrives).
         sessionOldestUnix = null
         sessionNewestUnix = null
+        return session
+    }
+
+    /** Invalidate a session before a source/owner changes; any suspended chunk will fail its next check. */
+    fun invalidateSession() {
         synchronized(chunkLock) {
+            activeSession = null
+            isBackfilling = false
             chunk.clear()
-            chunkOpen = true
+            chunkOpen = false
         }
     }
+
+    fun sessionForAcquisition(
+        ownerId: String,
+        sourceFamily: DeviceFamily,
+        connectionToken: Any,
+    ): BackfillSession? = activeSession?.takeIf {
+        isBackfilling && BackfillAcquisitionGuard.accepts(
+            callbackGattIsCurrent = true,
+            callbackOwnerId = ownerId,
+            callbackFamily = sourceFamily,
+            callbackGattToken = connectionToken,
+            sessionOwnerId = it.ownerId,
+            sessionFamily = it.family,
+            sessionGattToken = it.connectionToken,
+        )
+    }
+
+    fun isSessionCurrent(session: BackfillSession, acquisitionIsCurrent: () -> Boolean = { true }): Boolean =
+        activeSession === session && isBackfilling && acquisitionIsCurrent()
 
     /**
      * Feed one complete (reassembled) BLE frame into the state machine. Suspends while a chunk is
      * persisted so chunk boundaries are never crossed concurrently. Port of Swift `ingest(_:)`.
      */
-    suspend fun ingest(frame: ByteArray) {
+    suspend fun ingest(
+        frame: ByteArray,
+        session: BackfillSession,
+        acquisitionIsCurrent: () -> Boolean = { true },
+    ) {
         mutex.withLock {
-            when (val meta = classifyHistoricalMeta(Framing.parseFrame(frame, family))) {
+            if (!isSessionCurrent(session, acquisitionIsCurrent)) return@withLock
+            when (val meta = classifyHistoricalMeta(Framing.parseFrame(frame, session.family))) {
                 is HistoricalMeta.Start -> {
-                    isBackfilling = true
                     synchronized(chunkLock) {
-                        chunk.clear()
-                        chunkOpen = true
+                        if (activeSession === session && acquisitionIsCurrent()) {
+                            isBackfilling = true
+                            chunk.clear()
+                            chunkOpen = true
+                        }
                     }
                 }
-                is HistoricalMeta.End -> finishChunk(meta.unix, meta.trim, frame)
+                is HistoricalMeta.End -> finishChunk(meta.unix, meta.trim, frame, session, acquisitionIsCurrent)
                 is HistoricalMeta.Complete -> {
-                    isBackfilling = false
                     synchronized(chunkLock) {
-                        chunk.clear()
-                        chunkOpen = false
+                        if (activeSession === session && acquisitionIsCurrent()) {
+                            isBackfilling = false
+                            chunk.clear()
+                            chunkOpen = false
+                        }
                     }
                 }
-                is HistoricalMeta.Other -> synchronized(chunkLock) { if (chunkOpen) chunk.add(frame) }
+                is HistoricalMeta.Other -> synchronized(chunkLock) {
+                    if (activeSession === session && acquisitionIsCurrent() && chunkOpen) chunk.add(frame)
+                }
             }
         }
     }
@@ -298,8 +381,15 @@ class Backfiller(
      * We snapshot+clear the accumulated frames but leave [chunkOpen] TRUE so the records following
      * this END become the next chunk. An END with no records is still acked (advances the trim).
      */
-    private suspend fun finishChunk(unix: Long, trim: Long, endFrame: ByteArray) {
-        val endData = endData(endFrame, family) ?: return
+    private suspend fun finishChunk(
+        unix: Long,
+        trim: Long,
+        endFrame: ByteArray,
+        session: BackfillSession,
+        acquisitionIsCurrent: () -> Boolean,
+    ) {
+        if (!isSessionCurrent(session, acquisitionIsCurrent)) return
+        val endData = endData(endFrame, session.family) ?: return
 
         // #773: corrupt future-RTC detection. A HISTORY_END carries the strap's own clock; a genuine offload
         // is always PAST-dated (it's banked history), so an end dated days into the future can only be a
@@ -316,6 +406,7 @@ class Backfiller(
         }
 
         val frames = synchronized(chunkLock) {
+            if (activeSession !== session || !acquisitionIsCurrent()) return
             val snapshot = ArrayList(chunk)
             chunk.clear() // next records accumulate into the next chunk
             snapshot
@@ -325,14 +416,14 @@ class Backfiller(
         if (frames.isNotEmpty()) {
             val ref = clockRef
             val decoded = extractHistoricalStreams(
-                frames, ref.device, ref.wall, family,
+                frames, ref.device, ref.wall, session.family,
                 sessionOldestUnix = sessionOldestUnix, sessionNewestUnix = sessionNewestUnix,
             )
             // Observability (PR #241): which historical layout does this strap emit? Only the unmapped/
             // reject path logged a version before, so a healthy sync never revealed v24/v25 (4.0) or
             // v18/v26 (5/MG). Sample the chunk's first genuine record (null ⇒ console/CRC-fail); log
             // each distinct layout once per session.
-            frames.firstNotNullOfOrNull { decodeHistorical(it, family)?.get("hist_version") as? Int }
+            frames.firstNotNullOfOrNull { decodeHistorical(it, session.family)?.get("hist_version") as? Int }
                 ?.let { v ->
                     if (loggedLayoutVersions.add(v)) {
                         log("Backfill: historical records use layout v$v")
@@ -341,7 +432,7 @@ class Backfiller(
                         // Gated zero-cost. Twin of the Swift Backfiller emit.
                         emitConnection {
                             val decodable = frames.any {
-                                val d = decodeHistorical(it, family)
+                                val d = decodeHistorical(it, session.family)
                                 d != null && (d.containsKey("heart_rate") || d.containsKey("gravity_x") ||
                                     d.containsKey("ppg_waveform"))
                             }
@@ -361,7 +452,7 @@ class Backfiller(
             if (spo2Dumped < com.noop.analytics.Spo2ReTrace.MAX_SAMPLES && connectionActive()) {
                 for (f in frames) {
                     if (spo2Dumped >= com.noop.analytics.Spo2ReTrace.MAX_SAMPLES) break
-                    val d = decodeHistorical(f, family) ?: continue
+                    val d = decodeHistorical(f, session.family) ?: continue
                     val unix = d["unix"] as? Int ?: continue
                     connectionLog(
                         com.noop.analytics.Spo2ReTrace.recordLine(
@@ -398,7 +489,7 @@ class Backfiller(
             // where one good row hid the losses). The rejects are archived durably AFTER the decoded
             // insert below but ALWAYS before the ack (#1006, Swift-order parity — see the archive block
             // for why insert goes first). The WHOOP4 happy path (zero rejects) is unchanged.
-            val rejected = rejectedHistoricalRecords(frames, family)
+            val rejected = rejectedHistoricalRecords(frames, session.family)
             // #77 family: decoded no rows AND no genuine rejects ⇒ pure console output. Tally it so a
             // completed-but-empty offload (strap not banking) is distinguishable from a caught-up sync.
             if (decoded.isEmpty && rejected.isEmpty()) onConsoleChunk()
@@ -423,8 +514,16 @@ class Backfiller(
             // the append-only #91/#30 archive, so the retry can't leave duplicate lines in the corpus
             // later firmware-layout mapping triangulates against. (The old archive-first order was a
             // port slip: no data loss either way, but the insert-failure retry archived twice.)
+            val targetDeviceId = session.ownerId
+            if (!canPersistDevice(targetDeviceId)) {
+                log("Backfill: discarded queued chunk for deleted device $targetDeviceId without ack")
+                return
+            }
             try {
-                val counts = repository.insert(decoded, deviceId)
+                val counts = BackfillSessionCommit.afterSuspension(
+                    session,
+                    { isSessionCurrent(it, acquisitionIsCurrent) },
+                ) { repository.insert(decoded, targetDeviceId, com.noop.data.DataOrigin.LOCAL_SENSOR) } ?: return
                 committed = decoded
                 // Success-side observability (#150): tally what actually persisted so the session can emit
                 // "persisted N rows (M with motion) across K night(s)" — the win-rate signal we never logged.
@@ -454,10 +553,11 @@ class Backfiller(
             // archive-full case, which returns true) — hold the cursor/ack so the strap re-sends the
             // chunk next offload. The decoded rows are already durable, so that re-send's insert is an
             // idempotent no-op while the archive retries. No data loss either way.
-            if (rejected.isNotEmpty() && !rejectedSink(rejected, trim)) {
+            if (rejected.isNotEmpty() && !rejectedSink(session, rejected, trim)) {
                 log("Backfill: rejected-frame archive failed (trim=$trim) — holding ack so the strap re-sends.")
                 return
             }
+            if (!isSessionCurrent(session, acquisitionIsCurrent)) return
         }
 
         // #150 / #783 / #1: trim=0xFFFFFFFF is the strap's "no valid flash cursor" sentinel. Its MEANING
@@ -482,8 +582,12 @@ class Backfiller(
         // Persist the trim cursor BEFORE acking (so a crash between persist and ack still resumes
         // from the right place). Stored via [TrimCursorStore] because the Room schema has no cursor
         // table — see the port FLAG. trim is a u32 carried as Long (unsigned-safe).
+        if (!isSessionCurrent(session, acquisitionIsCurrent)) return
         try {
-            cursorStore.set(STRAP_TRIM_CURSOR, trim)
+            BackfillSessionCommit.afterSuspension(
+                session,
+                { isSessionCurrent(it, acquisitionIsCurrent) },
+            ) { cursorStore.set(STRAP_TRIM_CURSOR, trim) } ?: return
         } catch (t: Throwable) {
             // Diag (#601 / #13): decoded rows are durable but the strap_trim cursor write failed. We return
             // WITHOUT acking, acking now would let the strap trim past records the cursor hasn't recorded, so
@@ -494,7 +598,8 @@ class Backfiller(
             return
         }
 
-        ackTrim(trim, endData)
+        if (!isSessionCurrent(session, acquisitionIsCurrent) || !ackTrim(session, trim, endData)) return
+        if (!isSessionCurrent(session, acquisitionIsCurrent)) return
         lastAckedTrim = trim   // #364: record the advanced cursor for the auto-continue spin-detector
         committed?.takeIf { !it.isEmpty }?.let(onChunkCommitted)
     }
@@ -504,11 +609,7 @@ class Backfiller(
      * WITHOUT acking — the open chunk was never durably committed. Port of Swift `timeoutFired()`.
      */
     fun timeoutFired() {
-        isBackfilling = false
-        synchronized(chunkLock) {
-            chunk.clear()
-            chunkOpen = false
-        }
+        invalidateSession()
     }
 
     companion object {
@@ -635,6 +736,12 @@ interface TrimCursorStore {
     suspend fun get(name: String): Long?
 }
 
+internal object CursorCommitResult {
+    fun requireDurable(committed: Boolean) {
+        if (!committed) throw IOException("Failed to durably commit backfill cursor")
+    }
+}
+
 /** Default [TrimCursorStore] backed by a private SharedPreferences file. */
 class PrefsTrimCursorStore(context: Context) : TrimCursorStore {
     private val prefs = context.applicationContext
@@ -642,7 +749,7 @@ class PrefsTrimCursorStore(context: Context) : TrimCursorStore {
 
     override suspend fun set(name: String, value: Long) {
         // commit() (synchronous) so durability is established before we ack the strap.
-        prefs.edit().putLong(name, value).commit()
+        CursorCommitResult.requireDurable(prefs.edit().putLong(name, value).commit())
     }
 
     override suspend fun get(name: String): Long? =

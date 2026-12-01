@@ -64,7 +64,7 @@ object BackupSettingsCodec {
     fun encode(values: Map<String, Any?>): String? {
         val obj = JSONObject()
         for ((key, kind) in WHITELIST) {
-            val coerced = coerce(values[key], kind) ?: continue
+            val coerced = coerce(values[key], key, kind) ?: continue
             obj.put(key, coerced)
         }
         return if (obj.length() == 0) null else obj.toString()
@@ -80,7 +80,7 @@ object BackupSettingsCodec {
         val out = LinkedHashMap<String, Any>()
         for ((key, kind) in WHITELIST) {
             if (!obj.has(key)) continue
-            coerce(obj.opt(key), kind)?.let { out[key] = it }
+            coerce(obj.opt(key), key, kind)?.let { out[key] = it }
         }
         return out
     }
@@ -90,8 +90,16 @@ object BackupSettingsCodec {
      * JSON booleans are not [Number]s on the JVM, so `true` can never become age 1 (the Apple side
      * refuses NSNumber-booleans explicitly for the same reason).
      */
-    private fun coerce(value: Any?, kind: Kind): Any? = when (kind) {
-        Kind.STRING -> value as? String
+    private fun coerce(value: Any?, key: String, kind: Kind): Any? = when (kind) {
+        Kind.STRING -> (value as? String)?.takeIf { valueString ->
+            when (key) {
+                "profile.sex" -> valueString in setOf("male", "female", "nonbinary")
+                "units.system" -> valueString in setOf("metric", "imperial")
+                "units.temperature" -> valueString in setOf("", "celsius", "fahrenheit")
+                "effort.scale" -> valueString in setOf("hundred", "whoop")
+                else -> true
+            }
+        }
         Kind.INT -> (value as? Number)?.toInt()
         Kind.DOUBLE -> (value as? Number)?.toDouble()
     }
@@ -137,7 +145,9 @@ object BackupSettingsBridge {
         val values = BackupSettingsCodec.decode(json)
         if (values.isEmpty()) return
 
-        ProfileStore.from(context).applyBackup(values)
+        if (!ProfileStore.from(context).applyBackup(values)) {
+            throw IllegalStateException("Could not durably save the restored profile settings.")
+        }
 
         val editor = NoopPrefs.of(context).edit()
         (values["units.system"] as? String)?.let { editor.putString(NoopPrefs.KEY_UNIT_SYSTEM, it) }
@@ -147,6 +157,8 @@ object BackupSettingsBridge {
             else editor.putString(NoopPrefs.KEY_TEMPERATURE_UNIT, raw)
         }
         (values["effort.scale"] as? String)?.let { editor.putString(UnitPrefs.KEY_EFFORT_SCALE, it) }
-        editor.apply()
+        if (!editor.commit()) {
+            throw IllegalStateException("Could not durably save the restored display settings.")
+        }
     }
 }

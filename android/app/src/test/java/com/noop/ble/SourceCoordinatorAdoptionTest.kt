@@ -69,15 +69,20 @@ class SourceCoordinatorAdoptionTest {
         override suspend fun deleteRespFor(deviceId: String) {}
         override suspend fun deleteGravityFor(deviceId: String) {}
         override suspend fun deleteStepsFor(deviceId: String) {}
+        override suspend fun deleteSleepStateSamplesFor(deviceId: String) {}
         override suspend fun deletePpgHrFor(deviceId: String) {}
         override suspend fun deleteEventsFor(deviceId: String) {}
         override suspend fun deleteBatteryFor(deviceId: String) {}
         override suspend fun deleteDailyMetricsFor(deviceId: String) {}
         override suspend fun deleteSleepSessionsFor(deviceId: String) {}
+        override suspend fun deleteDismissedSleepFor(deviceId: String) {}
         override suspend fun deleteJournalFor(deviceId: String) {}
         override suspend fun deleteWorkoutsFor(deviceId: String) {}
         override suspend fun deleteAppleDailyFor(deviceId: String) {}
         override suspend fun deleteMetricSeriesFor(deviceId: String) {}
+        override suspend fun deleteLabMarkersFor(deviceId: String) {}
+        override suspend fun deleteDismissedWorkoutsFor(deviceId: String) {}
+        override suspend fun deleteLiveSessionsFor(deviceId: String) {}
         override suspend fun deleteDayOwnershipFor(deviceId: String) {
             owners.entries.removeIf { it.value.deviceId == deviceId }
         }
@@ -103,7 +108,7 @@ class SourceCoordinatorAdoptionTest {
             context = null,                       // adoption path never reaches switchToStrap
             registry = registryWith(dao),
             repository = null,                    // same
-            liveSink = { _, _ -> },
+            liveSink = { _ -> },
             startWhoop = {},
             stopWhoop = {},
             scope = CoroutineScope(Dispatchers.Unconfined), // launch runs eagerly inside runBlocking
@@ -119,7 +124,7 @@ class SourceCoordinatorAdoptionTest {
         context = null,
         registry = registryWith(dao),
         repository = null,
-        liveSink = { _, _ -> },
+        liveSink = { _ -> },
         startWhoop = starts,
         stopWhoop = stops,
         scope = CoroutineScope(Dispatchers.Unconfined),
@@ -201,6 +206,34 @@ class SourceCoordinatorAdoptionTest {
         assertTrue(dao.devices.size == 1)
     }
 
+    @Test
+    fun nonWhoopSourceDoesNotReconcileBeforeTermsAcceptance() = runBlocking {
+        val dao = FakeRegistryDao().apply {
+            devices["polar-1"] = PairedDeviceRow(
+                id = "polar-1", brand = "Polar", model = "H10", nickname = null,
+                sourceKind = SourceKind.liveBLE.name, capabilities = "hr",
+                status = DeviceStatus.active.name, addedAt = 200, lastSeenAt = 200,
+                peripheralId = "AA:BB:CC:DD:EE:01",
+            )
+        }
+        var whoopStops = 0
+        val coordinator = SourceCoordinator(
+            context = null,
+            registry = registryWith(dao),
+            repository = null,
+            liveSink = { _ -> },
+            startWhoop = {},
+            stopWhoop = { whoopStops++ },
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            canRunNonWhoop = { false },
+        )
+
+        coordinator.start()
+        coordinator.onActiveDeviceChanged("polar-1")
+
+        assertEquals("pending terms must not tear down WHOOP or start a generic source", 0, whoopStops)
+    }
+
     // ── make-active adopt-in-place (#74 keep) ───────────────────────────────────
     // switchToWhoop: activating a WHOOP row that is the SAME physical strap already connected must NOT
     // churn the link (no stopWhoop/startWhoop) - a churn there would drop the kept live link and force a
@@ -257,5 +290,31 @@ class SourceCoordinatorAdoptionTest {
 
         assertEquals("a different WHOOP must drop the current link", 1, stops)
         assertEquals("a different WHOOP must reconnect", 1, starts)
+    }
+
+    @Test
+    fun returningFromRegisteredWhoopToLegacyWhoopRetargetsLegacyOwner() = runBlocking {
+        val dao = daoWithTwoWhoops(
+            activeId = "whoop-b", activePeripheral = "AA:BB:CC:DD:EE:02",
+            otherId = "my-whoop", otherPeripheral = "AA:BB:CC:DD:EE:01",
+        )
+        val ownerUpdates = mutableListOf<String>()
+        val coordinator = SourceCoordinator(
+            context = null,
+            registry = registryWith(dao),
+            repository = null,
+            liveSink = { _ -> },
+            startWhoop = {},
+            stopWhoop = {},
+            setWhoopActiveDeviceId = { ownerUpdates += it },
+            scope = CoroutineScope(Dispatchers.Unconfined),
+        )
+
+        coordinator.start()
+        coordinator.connectedPeripheralChanged("AA:BB:CC:DD:EE:02")
+        dao.demoteActive(); dao.promote("my-whoop", 200)
+        coordinator.onActiveDeviceChanged("my-whoop")
+
+        assertEquals("my-whoop", ownerUpdates.last())
     }
 }

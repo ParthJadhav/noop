@@ -46,6 +46,7 @@ struct AppleHealthView: View {
     // property and every `health.*` use below MUST stay inside `#if os(iOS)`.
     #if os(iOS)
     @EnvironmentObject private var health: HealthKitBridge
+    @AppStorage(HealthExportConsent.key) private var shareNoopMetrics = false
     #endif
 
     // Imperial/Metric display preference (D#103). Weight and lean mass (stored kg) re-label to lb here;
@@ -411,8 +412,14 @@ struct AppleHealthView: View {
                         .fixedSize(horizontal: false, vertical: true)
 
                 case .unknown, .denied:
-                    Text("Read your heart rate, HRV, blood oxygen, respiratory rate, sleep, steps and energy straight from Apple Health, and write NOOP's strap-derived metrics back. Everything stays on \(Platform.deviceNounPhrase).")
+                    Text("Read health data from Apple Health. NOOP currently writes resting heart rate and respiration only when their Bluetooth inputs have recorded provenance.")
                         .font(StrandFont.caption)
+                        .foregroundStyle(StrandPalette.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Toggle("Let NOOP write resting heart rate and respiration to Apple Health", isOn: $shareNoopMetrics)
+                        .font(StrandFont.subhead)
+                    Text("This NOOP choice is separate from Apple's Health permissions. Blood oxygen is not written because its optical provenance is not yet verified. NOOP's HRV is RMSSD, not Apple's SDNN, so HRV is not written. Imported summaries and older values without provenance are excluded. Older NOOP samples are kept; NOOP skips writing that type and day until you remove the old sample in Apple Health.")
+                        .font(StrandFont.footnote)
                         .foregroundStyle(StrandPalette.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                     Button {
@@ -434,6 +441,12 @@ struct AppleHealthView: View {
                     }
 
                 case .authorized:
+                    Toggle("Let NOOP write resting heart rate and respiration to Apple Health", isOn: $shareNoopMetrics)
+                        .font(StrandFont.subhead)
+                    Text("This NOOP choice is separate from Apple's Health permissions. Only resting heart rate and respiration computed from verified Bluetooth inputs are written. Blood oxygen remains off until optical provenance is verified. NOOP's HRV is RMSSD, not Apple's SDNN, so HRV is not written. Imported summaries and older values without provenance are excluded. Older NOOP samples are kept; NOOP skips writing that type and day until you remove the old sample in Apple Health.")
+                        .font(StrandFont.footnote)
+                        .foregroundStyle(StrandPalette.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let last = health.lastSync {
                         Text("Last synced \(relativeAgo(last.timeIntervalSince1970)).")
                             .font(StrandFont.subhead)
@@ -462,6 +475,13 @@ struct AppleHealthView: View {
                         .foregroundStyle(StrandPalette.statusCritical)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+        }
+        .onChange(of: shareNoopMetrics) { enabled in
+            guard enabled, health.auth == .authorized else { return }
+            Task {
+                await health.requestAuthorization()
+                await health.sync()
             }
         }
     }

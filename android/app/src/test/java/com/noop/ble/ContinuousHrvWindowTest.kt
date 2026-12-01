@@ -22,6 +22,19 @@ class ContinuousHrvWindowTest {
     private val start = 22 * 60
     private val end = 7 * 60
 
+    @Test
+    fun persistedCapturePreferenceRequiresBackgroundConnection() {
+        assertTrue(
+            WhoopBleClient.continuousHrvCaptureEnabled(continuousHrv = true, backgroundConnection = true),
+        )
+        assertFalse(
+            WhoopBleClient.continuousHrvCaptureEnabled(continuousHrv = true, backgroundConnection = false),
+        )
+        assertFalse(
+            WhoopBleClient.continuousHrvCaptureEnabled(continuousHrv = false, backgroundConnection = true),
+        )
+    }
+
     // Mode composition (no migration)
 
     /** Feature off ⇒ never wanted, at any time of day, regardless of the overnight flag. */

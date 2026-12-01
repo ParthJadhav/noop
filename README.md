@@ -117,7 +117,7 @@ Pre-built apps you can run right now:
 
 Prefer to build it yourself? See [`docs/BUILD.md`](docs/BUILD.md).
 
-Everything runs **offline**. The only feature that ever uses the network is the optional **AI Coach**, and only with your own API key.
+The app runs **offline**. Its only networked feature is the optional **AI Coach**, and only with your own API key. If you configure an external MCP client to query a NOOP database or backup, that client may send the returned health data to its provider when you invoke a tool.
 
 ---
 
@@ -208,6 +208,7 @@ shared cross-platform code.
 | **Notifications** | Configure local notifications and thresholds (`Strand/Data/NotificationSettingsStore.swift`). |
 | **Automations** | Turn the strap's physical inputs and live biometrics into Mac actions — all on-device (see below). |
 | **Coach** | An optional **AI Coach** you can ask about your data in plain language. It's the one feature that can ever use the network: off until you add your own key — Anthropic, OpenAI, or any OpenAI-compatible endpoint including a local/self-hosted model (Ollama, LM Studio) — and it sends only a short text summary of recent metrics plus your question, never raw streams or identifiers. With a local model the conversation never leaves your machine. Available on macOS, Android, and iOS. See [`docs/PRIVACY_SECURITY.md`](docs/PRIVACY_SECURITY.md). |
+| **Local MCP** | Optional local stdio servers for desktop clients: a macOS Swift server for the live GRDB database, plus a portable Python server for selected GRDB/Room SQLite files and `.noopbak` backups. Both are read-only and open no network listener; neither connects directly to phone storage. See [`docs/MCP.md`](docs/MCP.md). |
 | **Settings** | Profile, preferences, **step calibration** (tune the stride/step estimate to your own walking), unit choices, the in-app **What's new** changelog, and an opt-in **Experimental** section (WHOOP 5/MG protocol probes). On **iOS**, also **Export for Shortcuts** — a HealthKit-free path that hands your metrics to Apple Health via the Shortcuts app. |
 | **Support** | Attribution, project information, and contact details. |
 
@@ -564,6 +565,7 @@ That's it — copy away.
 
 - [`CHANGELOG.md`](CHANGELOG.md) — release history and what to expect (also shown in-app under **What's new**).
 - [`DISCLAIMER.md`](DISCLAIMER.md) — trademark, interoperability, and medical/legal notice.
+- [`docs/MCP.md`](docs/MCP.md) — local MCP setup, available tools, privacy, and platform limits.
 - [`ATTRIBUTION.md`](ATTRIBUTION.md) — full credits and licensing notes.
 - [`project.yml`](project.yml) — XcodeGen project definition (source of `Strand.xcodeproj`).
 

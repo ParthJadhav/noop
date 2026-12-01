@@ -14,11 +14,20 @@ import WhoopStore
 // here are plain synchronous calls; we keep failures non-fatal and fall back to the seeded defaults.
 @MainActor
 final class DeviceRegistry: ObservableObject {
+    enum DeleteDeviceDataResult: Equatable {
+        case deleted
+        case databaseFailure
+        case archivePurgeFailure
+    }
+
     /// All paired devices (any status), oldest-added first — the store's `all()` ordering.
     @Published private(set) var devices: [PairedDevice] = []
     /// The active device's id. Defaults to "my-whoop" so callers have a safe value before the
     /// first `reload()` and if the registry can't be read.
     @Published private(set) var activeDeviceId: String = "my-whoop"
+    /// Changes on every successful explicit activation, including re-selecting the already-active
+    /// row. Consumers use this to re-arm purge gates after a source was archived/reactivated in-place.
+    @Published private(set) var activationVersion: UInt64 = 0
 
     private let store: DeviceRegistryStore
 
@@ -43,17 +52,27 @@ final class DeviceRegistry: ObservableObject {
     // published state untouched (we never crash the UI on a write error).
 
     /// Add or upsert a paired device (the Add wizard's chosen strap). Refreshes the published list.
-    func add(_ device: PairedDevice) {
-        try? store.add(device)
+    @discardableResult
+    func add(_ device: PairedDevice) -> Bool {
+        do { try store.add(device) }
+        catch { reload(); return false }
         reload()
+        return true
     }
 
     /// Make `id` the single active device. The store demotes whatever was active in the same
     /// transaction (invariant I1); changing `activeDeviceId` drives the `SourceCoordinator` to run the
     /// right live source.
     func setActive(_ id: String) {
-        try? store.setActive(id)
+        let wasAlreadySelected = activeDeviceId == id
+        do {
+            try store.setActive(id)
+        } catch {
+            reload()
+            return
+        }
         reload()
+        if wasAlreadySelected { activationVersion &+= 1 }
     }
 
     /// Archive (remove) a device: NOOP stops connecting to it, but its recorded data is kept. If the
@@ -80,13 +99,33 @@ final class DeviceRegistry: ObservableObject {
     /// the whole transaction on the main actor and freeze the UI on a large device/Apple-Health dataset.
     /// Best-effort: a store failure leaves the recordings and published state untouched. Awaits the delete
     /// BEFORE `reload()` so the refreshed device list reflects the emptied recordings.
-    func deleteDeviceData(_ id: String, store: WhoopStore) async {
-        do {
-            try await store.deleteAllData(deviceId: id)
-        } catch {
-            return
+    @discardableResult
+    func deleteDeviceData(_ id: String, store: WhoopStore) async -> DeleteDeviceDataResult {
+        // Keep replay from inserting its already-read snapshot after this database delete. The
+        // archive gate remains held through the owner-specific purge, including its atomic rewrite.
+        let result = await RawHistoryArchive.withExclusiveOperation {
+            do {
+                try await store.deleteAllData(deviceId: id)
+            } catch {
+                return DeleteDeviceDataResult.databaseFailure
+            }
+            // Historical lines without provenance remain ambiguous and untouched.
+            do {
+                let archive = RawHistoryArchive()
+                archive.markPurged(deviceId: id)
+                try archive.remove(deviceId: id)
+                try await store.completeDeviceDeletionArchivePurge(deviceId: id)
+            } catch {
+                return DeleteDeviceDataResult.archivePurgeFailure
+            }
+            return DeleteDeviceDataResult.deleted
+        }
+        if result != .deleted {
+            reload()
+            return result
         }
         reload()
+        return result
     }
 
     /// Adopt (or clear, when nil) the stable BLE identity for a device — the

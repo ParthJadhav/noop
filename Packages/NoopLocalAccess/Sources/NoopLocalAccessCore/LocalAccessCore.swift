@@ -419,6 +419,8 @@ public final class NoopDataAccess {
                     "value": .double(row.value),
                     "source": .string(candidate.source),
                     "sourceKey": .string(candidate.key),
+                    "unit": .string(metricSemantics(key: candidate.key, source: candidate.source).unit),
+                    "method": .string(metricSemantics(key: candidate.key, source: candidate.source).method),
                 ])
             }
         }
@@ -427,10 +429,18 @@ public final class NoopDataAccess {
         let boundedPoints = Array(points.suffix(limit))
         return .object([
             "key": .string(key),
+            "metric": metricSemanticsJSON(key: key, source: source),
             "requestedSource": .string(source),
             "range": .object(["from": .string(fromDay), "to": .string(toDay)]),
             "resolution": .object([
-                "candidates": .array(candidates.map { .object(["source": .string($0.source), "key": .string($0.key)]) }),
+                "candidates": .array(candidates.map { candidate in
+                    .object([
+                        "source": .string(candidate.source),
+                        "key": .string(candidate.key),
+                        "unit": .string(metricSemantics(key: candidate.key, source: candidate.source).unit),
+                        "method": .string(metricSemantics(key: candidate.key, source: candidate.source).method),
+                    ])
+                }),
                 "usedSources": .array(orderedUnique(usedSources).map { .string($0) }),
             ]),
             "returned": .int(boundedPoints.count),
@@ -496,18 +506,27 @@ public final class NoopDataAccess {
         let apple = try store.workouts(deviceId: "apple-health", from: fromTs, to: toTs, limit: 5000)
         let computed = try store.workouts(deviceId: computedDeviceId, from: fromTs, to: toTs, limit: 5000)
         let rows = (imported + apple + computed).sorted { $0.startTs < $1.startTs }
-        let durationMin = rows.reduce(0.0) { total, row in
-            total + ((row.durationS ?? Double(max(0, row.endTs - row.startTs))) / 60.0)
-        }
-        let calories = rows.compactMap(\.energyKcal).reduce(0, +)
-        let strain = rows.compactMap(\.strain).reduce(0, +)
+        let sourceRows = [
+            (source: deviceId, rows: imported),
+            (source: "apple-health", rows: apple),
+            (source: computedDeviceId, rows: computed),
+        ].filter { !$0.rows.isEmpty }
+        let sourceSummaries = sourceRows.map { workoutAggregate(source: $0.source, rows: $0.rows) }
+        let hasCrossSourceRows = sourceRows.count > 1
+        let totals = hasCrossSourceRows ? nil : sourceSummaries.first
 
         return .object([
             "range": .object(["fromTs": .int(fromTs), "toTs": .int(toTs), "days": .int(days)]),
             "count": .int(rows.count),
-            "totalDurationMin": .double(durationMin),
-            "totalEnergyKcal": .double(calories),
-            "totalStrain": .double(strain),
+            "countMeaning": .string("source records, not guaranteed unique sessions"),
+            "totalDurationMin": totals?.objectValue?["totalDurationMin"] ?? .null,
+            "totalEnergyKcal": totals?.objectValue?["totalEnergyKcal"] ?? .null,
+            "totalStrain": totals?.objectValue?["totalStrain"] ?? .null,
+            "sourceSummaries": .array(sourceSummaries),
+            "globalTotalsAvailable": .bool(!hasCrossSourceRows),
+            "aggregationNote": .string(hasCrossSourceRows
+                ? "Rows from multiple sources may include the same session. Global totals are omitted; review sourceSummaries separately."
+                : "Totals include rows from one source only and are not cross-source deduplicated."),
             "workouts": .array(rows.suffix(300).map(workoutJSON)),
         ])
     }
@@ -521,9 +540,10 @@ public final class NoopDataAccess {
                 "sleep_deep_min", "sleep_rem_min", "sleep_light_min", "sleep_need_min",
                 "sleep_debt_min", "strain", "steps", "active_kcal", "weight", "vo2max",
                 "body_fat", "lean_mass", "bmi", "stress", "mood", "calories_in",
-                "protein_g", "carbs_g", "fat_g",
+                "protein_g", "carbs_g", "fat_g", "hydration", "hrv_sdnn",
             ].map { .string($0) }),
-            "resolutionRule": .string("my-whoop resolves imported my-whoop first, then my-whoop-noop computed rows, then compatible Apple Health fill-ins for rhr/hrv/spo2/resp_rate."),
+            "metricDefinitions": metricDefinitions(),
+            "resolutionRule": .string("my-whoop resolves imported my-whoop first, then my-whoop-noop computed rows, then method-compatible Apple Health fill-ins for rhr/spo2/resp_rate/hrv_sdnn. hrv means RMSSD and never resolves to Apple Health SDNN; hrv_sdnn means SDNN. No HRV conversion or equivalence is applied."),
         ])
     }
 
@@ -535,6 +555,7 @@ public final class NoopDataAccess {
             "nutrition": .string("nutrition-csv"),
             "mood": .string("noop-mood"),
             "journal": .string("noop-journal"),
+            "hydration": .string("hydration"),
         ])
     }
 
@@ -588,12 +609,58 @@ public final class NoopDataAccess {
         switch key {
         case "rhr":
             return "resting_hr"
-        case "hrv", "spo2", "resp_rate":
+        case "hrv_sdnn", "spo2", "resp_rate":
             return key
         default:
             return nil
         }
     }
+}
+
+private struct MetricSemantics {
+    let unit: String
+    let method: String
+}
+
+private func metricSemantics(key: String, source: String) -> MetricSemantics {
+    switch key {
+    case "hrv":
+        return MetricSemantics(unit: "ms", method: "RMSSD")
+    case "hrv_sdnn":
+        return MetricSemantics(unit: "ms", method: "SDNN")
+    default:
+        return MetricSemantics(unit: "unspecified", method: "source-defined metric")
+    }
+}
+
+private func metricSemanticsJSON(key: String, source: String) -> JSONValue {
+    let semantics = metricSemantics(key: key, source: source)
+    return .object([
+        "unit": .string(semantics.unit),
+        "method": .string(semantics.method),
+    ])
+}
+
+private func metricDefinitions() -> JSONValue {
+    .object([
+        "hrv": .object(["unit": .string("ms"), "method": .string("RMSSD (WHOOP/Oura); no Apple Health SDNN fill-in")]),
+        "hrv_sdnn": .object(["unit": .string("ms"), "method": .string("SDNN (Apple Health HealthKit)")]),
+    ])
+}
+
+private func workoutAggregate(source: String, rows: [WorkoutRow]) -> JSONValue {
+    let durationMin = rows.reduce(0.0) { total, row in
+        total + ((row.durationS ?? Double(max(0, row.endTs - row.startTs))) / 60.0)
+    }
+    let calories = rows.compactMap(\.energyKcal)
+    let strain = rows.compactMap(\.strain)
+    return .object([
+        "source": .string(source),
+        "count": .int(rows.count),
+        "totalDurationMin": .double(durationMin),
+        "totalEnergyKcal": optionalDouble(calories.isEmpty ? nil : calories.reduce(0, +)),
+        "totalStrain": optionalDouble(strain.isEmpty ? nil : strain.reduce(0, +)),
+    ])
 }
 
 private struct MetricSourceCandidate: Hashable {

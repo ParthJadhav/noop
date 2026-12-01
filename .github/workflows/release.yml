@@ -2,6 +2,12 @@ name: Release artifacts
 
 on:
   workflow_dispatch:
+    inputs:
+      include_apple:
+        description: Build Apple artifacts for this release
+        required: false
+        type: boolean
+        default: false
   push:
     tags:
       - "v*"
@@ -10,12 +16,15 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-artifacts-${{ github.ref }}
+  # Every release compares its Android certificate with the same updater target. Serialize across
+  # refs so two tags cannot both validate against an old release and then publish in the wrong order.
+  group: release-artifacts
   cancel-in-progress: false
 
 jobs:
   apple:
     name: Build Apple artifacts
+    if: ${{ github.event_name == 'push' || inputs.include_apple }}
     runs-on: macos-15
     steps:
       - name: Checkout
@@ -134,7 +143,8 @@ jobs:
       #     -validity 10000 -storepass <PW> -keypass <PW> -dname "CN=NOOP, O=NoopApp, C=US"
       #   base64 -w0 noop-release.jks           # -> paste as secret ANDROID_KEYSTORE_B64
       # then add secrets ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS (noop) / ANDROID_KEY_PASSWORD.
-      # Until the secret is set, the APK falls back to an ephemeral debug key (updates need a reinstall).
+      # Release publication must fail closed if the stable signing key is unavailable. A debug-signed
+      # APK cannot update the installed app and could strand users on a release that looks successful.
       - name: Prepare release signing keystore
         working-directory: android
         env:
@@ -144,18 +154,45 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -n "${KS_B64:-}" ]; then
-            echo "$KS_B64" | base64 -d > noop-release.jks
-            printf 'storeFile=noop-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-              "$KS_PASS" "$KEY_ALIAS" "$KEY_PASS" > keystore.properties
-            echo "Signing with the stable release keystore from repo secrets."
-          else
-            echo "::warning::ANDROID_KEYSTORE_B64 secret is not set — this APK is signed with an ephemeral debug key, so installing it needs the previous version uninstalled first (data loss). Add the secret for seamless in-app updates."
-          fi
+          : "${KS_B64:?ANDROID_KEYSTORE_B64 is required to publish an updatable Android release.}"
+          : "${KS_PASS:?ANDROID_KEYSTORE_PASSWORD is required to publish an Android release.}"
+          : "${KEY_ALIAS:?ANDROID_KEY_ALIAS is required to publish an Android release.}"
+          : "${KEY_PASS:?ANDROID_KEY_PASSWORD is required to publish an Android release.}"
+          echo "$KS_B64" | base64 -d > noop-release.jks
+          keytool -list -keystore noop-release.jks -storepass "$KS_PASS" -alias "$KEY_ALIAS" >/dev/null
+          printf 'storeFile=noop-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$KS_PASS" "$KEY_ALIAS" "$KEY_PASS" > keystore.properties
+          echo "Signing with the stable release keystore from repo secrets."
 
       - name: Build full release APK
         run: ./gradlew assembleFullRelease
         working-directory: android
+
+      - name: Verify Android update signing continuity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current_apk="android/app/build/outputs/apk/full/release/app-full-release.apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          current_cert="$("$apksigner" verify --print-certs "$current_apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr '[:upper:]' '[:lower:]')"
+          test -n "$current_cert"
+          # Match the exact GitHub release endpoint the in-app updater reads. Fail closed on API,
+          # auth, or network errors; an empty result must never be mistaken for a first release.
+          latest_tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')"
+          test -n "$latest_tag"
+          mkdir -p previous-release
+          gh release download "$latest_tag" --repo "$GITHUB_REPOSITORY" --pattern 'NOOP-v*.apk' --dir previous-release
+          previous_apk="$(find previous-release -maxdepth 1 -type f -name 'NOOP-v*.apk' -print -quit)"
+          test -n "$previous_apk" || { echo "::error::Latest release $latest_tag has no Android APK to verify against."; exit 1; }
+          previous_cert="$("$apksigner" verify --print-certs "$previous_apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr '[:upper:]' '[:lower:]')"
+          test -n "$previous_cert"
+          test "$current_cert" = "$previous_cert" || {
+            echo "::error::This APK is signed by a different certificate than $latest_tag; Android would reject the in-app update."
+            exit 1
+          }
+          echo "Verified the Android signing certificate matches release $latest_tag."
 
       - name: Collect Android artifact
         run: |
@@ -176,6 +213,7 @@ jobs:
     needs:
       - apple
       - android
+    if: ${{ always() && needs.android.result == 'success' && (needs.apple.result == 'success' || needs.apple.result == 'skipped') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -207,10 +245,17 @@ jobs:
           ls -lh dist
           notes="Recovered NOOP ${TAG} artifacts from this continuity mirror."
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" --title "NOOP ${TAG}" --notes "$notes" --latest
-            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            is_draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')"
+            if [ "$is_draft" != "true" ]; then
+              echo "::error::Release $TAG is already published. Bump the app version; refusing to replace a published artifact."
+              exit 1
+            fi
           else
-            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" --title "NOOP ${TAG}" --notes "$notes" --latest
+            # Keep the previous /releases/latest target active until every new asset is uploaded.
+            # Draft releases are invisible to the in-app updater; promote only after upload succeeds.
+            gh release create "$TAG" --draft --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "NOOP ${TAG}" --notes "$notes"
           fi
+          # A retry can resume an earlier draft whose artifact upload failed.
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"

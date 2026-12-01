@@ -28,6 +28,8 @@ object GpsSession {
         val active: Boolean = false,
         val startMs: Long = 0L,
         val sportName: String = "",
+        /** Immutable acquisition owner for the active workout, retained across ViewModel recreation. */
+        val deviceId: String = "",
         val track: List<LatLng> = emptyList(),
         val distanceM: Double = 0.0,
         val paceSecPerKm: Double? = null,
@@ -48,8 +50,8 @@ object GpsSession {
     var workoutsLog: ((String) -> Unit)? = null
 
     /** Begin a route for [sportName]'s workout started at [startMs]. A re-arm just resets the track. */
-    fun start(startMs: Long, sportName: String) {
-        _state.value = State(active = true, startMs = startMs, sportName = sportName)
+    fun start(startMs: Long, sportName: String, deviceId: String) {
+        _state.value = State(active = true, startMs = startMs, sportName = sportName, deviceId = deviceId)
     }
 
     /** Fold one accepted fix into the route, recomputing distance + pace. No-op when not active. */

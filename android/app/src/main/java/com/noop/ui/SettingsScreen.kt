@@ -249,13 +249,15 @@ class ProfileStore(private val prefs: SharedPreferences) {
      * `BackupSettingsCodec.decode`). Missing keys leave the current values alone; every write goes
      * through the property setters, so the usual range clamps apply.
      */
-    fun applyBackup(values: Map<String, Any>) {
-        (values["profile.age"] as? Number)?.let { age = it.toInt() }
-        (values["profile.sex"] as? String)?.let { sex = it }
-        (values["profile.weightKg"] as? Number)?.let { weightKg = it.toDouble() }
-        (values["profile.heightCm"] as? Number)?.let { heightCm = it.toDouble() }
-        (values["profile.waistCm"] as? Number)?.let { waistCm = it.toDouble() }
-        (values["profile.hrMax"] as? Number)?.let { hrMaxOverride = it.toInt() }
+    fun applyBackup(values: Map<String, Any>): Boolean {
+        val editor = prefs.edit()
+        (values["profile.age"] as? Number)?.let { editor.putInt(KEY_AGE, it.toInt().coerceIn(AGE_MIN, AGE_MAX)) }
+        (values["profile.sex"] as? String)?.let { editor.putString(KEY_SEX, it) }
+        (values["profile.weightKg"] as? Number)?.let { editor.putFloat(KEY_WEIGHT, it.toDouble().coerceIn(WEIGHT_MIN, WEIGHT_MAX).toFloat()) }
+        (values["profile.heightCm"] as? Number)?.let { editor.putFloat(KEY_HEIGHT, it.toDouble().coerceIn(HEIGHT_MIN, HEIGHT_MAX).toFloat()) }
+        (values["profile.waistCm"] as? Number)?.let { editor.putFloat(KEY_WAIST, it.toDouble().coerceIn(0.0, WAIST_MAX).toFloat()) }
+        (values["profile.hrMax"] as? Number)?.let { editor.putInt(KEY_HRMAX, it.toInt().coerceIn(0, 230)) }
+        return editor.commit()
     }
 
     companion object {
@@ -317,7 +319,11 @@ class ProfileStore(private val prefs: SharedPreferences) {
 // MARK: - Screen
 
 @Composable
-fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
+fun SettingsScreen(
+    vm: AppViewModel,
+    coachViewModel: CoachViewModel,
+    onOpenTestCentre: () -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val live by vm.live.collectAsStateWithLifecycle()
@@ -526,14 +532,10 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
             }
             backupBusy = false
             when (result) {
-                is DataBackup.ImportResult.NeedsRestart -> Toast.makeText(
-                    context,
-                    tr("Backup imported. Fully close and reopen NOOP for it to take effect."),
-                    Toast.LENGTH_LONG,
-                ).show()
-                is DataBackup.ImportResult.Failed -> Toast.makeText(
-                    context, result.message, Toast.LENGTH_LONG,
-                ).show()
+                is DataBackup.ImportResult.NeedsRestart -> Unit // DataBackup owns the process-level relaunch.
+                is DataBackup.ImportResult.Failed -> if (!result.restartRequired) {
+                    Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -1845,7 +1847,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     checked = coachSignals,
                     onCheckedChange = {
                         coachSignals = it
-                        NoopPrefs.setCoachSignals(context, it)
+                        coachViewModel.setSignalsConsent(context, it)
                     },
                 )
             }

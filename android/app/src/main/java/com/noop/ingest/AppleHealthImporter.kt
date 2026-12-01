@@ -5,9 +5,11 @@ import android.net.Uri
 import android.util.Xml
 import com.noop.data.AppleDaily
 import com.noop.data.DailyMetric
+import com.noop.data.DataOrigin
 import com.noop.data.ImportSummary
 import com.noop.data.MetricSeriesRow
 import com.noop.data.WhoopRepository
+import com.noop.data.withFieldOrigin
 import com.noop.data.WorkoutRow
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
@@ -419,7 +421,7 @@ object AppleHealthImporter {
 
         // Upsert (Room OnConflictStrategy on each repo method handles idempotent re-import).
         repo.upsertAppleDaily(appleDailyRows)
-        if (dailyMetricRows.isNotEmpty()) repo.upsertDailyMetrics(dailyMetricRows)
+        if (dailyMetricRows.isNotEmpty()) repo.upsertDailyMetrics(dailyMetricRows.map { it.withFieldOrigin(DataOrigin.IMPORTED) })
         if (metricSeriesRows.isNotEmpty()) repo.upsertMetricSeries(metricSeriesRows)
         if (workoutRows.isNotEmpty()) repo.upsertWorkouts(workoutRows)
 

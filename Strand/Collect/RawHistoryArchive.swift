@@ -1,6 +1,35 @@
 import Foundation
 import WhoopProtocol
 
+/// Async exclusive gate for replay and deletion transactions. Unlike the file NSLock, this can
+/// safely remain acquired across store awaits without blocking a thread or permitting actor reentry.
+private actor RawArchiveOperationMutex {
+    static let shared = RawArchiveOperationMutex()
+    private var locked = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        guard locked else { locked = true; return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        if waiters.isEmpty {
+            locked = false
+        } else {
+            waiters.removeFirst().resume() // keep locked for the resumed owner
+        }
+    }
+}
+
+/// Shared state protected by one file lock across every archive instance. The in-memory owner
+/// tombstones prevent a late Backfiller callback from recreating archived data after a purge.
+private final class RawArchiveFileState: @unchecked Sendable {
+    static let shared = RawArchiveFileState()
+    let lock = NSLock()
+    var purgedOwners: Set<String> = []
+}
+
 /// Append-only on-disk archive of HISTORICAL_DATA record frames that FAILED decode (#77 / #91).
 ///
 /// The strap frees acked history the instant we send HISTORICAL_DATA_RESULT. On an unmapped
@@ -12,10 +41,28 @@ import WhoopProtocol
 ///
 /// Format: newline-delimited JSON, one object per line, fsynced before returning so the bytes are
 /// durable BEFORE the trim ack deletes the strap's copy (the whole point):
-///   {"capturedAtMs":Double,"trim":Int,"family":"whoop4"|"whoop5","frameHex":String}
-/// Frames carry sensor payloads, not identifiers — no serials/MACs land here. The companion Android
-/// archive uses the same record shape so one mapping toolchain reads both.
+///   {"capturedAtMs":Double,"trim":Int,"family":"whoop4"|"whoop5","deviceId":String,"frameHex":String}
+/// Frames carry sensor payloads. The recorded `deviceId` is NOOP's local source namespace, not a
+/// peripheral serial/MAC. The companion Android archive can keep its platform-specific provenance.
 struct RawHistoryArchive {
+    /// All instances target the same app-support JSONL file. Serialize append, atomic rewrite and
+    /// replay snapshots so a concurrent purge cannot be overwritten by an older archive rewrite.
+    private static let fileState = RawArchiveFileState.shared
+
+    /// Run one archive replay or source-deletion transaction to completion before the next begins.
+    /// In particular, a replay's SQLite inserts cannot outlive a concurrent delete + archive purge.
+    static func withExclusiveOperation<T>(_ operation: () async throws -> T) async rethrows -> T {
+        await RawArchiveOperationMutex.shared.acquire()
+        do {
+            let result = try await operation()
+            await RawArchiveOperationMutex.shared.release()
+            return result
+        } catch {
+            await RawArchiveOperationMutex.shared.release()
+            throw error
+        }
+    }
+
     /// File name under `<AppSupport>/com.noopapp.noop/`.
     static let fileName = "rejected_history.jsonl"
     /// Soft cap (~5 MB). When appending would push the file past this, the archive EVICTS oldest
@@ -42,6 +89,9 @@ struct RawHistoryArchive {
         /// The write genuinely failed. The caller must NOT ack — hold the cursor so the strap
         /// re-sends the chunk (no data loss either way).
         case failed
+        /// This source was explicitly purged and has not been activated again in this process.
+        /// Do not recreate its removed raw archive from a late session callback.
+        case ownerPurged(count: Int)
     }
 
     private let directory: URL
@@ -86,7 +136,8 @@ struct RawHistoryArchive {
         VersionKey(family: family.rawValue, version: version)
     }
 
-    /// Durably append `frames` as JSONL. `trim`/`family` tag each line so the corpus is replayable.
+    /// Durably append `frames` as JSONL. `trim`/`family`/`deviceId` tag each line so replay preserves
+    /// the source that owned the offload session.
     /// Empty input is a no-op success. See `Result` for the ack contract.
     ///
     /// Cap handling (#344): if appending would exceed `maxBytes`, oldest SURPLUS lines are evicted
@@ -94,10 +145,15 @@ struct RawHistoryArchive {
     /// lines of any distinct version, so a rare never-seen layout is never binned just because common
     /// versions filled the archive. The file is rewritten atomically in that case. Only when the
     /// incoming frames alone can't fit even an empty archive are they skipped (`.capReached`).
-    func archive(_ frames: [[UInt8]], trim: UInt32, family: DeviceFamily) -> Result {
+    func archive(_ frames: [[UInt8]], trim: UInt32, family: DeviceFamily, deviceId: String) -> Result {
+        Self.fileState.lock.lock()
+        defer { Self.fileState.lock.unlock() }
+        if Self.fileState.purgedOwners.contains(deviceId) { return .ownerPurged(count: frames.count) }
         guard !frames.isEmpty else { return .written(count: 0) }
         let url = fileURL
         let capturedAtMs = Date().timeIntervalSince1970 * 1000
+        guard let ownerData = try? JSONEncoder().encode(deviceId),
+              let ownerJSON = String(data: ownerData, encoding: .utf8) else { return .failed }
         // Build the new JSONL lines (each newline-terminated). The version that drives floor-aware
         // retention (#344) is re-derived per line from the stored frame inside `evictLines`.
         let newLines: [String] = frames.map { f in
@@ -105,7 +161,7 @@ struct RawHistoryArchive {
             // Hand-built JSON: the only dynamic field is hex (always [0-9a-f]) so no escaping is
             // needed, and this avoids a JSONEncoder allocation per frame on the offload hot path.
             return "{\"capturedAtMs\":\(capturedAtMs),\"trim\":\(Int(trim)),"
-                + "\"family\":\"\(family.rawValue)\",\"frameHex\":\"\(hex)\"}\n"
+                + "\"family\":\"\(family.rawValue)\",\"deviceId\":\(ownerJSON),\"frameHex\":\"\(hex)\"}\n"
         }
 
         let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
@@ -144,6 +200,45 @@ struct RawHistoryArchive {
         } catch {
             return .failed
         }
+    }
+
+    /// Erase archived sensor frames for a deleted source. The atomic rewrite preserves records for
+    /// other owners and legacy records whose owner is unknown; those legacy lines cannot be safely
+    /// attributed to this source, so they remain untouched.
+    func remove(deviceId: String) throws {
+        Self.fileState.lock.lock()
+        defer { Self.fileState.lock.unlock() }
+        guard !deviceId.isEmpty else { return }
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            let lines = try String(contentsOf: fileURL, encoding: .utf8)
+                .split(separator: "\n", omittingEmptySubsequences: true)
+                .map(String.init)
+            let kept = lines.filter { line in
+                guard let data = line.data(using: .utf8),
+                      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let owner = object["deviceId"] as? String else { return true }
+                return owner != deviceId
+            }
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data(kept.map { $0 + "\n" }.joined().utf8).write(to: fileURL, options: .atomic)
+        }
+        Self.fileState.purgedOwners.insert(deviceId)
+    }
+
+    /// Allow raw archiving again only after the user reactivates this source.
+    func allow(deviceId: String) {
+        guard !deviceId.isEmpty else { return }
+        Self.fileState.lock.lock()
+        Self.fileState.purgedOwners.remove(deviceId)
+        Self.fileState.lock.unlock()
+    }
+
+    /// Reinstate the in-process write gate from a durable database tombstone before startup replay.
+    func markPurged(deviceId: String) {
+        guard !deviceId.isEmpty else { return }
+        Self.fileState.lock.lock()
+        Self.fileState.purgedOwners.insert(deviceId)
+        Self.fileState.lock.unlock()
     }
 
     /// Append `data` to `url`, fsyncing before returning so it is durable BEFORE the trim ack.
@@ -209,16 +304,17 @@ struct RawHistoryArchive {
         return lines.enumerated().filter { !dropped.contains($0.offset) }.map(\.element)
     }
 
-    /// Every archived frame with its strap family, oldest first — the read-back of the JSONL that
-    /// `archive` writes. Malformed lines are skipped; an absent/empty file yields []. (Hand-parsed to
-    /// match the hand-built writer: the only dynamic fields are `family` and the [0-9a-f] `frameHex`.)
-    func readAll() -> [(frame: [UInt8], family: DeviceFamily)] {
+    /// Every archived frame with its source and strap family, oldest first. Legacy lines without a
+    /// `deviceId` remain visible with nil provenance so replay can explicitly skip them safely.
+    func readAll() -> [(deviceId: String?, frame: [UInt8], family: DeviceFamily)] {
+        Self.fileState.lock.lock()
+        defer { Self.fileState.lock.unlock() }
         guard let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return [] }
         return text.split(separator: "\n").compactMap { line in
-            guard let fr = line.range(of: "\"family\":\""),
-                  let hr = line.range(of: "\"frameHex\":\"") else { return nil }
-            let fam = String(line[fr.upperBound...].prefix { $0 != "\"" })
-            let hex = line[hr.upperBound...].prefix { $0 != "\"" }
+            guard let data = String(line).data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let fam = object["family"] as? String,
+                  let hex = object["frameHex"] as? String else { return nil }
             guard let family = DeviceFamily(rawValue: fam), hex.count % 2 == 0 else { return nil }
             var bytes = [UInt8](); bytes.reserveCapacity(hex.count / 2); var i = hex.startIndex
             while i < hex.endIndex {
@@ -226,30 +322,43 @@ struct RawHistoryArchive {
                 guard let b = UInt8(hex[i..<j], radix: 16) else { return nil }
                 bytes.append(b); i = j
             }
-            return (bytes, family)
+            return (object["deviceId"] as? String, bytes, family)
         }
     }
 
     /// Re-decode every archived frame through the CURRENT decoder and insert whatever now decodes.
     /// The strap freed these records when they were acked, so this archive is the ONLY way banked
     /// history backfills after a newly-landed layout (e.g. WHOOP 4.0 v25). Idempotent: offloaded rows
-    /// dedupe by (deviceId, ts), so a re-run can't double-insert. Returns rows recovered (for logging).
+    /// dedupe by (deviceId, ts), so a re-run can't double-insert. Each frame returns to its recorded
+    /// deviceId; legacy lines without provenance are skipped rather than assigned to the current device.
     /// Throws if a store insert fails — the caller MUST NOT advance the replay gate in that case, or
     /// these records (whose only surviving copy is this archive) would never be retried. (#152)
     @discardableResult
-    func replay(into store: BackfillStoreWriting, deviceId: String) async throws -> Int {
-        let archived = readAll()
-        var rows = 0
-        for family in Set(archived.map(\.family)) {
-            let parsed = archived.filter { $0.family == family }.map { parseFrame($0.frame, family: family) }
-            // type-47 records carry their own real-unix ts (clock offset ignored), so an identity
-            // clock ref is correct here — the same fallback the Backfiller uses when clockRef is nil.
-            let streams = extractHistoricalStreams(parsed, deviceClockRef: 0, wallClockRef: 0)
-            // Count rows ACTUALLY inserted, not decoded: under the per-app-version gate the archive
-            // replays every release, and dedupe makes those re-runs insert 0 — counting decoded rows
-            // would log a false "retro-decoded N" success on every update. (#152)
-            rows += (try await store.insert(streams, deviceId: deviceId)).gravity
+    func replay(into store: BackfillStoreWriting, excludingDeviceIds: Set<String> = [],
+                additionalExclusions: (() async throws -> Set<String>)? = nil) async throws -> Int {
+        try await Self.withExclusiveOperation {
+            let currentExclusions: Set<String>
+            if let additionalExclusions { currentExclusions = try await additionalExclusions() }
+            else { currentExclusions = [] }
+            let excluded = excludingDeviceIds.union(currentExclusions)
+            let archived = readAll().compactMap { row -> (deviceId: String, frame: [UInt8], family: DeviceFamily)? in
+                guard let deviceId = row.deviceId, !deviceId.isEmpty,
+                      !excluded.contains(deviceId) else { return nil }
+                return (deviceId, row.frame, row.family)
+            }
+            var rows = 0
+            for deviceId in Set(archived.map(\.deviceId)) {
+                let sourceRows = archived.filter { $0.deviceId == deviceId }
+                for family in Set(sourceRows.map(\.family)) {
+                    let parsed = sourceRows.filter { $0.family == family }.map { parseFrame($0.frame, family: family) }
+                    // type-47 records carry their own real-unix ts (clock offset ignored), so an identity
+                    // clock ref is correct here — the same fallback the Backfiller uses when clockRef is nil.
+                    let streams = extractHistoricalStreams(parsed, deviceClockRef: 0, wallClockRef: 0)
+                    // Count rows ACTUALLY inserted: dedupe makes re-runs insert 0.
+                    rows += (try await store.insertBLEObserved(streams, deviceId: deviceId)).gravity
+                }
+            }
+            return rows
         }
-        return rows
     }
 }

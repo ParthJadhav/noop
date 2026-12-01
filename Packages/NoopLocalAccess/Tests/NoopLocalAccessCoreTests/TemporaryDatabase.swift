@@ -88,7 +88,7 @@ enum TemporaryDatabase {
             VALUES
                 ('my-whoop', '2026-06-10', 'hrv', 72),
                 ('my-whoop-noop', '2026-06-11', 'hrv', 66),
-                ('apple-health', '2026-06-11', 'hrv', 64)
+                ('apple-health', '2026-06-11', 'hrv_sdnn', 64)
             """)
         try db.execute(sql: """
             INSERT INTO appleDaily(deviceId, day, steps, activeKcal, vo2max, avgHr, maxHr, weightKg)

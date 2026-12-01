@@ -56,7 +56,7 @@ class HuamiHrSource(
     /** Datastore device id every sample is stamped with (the active Huami device's registry id). */
     private val deviceId: String,
     /** Push live HR (bpm) into whatever the UI observes. Called on the main looper. */
-    private val liveSink: (hr: Int) -> Unit,
+    private val liveSink: (hr: Int, timestampMillis: Long) -> Unit,
     /** Persist a batch under [deviceId] — wired to `repository.insert`. */
     private val persist: (StreamBatch, String) -> Unit = { _, _ -> },
     /** Diagnostic sink for the connect lifecycle — the SAME exportable strap log (issue #421). Every line
@@ -181,9 +181,9 @@ class HuamiHrSource(
 
     // MARK: - Buffer / persistence
 
-    private fun enqueue(hr: Int) {
+    private fun enqueue(hr: Int, timestampSeconds: Long) {
         val shouldFlush = synchronized(bufferLock) {
-            buffer.add(Sample(hr, System.currentTimeMillis() / 1000L))
+            buffer.add(Sample(hr, timestampSeconds))
             buffer.size >= flushCount || System.currentTimeMillis() - lastFlushMs >= flushIntervalMs
         }
         if (shouldFlush) flush()
@@ -202,13 +202,14 @@ class HuamiHrSource(
     }
 
     private fun ingest(hr: Int) {
+        val timestampMillis = System.currentTimeMillis()
         if (hr !in 30..220) return   // out of range → dropped, never shown / persisted
         if (!loggedFirstHr) {
             loggedFirstHr = true
             log("Huami: receiving data — first sample $hr bpm")
         }
-        handler.post { guarded("live-sink") { liveSink(hr) } }
-        enqueue(hr)
+        handler.post { guarded("live-sink") { liveSink(hr, timestampMillis) } }
+        enqueue(hr, timestampMillis / 1000L)
     }
 
     // MARK: - Scan callback

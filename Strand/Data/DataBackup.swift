@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 #if canImport(AppKit)
 import AppKit
 #elseif canImport(UIKit)
@@ -20,7 +21,7 @@ import ZIPFoundation
 /// ZIP — users can rename `.noopbak` → `.zip` and extract the SQLite manually on any OS.
 ///
 /// Import detects the format by magic bytes: ZIP (`PK\x03\x04`) or legacy plain SQLite. ZIP
-/// backups are extracted to a temp dir, validated, then swapped in exactly like a plain import.
+/// backups are extracted to a temp dir, validated, then staged for activation before the next store open.
 /// Old `.sqlite` / `.noopdb` backups keep working.
 ///
 /// Sandbox-safe: relies on the `com.apple.security.files.user-selected.read-write` entitlement and
@@ -33,8 +34,8 @@ enum DataBackup {
     enum BackupResult {
         /// Export wrote the backup to `url`.
         case exported(URL)
-        /// Import succeeded; a relaunch is required for it to take effect. `sidecar` is where the
-        /// previous database was preserved, in case the user wants to roll back.
+        /// Import was validated and staged; app startup activates it before opening SQLite.
+        /// `sidecar` names the consistent pre-restore database snapshot when one existed.
         case imported(sidecar: URL)
         /// The user dismissed the save/open panel — nothing happened, show nothing loud.
         case cancelled
@@ -47,10 +48,9 @@ enum DataBackup {
     /// Checkpoint the store and write the live database as a compressed `.noopbak` (single-entry
     /// ZIP) to a user-chosen file.
     ///
-    /// - Parameter checkpoint: invoked first to flush the WAL into the main file. Pass
-    ///   `repo.checkpointForBackup`. Must succeed — a failed checkpoint means committed pages still
-    ///   live in the WAL and would be silently absent from the ZIP; we fail loudly rather than ship
-    ///   a partial backup.
+    /// - Parameter checkpoint: best-effort WAL maintenance before the online-backup snapshot. Pass
+    ///   `repo.checkpointForBackup`; a busy checkpoint does not invalidate the consistent SQLite
+    ///   snapshot that follows.
     @MainActor
     static func runExport(checkpoint: @escaping () async -> Bool) async -> BackupResult {
         let dbPath: String
@@ -62,11 +62,10 @@ enum DataBackup {
             return .failure(String(localized: "There's no NOOP data to export yet. Import or record some first."))
         }
 
-        // Flush the WAL so the single .sqlite carries everything. Required for ZIP (no sidecar
-        // fallback in a single-file archive).
-        guard await checkpoint() else {
-            return .failure(String(localized: "Couldn't safely export right now. Recent changes are still in the database's write-ahead log. Close any in-flight sync, then try again."))
-        }
+        // Try to fold the WAL into the main file, but do not rely on checkpoint success for
+        // correctness. A reader can pin a WAL snapshot. The online-backup API below makes a
+        // consistent standalone snapshot that includes committed WAL pages in either case.
+        _ = await checkpoint()
 
         #if os(macOS)
         let panel = NSSavePanel()
@@ -125,18 +124,85 @@ enum DataBackup {
         }
     }
 
-    /// The production export path: verify, then archive. GRDB checkpoints the WAL first (the
-    /// callers' `checkpoint()` guard), so at this point the single file IS the whole store — run a
-    /// read-only `PRAGMA quick_check` over it BEFORE zipping (#1014). Archiving an already-corrupt
-    /// database writes a `.noopbak` that only fails the import-side integrity gate months later,
-    /// when the original data may be long gone; failing loudly NOW is the honest move. The read-only
-    /// probe sits safely beside the app's open GRDB pool (WAL allows concurrent readers).
+    /// The production export path: take a SQLite online-backup snapshot, verify it, then archive it.
+    /// This includes committed WAL pages and stays consistent if the live database is written or
+    /// checkpointed while ZIPFoundation reads the snapshot. Archiving an already-corrupt database
+    /// writes a `.noopbak` that only fails the import-side integrity gate months later, when the
+    /// original data may be long gone; fail loudly now instead.
     /// `writeBackupForTesting` deliberately bypasses this so tests can build damaged containers.
     private static func writeVerifiedBackupZip(dbURL: URL, to dest: URL, settingsJSON: Data?) throws {
-        if let complaint = DatabaseIntegrity.quickCheckFailure(atPath: dbURL.path) {
+        let snapshotURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("noop-export-\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: snapshotURL) }
+        try writeSQLiteSnapshot(source: dbURL, destination: snapshotURL)
+
+        if let complaint = DatabaseIntegrity.quickCheckFailure(atPath: snapshotURL.path) {
             throw ExportIntegrityFailure(complaint: complaint)
         }
-        try writeBackupZip(dbURL: dbURL, to: dest, settingsJSON: settingsJSON)
+        try writeBackupZip(dbURL: snapshotURL, to: dest, settingsJSON: settingsJSON)
+    }
+
+    /// Use SQLite's online backup API instead of copying a live WAL-mode main file. SQLite defines
+    /// the completed destination as a point-in-time snapshot, even while other connections remain
+    /// active. Busy/locked retries are bounded; a persistent failure aborts the export honestly.
+    private static func writeSQLiteSnapshot(source: URL, destination: URL) throws {
+        var sourceDB: OpaquePointer?
+        let sourceFlags = SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX
+        let sourceResult = sqlite3_open_v2(source.path, &sourceDB, sourceFlags, nil)
+        guard sourceResult == SQLITE_OK, let sourceDB else {
+            let message = sourceDB.map { String(cString: sqlite3_errmsg($0)) } ?? "SQLite could not open the source database."
+            sqlite3_close(sourceDB)
+            throw NSError(domain: "NOOPBackup", code: Int(sourceResult),
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        defer { sqlite3_close(sourceDB) }
+
+        var destinationDB: OpaquePointer?
+        let destinationFlags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
+        let destinationResult = sqlite3_open_v2(destination.path, &destinationDB, destinationFlags, nil)
+        guard destinationResult == SQLITE_OK, let destinationDB else {
+            let message = destinationDB.map { String(cString: sqlite3_errmsg($0)) } ?? "SQLite could not create the snapshot."
+            sqlite3_close(destinationDB)
+            throw NSError(domain: "NOOPBackup", code: Int(destinationResult),
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        defer { sqlite3_close(destinationDB) }
+
+        sqlite3_busy_timeout(sourceDB, 5_000)
+        sqlite3_busy_timeout(destinationDB, 5_000)
+        guard let backup = sqlite3_backup_init(destinationDB, "main", sourceDB, "main") else {
+            let message = String(cString: sqlite3_errmsg(destinationDB))
+            throw NSError(domain: "NOOPBackup", code: Int(sqlite3_errcode(destinationDB)),
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+
+        let retryDeadline = Date().addingTimeInterval(10)
+        var result: Int32 = SQLITE_OK
+        while true {
+            result = sqlite3_backup_step(backup, 256)
+            if result == SQLITE_DONE { break }
+            if result == SQLITE_OK { continue }
+            if (result == SQLITE_BUSY || result == SQLITE_LOCKED), Date() < retryDeadline {
+                sqlite3_sleep(25)
+                continue
+            }
+            let message = String(cString: sqlite3_errmsg(destinationDB))
+            _ = sqlite3_backup_finish(backup)
+            throw NSError(domain: "NOOPBackup", code: Int(result),
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+
+        let finishResult = sqlite3_backup_finish(backup)
+        guard finishResult == SQLITE_OK else {
+            let message = String(cString: sqlite3_errmsg(destinationDB))
+            throw NSError(domain: "NOOPBackup", code: Int(finishResult),
+                          userInfo: [NSLocalizedDescriptionKey: message])
+        }
+    }
+
+    /// Test seam for proving that the online snapshot includes committed WAL pages.
+    static func writeSQLiteSnapshotForTesting(source: URL, destination: URL) throws {
+        try writeSQLiteSnapshot(source: source, destination: destination)
     }
 
     /// Write the live SQLite at `dbURL` into a fresh deflate ZIP at `dest`: the DB under the canonical
@@ -182,11 +248,9 @@ enum DataBackup {
         guard FileManager.default.fileExists(atPath: dbPath) else {
             return .failure(String(localized: "There's no NOOP data to export yet."))
         }
-        // Flush the WAL into the single file (same requirement as the interactive export: a single-file
-        // ZIP has no sidecar fallback, so committed pages still in the WAL would otherwise be absent).
-        guard await checkpoint() else {
-            return .failure(String(localized: "Couldn't safely back up right now. Recent changes are still in the write-ahead log."))
-        }
+        // Best-effort checkpoint for WAL maintenance. Correctness comes from the point-in-time
+        // online-backup snapshot in writeVerifiedBackupZip, including any committed WAL frames.
+        _ = await checkpoint()
         do {
             let fm = FileManager.default
             if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
@@ -212,10 +276,8 @@ enum DataBackup {
 
     // MARK: - Import
 
-    /// Pick a `.noopbak` (ZIP) or legacy `.sqlite` backup, validate it, snapshot the current DB
-    /// to a side file, then copy the backup over the live database path (removing the `-wal`/`-shm`
-    /// siblings). The store stays open, so the swapped-in file only takes effect after a relaunch —
-    /// the caller informs the user.
+    /// Pick and validate a backup, then stage it for activation at the next process launch. Never
+    /// replace SQLite files while the app's GRDB pools or background BLE writer are still open.
     @MainActor
     static func runImport() async -> BackupResult {
         let dbPath: String
@@ -242,9 +304,9 @@ enum DataBackup {
         #endif
 
         // Hand the chosen file to the same hardened restore core the folder (Backup & Sync) path uses,
-        // so the unzip / magic-byte / GRDB-origin / sidecar-snapshot / rollback logic lives in one place.
-        // The restore does heavy synchronous file work (unzip, copy the whole DB, scan sqlite_master,
-        // snapshot + rollback), which can run tens of seconds on a big library. Push it off the main
+        // so validation and pending-restore staging live in one place.
+        // Restore preparation does synchronous file work (unzip, validate, copy the backup and write a
+        // pending manifest), which can run tens of seconds on a big library. Push it off the main
         // actor so the picker's UI thread stays live; the security-scoped access opened above (macOS)
         // stays valid because the surrounding function is still awaiting here. Only Sendable value
         // types (URL, String) cross the hop; the result hops back to main for handleBackup.
@@ -255,12 +317,11 @@ enum DataBackup {
 
     /// Restore a chosen backup file directly, with NO picker. The Backup & Sync folder flow calls this
     /// with a snapshot it already resolved from the user's backup folder (the caller owns any
-    /// security-scoped access around the call). Runs against the live database path.
+    /// security-scoped access around the call). The database is staged for app-start activation.
     ///
     /// Reuses the exact same hardened path as the picker import: ZIP extraction, SQLite magic-byte
-    /// validation, GRDB-origin rejection (a foreign-but-valid SQLite is refused), a timestamped
-    /// sidecar snapshot of the current store, and rollback-on-failure so a failed restore leaves the
-    /// live database untouched.
+    /// validation, GRDB-origin rejection (a foreign-but-valid SQLite is refused), and deferred
+    /// activation so open database pools are never invalidated in the current process.
     static func restore(from pickedSource: URL) -> BackupResult {
         let dbPath: String
         do { dbPath = try StorePaths.defaultDatabasePath() }
@@ -268,13 +329,9 @@ enum DataBackup {
         return restore(from: pickedSource, toDatabaseAt: dbPath)
     }
 
-    /// The hardened restore core, with the destination database path injected so it is unit-testable
-    /// against a throwaway DB (real file I/O, never the user's live store). Behaviour is identical to
-    /// the previous `runImport` body; only the picker and path-resolution moved out to the callers.
-    /// `settingsDefaults` is where a `settings.json` entry (#1000) is re-applied — injected for the
-    /// same reason as `dbPath` (tests use a suite-scoped UserDefaults, never the runner's real domain).
-    static func restore(from pickedSource: URL, toDatabaseAt dbPath: String,
-                        settingsDefaults: UserDefaults = .standard) -> BackupResult {
+    /// The hardened restore core. It only writes pending files and a manifest; the live database is
+    /// not touched until `applyPendingRestoreIfNeeded()` runs before the app opens any store on launch.
+    static func restore(from pickedSource: URL, toDatabaseAt dbPath: String) -> BackupResult {
         // If the picked file is a .noopbak ZIP, extract the SQLite entry to a temp dir first.
         // Legacy plain-SQLite files fall straight through. The extracted dir is cleaned up below.
         let fm = FileManager.default
@@ -342,87 +399,319 @@ enum DataBackup {
         }
 
         let dbURL = URL(fileURLWithPath: dbPath)
+        let directory = dbURL.deletingLastPathComponent()
+        let pendingURL = directory.appendingPathComponent("whoop-pending-restore.sqlite")
+        let pendingSettingsURL = directory.appendingPathComponent("whoop-pending-restore-settings.json")
+        let pendingManifestURL = directory.appendingPathComponent("whoop-pending-restore.json")
+        let pendingWALURL = URL(fileURLWithPath: pendingURL.path + "-wal")
+        let pendingSHMURL = URL(fileURLWithPath: pendingURL.path + "-shm")
+        guard !fm.fileExists(atPath: pendingManifestURL.path) else {
+            return .failure(String(localized: "A backup restore is already waiting. Fully quit and reopen NOOP to finish it."))
+        }
 
         do {
-            // Snapshot the current DB (+ sidecars) to a timestamped side file so the user can roll back.
-            var sidecar = dbURL.deletingLastPathComponent()
-                .appendingPathComponent("whoop-replaced-\(timestamp()).sqlite")
-            if fm.fileExists(atPath: dbURL.path) {
-                if fm.fileExists(atPath: sidecar.path) { try fm.removeItem(at: sidecar) }
-                try fm.copyItem(at: dbURL, to: sidecar)
-            } else {
-                // Nothing to preserve (fresh install); report a placeholder so the message reads sensibly.
-                sidecar = dbURL
+            for url in [pendingURL, pendingSettingsURL, pendingManifestURL, pendingWALURL, pendingSHMURL] {
+                removeIfPresent(url)
+            }
+            try fm.copyItem(at: source, to: pendingURL)
+
+            let hasLegacyWAL = extractedDir == nil && fm.fileExists(atPath: source.path + "-wal")
+            if hasLegacyWAL { try fm.copyItem(atPath: source.path + "-wal", toPath: pendingWALURL.path) }
+
+            // Recheck the staged copy before recording a pending restore. Legacy uncheckpointed
+            // SQLite files are checked on startup with their staged WAL attached. The transient
+            // shared-memory index is deliberately not copied; SQLite rebuilds it from the WAL.
+            if !hasLegacyWAL,
+               let complaint = DatabaseIntegrity.quickCheckFailure(atPath: pendingURL.path) {
+                throw NSError(domain: "NOOPRestore", code: 1,
+                              userInfo: [NSLocalizedDescriptionKey: "The staged database failed its integrity check: \(complaint)"])
             }
 
-            // Remove the live DB and its WAL/SHM siblings, then drop the backup in.
-            removeIfPresent(dbURL)
-            removeIfPresent(URL(fileURLWithPath: dbPath + "-wal"))
-            removeIfPresent(URL(fileURLWithPath: dbPath + "-shm"))
-
-            do {
-                try fm.copyItem(at: source, to: dbURL)
-            } catch {
-                // The live DB was just removed and the replacement didn't land. Roll back to the
-                // snapshot so a failed import leaves the user's data exactly as it was, instead of a
-                // fresh-empty DB on relaunch (mirrors the Android rollback). Clear any partial-copy
-                // leftover first — copyItem fails if the destination exists, which would otherwise
-                // block the restore.
-                if sidecar != dbURL, fm.fileExists(atPath: sidecar.path) {
-                    removeIfPresent(dbURL)
-                    try? fm.copyItem(at: sidecar, to: dbURL)
-                }
-                return .failure(String(localized: "Import failed. Your existing data was kept. \(error.localizedDescription)"))
-            }
-
-            // #1014 defence-in-depth, post-swap: re-verify the file that actually LANDED at the
-            // live path with a second read-only quick_check. The staged file was verified above,
-            // but the copy itself can tear — disk-full mid-copy, a dying filesystem, the device
-            // sleeping — and the next launch would meet a corrupt store. Runs BEFORE any legacy
-            // sidecars are laid down: a bare main file is always read-only verifiable, and WAL
-            // frames carry their own checksums (SQLite validates them on the first real open), so
-            // the sidecars don't need this gate. On failure, roll back to the snapshot
-            // AUTOMATICALLY and say so; the snapshot file is kept either way (same policy as a
-            // successful import: the user can always reach the pre-import bytes).
-            if let complaint = DatabaseIntegrity.quickCheckFailure(atPath: dbURL.path) {
-                removeIfPresent(dbURL)
-                if sidecar != dbURL, fm.fileExists(atPath: sidecar.path) {
-                    try? fm.copyItem(at: sidecar, to: dbURL)
-                    return .failure(String(localized: "Import failed its post-restore integrity check (SQLite reports: \(complaint)). Your previous data was rolled back automatically and is unchanged."))
-                }
-                // Fresh install: there was no previous store to preserve, so removing the damaged
-                // file (done above) restores the exact pre-import state — an empty slate.
-                return .failure(String(localized: "Import failed its post-restore integrity check (SQLite reports: \(complaint)). The damaged file was removed; there was no previous data to roll back."))
-            }
-
-            // Restore sidecars only for legacy plain-SQLite backups whose WAL wasn't
-            // checkpointed at export. ZIP imports are always checkpointed; no sidecars expected.
-            // Deliberately AFTER the post-swap integrity check (see above) — this is best-effort
-            // (`try?` inside) and can't throw, so the rollback semantics are unchanged.
-            if extractedDir == nil {
-                restoreSidecar(from: source, toMainPath: dbPath, suffix: "-wal")
-                restoreSidecar(from: source, toMainPath: dbPath, suffix: "-shm")
-            }
-
-            // #1000: re-apply the backup's whitelisted profile/display settings (weight, height, age,
-            // sex, HR-max override, unit prefs) — but only NOW, after the DB swap landed. A failed or
-            // rolled-back restore returns above and never touches settings. Legacy single-entry ZIPs
-            // and plain-SQLite backups have no `settings.json` (extractedDir nil / entry absent) and
-            // restore exactly as before — no settings, no error. A malformed settings entry degrades
-            // to "fewer keys applied" inside BackupSettings.decode; it can never fail the restore.
+            var hasSettings = false
             if let extractedDir {
                 let settingsURL = extractedDir.appendingPathComponent(BackupSettings.entryName)
-                if let data = try? Data(contentsOf: settingsURL) {
-                    BackupSettings.apply(BackupSettings.decode(data), to: settingsDefaults)
+                if fm.fileExists(atPath: settingsURL.path) {
+                    let data = try Data(contentsOf: settingsURL)
+                    try validateSettingsPayload(data)
+                    try data.write(to: pendingSettingsURL, options: .atomic)
+                    hasSettings = true
                 }
             }
-            return .imported(sidecar: sidecar)
+
+            let rollbackURL = fm.fileExists(atPath: dbURL.path)
+                ? directory.appendingPathComponent(rollbackFilename())
+                : nil
+            let manifest = PendingRestoreManifest(
+                rollbackFilename: rollbackURL?.lastPathComponent,
+                hasSettings: hasSettings,
+                hasLegacyWAL: hasLegacyWAL,
+                activationStarted: false
+            )
+            let manifestData = try JSONEncoder().encode(manifest)
+            try manifestData.write(to: pendingManifestURL, options: .atomic)
+
+            #if os(iOS)
+            let protection: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+            for url in [pendingURL, pendingSettingsURL, pendingManifestURL, pendingWALURL, pendingSHMURL]
+                where fm.fileExists(atPath: url.path) {
+                try? fm.setAttributes(protection, ofItemAtPath: url.path)
+            }
+            #endif
+
+            return .imported(sidecar: rollbackURL ?? dbURL)
         } catch {
-            return .failure(String(localized: "Import failed: \(error.localizedDescription)"))
+            for url in [pendingURL, pendingSettingsURL, pendingManifestURL, pendingWALURL, pendingSHMURL] {
+                removeIfPresent(url)
+            }
+            return .failure(String(localized: "Import could not be prepared: \(error.localizedDescription). Your current data is untouched."))
+        }
+    }
+    /// Apply a staged restore before the app creates `AppModel`, `Repository`, or the BLE writer.
+    /// The active database is checkpointed and snapshotted only after the previous process exits,
+    /// so no open pool can race the file replacement and the rollback contains its committed WAL data.
+    static func applyPendingRestoreIfNeeded() {
+        guard let dbPath = try? StorePaths.defaultDatabasePath() else { return }
+        applyPendingRestoreIfNeeded(databaseAt: dbPath)
+    }
+
+    /// Test seam for exercising the same staged activation against a throwaway database and
+    /// suite-scoped settings domain. Production startup uses the no-argument entry point above.
+    static func applyPendingRestoreIfNeeded(databaseAt dbPath: String,
+                                            settingsDefaults: UserDefaults = .standard,
+                                            beforeSwapForTesting: (() throws -> Void)? = nil) {
+        let fm = FileManager.default
+        let dbURL = URL(fileURLWithPath: dbPath)
+        let directory = dbURL.deletingLastPathComponent()
+        let pendingURL = directory.appendingPathComponent("whoop-pending-restore.sqlite")
+        let pendingSettingsURL = directory.appendingPathComponent("whoop-pending-restore-settings.json")
+        let pendingManifestURL = directory.appendingPathComponent("whoop-pending-restore.json")
+        let pendingWALURL = URL(fileURLWithPath: pendingURL.path + "-wal")
+        let pendingSHMURL = URL(fileURLWithPath: pendingURL.path + "-shm")
+        guard fm.fileExists(atPath: pendingManifestURL.path) else {
+            for url in [pendingURL, pendingSettingsURL, pendingWALURL, pendingSHMURL] { removeIfPresent(url) }
+            return
+        }
+        guard let manifestData = try? Data(contentsOf: pendingManifestURL),
+              var manifest = try? JSONDecoder().decode(PendingRestoreManifest.self, from: manifestData) else { return }
+        guard fm.fileExists(atPath: pendingURL.path) else {
+            for url in [pendingSettingsURL, pendingWALURL, pendingSHMURL, pendingManifestURL] { removeIfPresent(url) }
+            return
+        }
+
+        if let filename = manifest.rollbackFilename,
+           (URL(fileURLWithPath: filename).lastPathComponent != filename
+                || !filename.hasPrefix("whoop-replaced-")
+                || URL(fileURLWithPath: filename).pathExtension != "sqlite") {
+            NSLog("NOOP restore: pending manifest has no safe rollback filename")
+            return
+        }
+
+        let hadDatabase = fm.fileExists(atPath: dbURL.path)
+        if hadDatabase, manifest.rollbackFilename == nil {
+            // The app may have created its first empty store after the user staged an import.
+            // Record a rollback destination before replacing that store.
+            manifest = PendingRestoreManifest(
+                rollbackFilename: rollbackFilename(),
+                hasSettings: manifest.hasSettings,
+                hasLegacyWAL: manifest.hasLegacyWAL,
+                activationStarted: manifest.activationStarted
+            )
+            guard let updated = try? JSONEncoder().encode(manifest) else { return }
+            do { try updated.write(to: pendingManifestURL, options: .atomic) }
+            catch { NSLog("NOOP restore: could not record rollback destination: %@", error.localizedDescription); return }
+        }
+        let rollbackURL = manifest.rollbackFilename.map { directory.appendingPathComponent($0) }
+        var didReplaceDatabase = false
+        let installingURL = directory.appendingPathComponent("whoop-restore-installing.sqlite")
+        do {
+            if hadDatabase {
+                guard let rollbackURL else { throw restoreError("Missing rollback destination") }
+                // A pre-swap failure can return control to the app, which may then commit new rows
+                // before the next launch. Therefore an old, valid rollback is not sufficient: every
+                // fresh activation attempt checkpoints the current DB and atomically refreshes its
+                // rollback snapshot before it can replace the live file. A crash after the durable
+                // activation marker is written is different: startup never opened the store, so the
+                // matching snapshot remains the correct rollback for that in-flight swap.
+                if manifest.activationStarted != true {
+                    try checkpointWAL(at: dbURL)
+                    let refreshingURL = directory.appendingPathComponent(
+                        "whoop-rollback-refresh-\(UUID().uuidString).sqlite")
+                    defer { removeIfPresent(refreshingURL) }
+                    try fm.copyItem(at: dbURL, to: refreshingURL)
+                    if let complaint = DatabaseIntegrity.quickCheckFailure(atPath: refreshingURL.path) {
+                        throw restoreError("Could not preserve the current database: \(complaint)")
+                    }
+                    try atomicReplace(refreshingURL, with: rollbackURL)
+                }
+            }
+
+            // Persist the phase before the first destructive operation. On a process crash in the
+            // rename window, the next launch knows this rollback snapshot belongs to the same attempt.
+            manifest.activationStarted = true
+            let activationManifest = try JSONEncoder().encode(manifest)
+            try activationManifest.write(to: pendingManifestURL, options: .atomic)
+
+            removeIfPresent(installingURL)
+            try fm.copyItem(at: pendingURL, to: installingURL)
+            try beforeSwapForTesting?()
+            removeIfPresent(URL(fileURLWithPath: dbPath + "-wal"))
+            removeIfPresent(URL(fileURLWithPath: dbPath + "-shm"))
+            try atomicReplace(installingURL, with: dbURL)
+            didReplaceDatabase = true
+            #if os(iOS)
+            let protection: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+            try? fm.setAttributes(protection, ofItemAtPath: dbURL.path)
+            #endif
+
+            if manifest.hasLegacyWAL, fm.fileExists(atPath: pendingWALURL.path) {
+                let activeWALURL = URL(fileURLWithPath: dbPath + "-wal")
+                try fm.copyItem(at: pendingWALURL, to: activeWALURL)
+                #if os(iOS)
+                try? fm.setAttributes(protection, ofItemAtPath: activeWALURL.path)
+                #endif
+                // Fold legacy WAL pages into the main database before integrity validation. SQLite
+                // rebuilds the transient SHM index, so it is never copied from the backup.
+                try checkpointWAL(at: dbURL)
+            }
+            if let complaint = DatabaseIntegrity.quickCheckFailure(atPath: dbPath) {
+                throw restoreError("The restored database failed its integrity check: \(complaint)")
+            }
+
+            if manifest.hasSettings {
+                let settingsData = try Data(contentsOf: pendingSettingsURL)
+                try validateSettingsPayload(settingsData)
+                BackupSettings.apply(BackupSettings.decode(settingsData), to: settingsDefaults)
+            }
+
+            // Keep the rollback snapshot for manual recovery. Remove the marker before the staged
+            // files; if cleanup is interrupted, the next launch can delete those orphaned files.
+            removeIfPresent(pendingManifestURL)
+            removeIfPresent(pendingURL)
+            removeIfPresent(pendingSettingsURL)
+            removeIfPresent(pendingWALURL)
+            removeIfPresent(pendingSHMURL)
+        } catch {
+            removeIfPresent(installingURL)
+            if !didReplaceDatabase {
+                // The process may continue into the app after this failure. Reset the phase so the
+                // next launch refreshes rollback after any commits made in that intervening run. If
+                // the marker cannot be safely reset, cancel this staged restore rather than allow a
+                // later launch to mistake the old snapshot for the current database.
+                manifest.activationStarted = false
+                do {
+                    let retryManifest = try JSONEncoder().encode(manifest)
+                    try retryManifest.write(to: pendingManifestURL, options: .atomic)
+                } catch {
+                    removeIfPresent(pendingManifestURL)
+                    NSLog("NOOP restore: cancelled retry because its activation phase could not be reset: %@",
+                          error.localizedDescription)
+                }
+            }
+            if didReplaceDatabase {
+                var rollbackRestored = false
+                if let rollbackURL, fm.fileExists(atPath: rollbackURL.path) {
+                    do {
+                        try installRollback(rollbackURL, at: dbURL)
+                        rollbackRestored = true
+                    } catch {
+                        NSLog("NOOP restore: rollback activation failed: %@", error.localizedDescription)
+                    }
+                } else if rollbackURL == nil {
+                    // Fresh install: there is no pre-restore database to roll back to. Keep the
+                    // newly activated DB only if SQLite confirms it is usable; otherwise remove
+                    // the corrupt file and let normal startup create a fresh store.
+                    if DatabaseIntegrity.quickCheckFailure(atPath: dbPath) == nil {
+                        rollbackRestored = true
+                    } else {
+                        do {
+                            for url in [dbURL, URL(fileURLWithPath: dbPath + "-wal"),
+                                        URL(fileURLWithPath: dbPath + "-shm")] {
+                                if fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
+                            }
+                            rollbackRestored = true
+                        } catch {
+                            NSLog("NOOP restore: could not remove incomplete fresh database: %@",
+                                  error.localizedDescription)
+                        }
+                    }
+                }
+                if rollbackRestored {
+                    // The restore was rejected after activation. Preserve the old database and stop
+                    // retrying the same invalid payload on every launch.
+                    removeIfPresent(pendingManifestURL)
+                    removeIfPresent(pendingURL)
+                    removeIfPresent(pendingSettingsURL)
+                    removeIfPresent(pendingWALURL)
+                    removeIfPresent(pendingSHMURL)
+                }
+            }
+            NSLog("NOOP restore: deferred activation failed: %@", error.localizedDescription)
         }
     }
 
     // MARK: - Helpers
+
+    private struct PendingRestoreManifest: Codable {
+        let rollbackFilename: String?
+        let hasSettings: Bool
+        let hasLegacyWAL: Bool
+        var activationStarted: Bool?
+    }
+
+    private static func checkpointWAL(at url: URL) throws {
+        var db: OpaquePointer?
+        let openResult = sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX, nil)
+        guard openResult == SQLITE_OK, let db else {
+            let message = db.map { String(cString: sqlite3_errmsg($0)) } ?? "SQLite could not open the current database"
+            sqlite3_close(db)
+            throw restoreError(message)
+        }
+        defer { sqlite3_close(db) }
+        var logFrames: Int32 = 0
+        var checkpointedFrames: Int32 = 0
+        let result = sqlite3_wal_checkpoint_v2(db, nil, SQLITE_CHECKPOINT_TRUNCATE, &logFrames, &checkpointedFrames)
+        guard result == SQLITE_OK else {
+            throw restoreError(String(cString: sqlite3_errmsg(db)))
+        }
+    }
+
+    private static func restoreError(_ message: String) -> NSError {
+        NSError(domain: "NOOPRestore", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+    }
+
+    /// Rollback snapshots outlive the import UI. A UUID avoids reusing an older restore's snapshot
+    /// when two imports are staged in the same second or on a device with a shifted wall clock.
+    private static func rollbackFilename() -> String {
+        "whoop-replaced-\(UUID().uuidString).sqlite"
+    }
+
+    /// Settings are optional for legacy DB-only backups, but once a ZIP contains the entry it must
+    /// survive staging and activation as a valid JSON object. Individual unknown or wrongly typed
+    /// values remain safely filtered by `BackupSettings.decode` according to its whitelist policy.
+    private static func validateSettingsPayload(_ data: Data) throws {
+        guard (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else {
+            throw restoreError("The backup settings entry is missing or is not a valid JSON object")
+        }
+    }
+
+    private static func atomicReplace(_ source: URL, with destination: URL) throws {
+        let result = source.path.withCString { from in
+            destination.path.withCString { to in Darwin.rename(from, to) }
+        }
+        guard result == 0 else { throw restoreError("Atomic database replacement failed (errno \(errno))") }
+    }
+
+    private static func installRollback(_ rollbackURL: URL, at dbURL: URL) throws {
+        let fm = FileManager.default
+        let dbPath = dbURL.path
+        let rollbackInstallURL = dbURL.deletingLastPathComponent()
+            .appendingPathComponent("whoop-rollback-installing.sqlite")
+        removeIfPresent(rollbackInstallURL)
+        try fm.copyItem(at: rollbackURL, to: rollbackInstallURL)
+        removeIfPresent(URL(fileURLWithPath: dbPath + "-wal"))
+        removeIfPresent(URL(fileURLWithPath: dbPath + "-shm"))
+        try atomicReplace(rollbackInstallURL, with: dbURL)
+    }
 
     /// Canonical entry name for the SQLite inside a `.noopbak` ZIP. Matches the Android exporter so
     /// a backup produced on either platform restores on the other.
@@ -533,15 +822,4 @@ enum DataBackup {
         if fm.fileExists(atPath: url.path) { try? fm.removeItem(at: url) }
     }
 
-    /// Copy a legacy backup's `<source><suffix>` sidecar next to the live DB if it exists, so an
-    /// old plain-SQLite backup whose WAL wasn't checkpointed at export restores its committed pages
-    /// (SQLite folds them in on open). Not called for ZIP imports (those are always checkpointed).
-    private static func restoreSidecar(from source: URL, toMainPath dbPath: String, suffix: String) {
-        let fm = FileManager.default
-        let src = URL(fileURLWithPath: source.path + suffix)
-        guard fm.fileExists(atPath: src.path) else { return }
-        let dst = URL(fileURLWithPath: dbPath + suffix)
-        if fm.fileExists(atPath: dst.path) { try? fm.removeItem(at: dst) }
-        try? fm.copyItem(at: src, to: dst)
-    }
 }

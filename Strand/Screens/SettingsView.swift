@@ -1668,8 +1668,8 @@ struct SettingsView: View {
             backupAlertMessage = String(localized: "Saved to \(url.lastPathComponent). Copy this file to your other \(Platform.deviceNoun) and use Import there to restore everything.")
             showBackupAlert = true
         case .imported:
-            backupAlertTitle = String(localized: "Backup imported")
-            backupAlertMessage = String(localized: "Your data has been restored. Quit and reopen NOOP for it to take effect.")
+            backupAlertTitle = String(localized: "Restore ready")
+            backupAlertMessage = String(localized: "The backup is ready to activate. Fully quit and reopen NOOP. This session will keep using its current data until then.")
             showBackupAlert = true
         case .failure(let message):
             backupAlertTitle = String(localized: "Backup problem")

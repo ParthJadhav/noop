@@ -424,7 +424,20 @@ the Android layer mirrors the reference so future changes stay in parity.
 - **Foreground service.** To keep collecting/offloading while backgrounded, run the GATT work inside
   a foreground service of type `connectedDevice` (the manifest already declares
   `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_CONNECTED_DEVICE`). Android has no direct analogue to
-  CoreBluetooth state restoration — a foreground service is the equivalent mechanism.
+  CoreBluetooth state restoration — a foreground service is the equivalent mechanism. If Android
+  reclaims the app process, the sticky service can be recreated and reconnects to the last saved strap
+  only while the background-connection preference remains enabled. `BOOT_COMPLETED` and
+  `MY_PACKAGE_REPLACED` receivers request the same restoration only if that preference is on, the user
+  has not explicitly disconnected, and a paired strap is saved. Explicit
+  disconnect is persisted and suppresses both boot-time and app-launch auto-reconnect until the user
+  connects again or re-enables background tracking. Android may still deny/restrict the restart, OEM battery management can
+  suppress work, and continuous BLE collection is not guaranteed. Verify behavior on the user's Android
+  version and device vendor. The boot path promotes only the `connectedDevice` service type and requires
+  the user-granted `BLUETOOTH_CONNECT` permission. Android 15's target-35 boot-receiver restrictions list
+  other service types, not `connectedDevice`; re-check the official
+  [foreground-service type rules](https://developer.android.com/develop/background-work/services/fgs/service-types)
+  and [background-start restrictions](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start)
+  if the target SDK or service types change.
 - **Strap must be out of range of the official app** during initial bonding, worn, and charged
   enough to report a non-zero heart rate.
 

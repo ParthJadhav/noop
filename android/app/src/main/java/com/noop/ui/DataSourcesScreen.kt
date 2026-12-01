@@ -156,7 +156,6 @@ fun DataSourcesScreen(vm: AppViewModel) {
 
     // Whole-store backup: export to a user-created document; import from a picked one.
     var busy by remember { mutableStateOf(false) }
-    var restartNeeded by remember { mutableStateOf(false) }
     // ah-delete (#616): drives the "Remove Apple Health imported data" confirm dialog.
     var confirmDeleteApple by remember { mutableStateOf(false) }
 
@@ -184,13 +183,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
             val result = withContext(Dispatchers.IO) { DataBackup.importFrom(context, uri) }
             busy = false
             when (result) {
-                is DataBackup.ImportResult.NeedsRestart -> {
-                    restartNeeded = true
-                    Toast.makeText(context, tr("Imported — reloading NOOP…"), Toast.LENGTH_SHORT).show()
-                    AppRestart.relaunch(context)
-                }
-                is DataBackup.ImportResult.Failed ->
-                    Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                is DataBackup.ImportResult.NeedsRestart -> Unit // DataBackup owns process-level relaunch.
+                is DataBackup.ImportResult.Failed -> if (!result.restartRequired) Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -524,10 +518,7 @@ fun DataSourcesScreen(vm: AppViewModel) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(tr("Share back to Health Connect"), style = NoopType.subhead, color = Palette.textPrimary)
                         Text(
-                            tr("Write the metrics NOOP computes from your strap (resting HR, HRV, SpO₂, ") +
-                                tr("respiratory rate, heart rate, steps, active energy and sleep) into ") +
-                                tr("Health Connect so other apps can use them. Only NOOP's own values are ") +
-                                tr("shared. Imported data is never echoed back."),
+                            tr("Only values with verified local strap-sensor provenance are shared. Imported, unknown and legacy values are excluded; older records need fresh sensor data before they can be shared. Turn this off to stop writeback."),
                             style = NoopType.footnote,
                             color = Palette.textTertiary,
                         )
@@ -846,15 +837,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
             if (busy) {
                 Text(tr("Working…"), style = NoopType.footnote, color = Palette.textTertiary)
             }
-            if (restartNeeded) {
-                Text(
-                    tr("Import staged — NOOP is reloading. If it doesn't, fully close and reopen it."),
-                    style = NoopType.subhead,
-                    color = Palette.statusWarning,
-                )
-            }
         }
-        }
+    }
     }
 
     // ah-delete (#616): strongly-worded confirm before purging the "apple-health" source. On confirm,
@@ -880,14 +864,18 @@ fun DataSourcesScreen(vm: AppViewModel) {
                     confirmDeleteApple = false
                     busy = true
                     scope.launch {
-                        runCatching {
+                        val removed = runCatching {
                             withContext(Dispatchers.IO) { vm.deletePairedDeviceData("apple-health") }
-                        }
-                        vm.ble.externalLog("Import apple-health: imported data removed")
-                        refreshCounts()
-                        vm.loadWorkouts()
+                        }.getOrDefault(false)
                         busy = false
-                        Toast.makeText(context, tr("Removed Apple Health imported data."), Toast.LENGTH_LONG).show()
+                        if (removed) {
+                            vm.ble.externalLog("Import apple-health: imported data removed")
+                            refreshCounts()
+                            vm.loadWorkouts()
+                            Toast.makeText(context, tr("Removed Apple Health imported data."), Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(context, tr("Could not remove Apple Health imported data."), Toast.LENGTH_LONG).show()
+                        }
                     }
                 }) {
                     Text(tr("Remove"), style = NoopType.body, color = Palette.statusCritical)

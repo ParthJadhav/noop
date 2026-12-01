@@ -54,6 +54,15 @@ struct CoachView: View {
                 // v5: a SECOND opt-in, only meaningful once data access is on, folds a summary of the
                 // new on-device signals (your strongest patterns + Lab Book) into the coach context.
                 if coach.dataConsent { onDeviceSignalsBar }
+                if coach.dataConsent && coach.messages.isEmpty {
+                    Button {
+                        Task { await coach.startBriefIfNeeded() }
+                    } label: {
+                        Label("Generate today's brief", systemImage: "sparkles")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(coach.sending)
+                }
                 systemPromptBar
                 transcript
                 if let error = coach.errorText, !error.isEmpty {
@@ -80,7 +89,6 @@ struct CoachView: View {
                 }
             }
         }
-        .task(id: coach.dataConsent) { await coach.startBriefIfNeeded() }
     }
 
     /// Explicit, revocable permission for the coach to read & send the user's data. Off by default.
@@ -96,7 +104,7 @@ struct CoachView: View {
                         .font(StrandFont.subhead).foregroundStyle(StrandPalette.textPrimary)
                     Text(coach.dataConsent
                          ? "On: your charge, rest, HRV and workouts are shared with the provider for tailored coaching."
-                         : "Off: the coach answers generally and sends none of your metrics.")
+                         : "Off: the coach answers generally, sends none of your metrics, and clears this conversation.")
                         .font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

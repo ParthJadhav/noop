@@ -56,6 +56,7 @@ private struct DevicesContent: View {
     @State private var renameDraft = ""
     @State private var removeTarget: PairedDevice?
     @State private var deleteDataTarget: PairedDevice?
+    @State private var deleteDataError: String?
     /// After removing the ACTIVE device with other devices still paired, prompt to pick a new active one.
     @State private var pickNewActive = false
 
@@ -169,8 +170,25 @@ private struct DevicesContent: View {
                 // await the delete; the registry reloads the (now-emptied) list on completion.
                 let deviceId = device.id
                 Task {
-                    guard let store = await model.repo.storeHandle() else { return }
-                    await registry.deleteDeviceData(deviceId, store: store)
+                    guard let store = await model.repo.storeHandle() else {
+                        deleteDataError = String(localized: "NOOP couldn't open its data store. No data was deleted. Try again.")
+                        return
+                    }
+                    await model.ble.prepareForDataDeletion(deviceId: deviceId)
+                    switch await registry.deleteDeviceData(deviceId, store: store) {
+                    case .deleted:
+                        // iOS writes computed history to a shared canonical bank. Its rebuild first
+                        // clears NOOP-owned projections, then reconstructs them from surviving owners.
+                        // A durable marker retries the full-width pass at launch if it is interrupted.
+                        if !(await model.intelligence.rebuildAfterDeviceDeletion()) {
+                            deleteDataError = String(localized: "The device's raw records were deleted, but shared derived data is still being rebuilt. NOOP will retry on next launch.")
+                        }
+                    case .databaseFailure:
+                        model.ble.cancelDataDeletionGate(deviceId: deviceId)
+                        deleteDataError = String(localized: "NOOP couldn't delete this device's database records. Try again.")
+                    case .archivePurgeFailure:
+                        deleteDataError = String(localized: "The database records were deleted, but NOOP couldn't purge archived raw records for this device. Retry the deletion to try the archive purge again.")
+                    }
                 }
                 deleteDataTarget = nil
             }
@@ -187,6 +205,12 @@ private struct DevicesContent: View {
             Button("Leave none active", role: .cancel) { }
         } message: {
             Text("You removed your active strap. Choose which paired band provides your live data, or leave none active and pair one later.")
+        }
+        .alert("Data deletion needs attention",
+               isPresented: Binding(get: { deleteDataError != nil }, set: { if !$0 { deleteDataError = nil } })) {
+            Button("OK", role: .cancel) { deleteDataError = nil }
+        } message: {
+            Text(deleteDataError ?? "")
         }
     }
 

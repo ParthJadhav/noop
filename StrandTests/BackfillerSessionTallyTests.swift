@@ -1,4 +1,5 @@
 import XCTest
+import Dispatch
 @testable import Strand
 import WhoopProtocol
 import WhoopStore
@@ -8,6 +9,23 @@ import WhoopStore
 /// broken one. These cover the pure tally + summary helpers that drive the new
 /// "Backfill: session persisted N rows (M with motion) across K night(s)" line.
 final class BackfillerSessionTallyTests: XCTestCase {
+
+    func testBackfillProtocolWritesBLEEvidenceThroughWhoopStoreWitness() async throws {
+        let backing = try await WhoopStore.inMemory()
+        let ordinaryWriter: StoreWriting = backing
+        _ = try await ordinaryWriter.insert(Streams(hr: [HRSample(ts: 499, bpm: 60)]), deviceId: "strap")
+        let ordinaryInputHasNoBLEProof = try await backing.bleEvidenceMatches(
+            deviceId: "strap", stream: "hr", from: 499, to: 499,
+            samples: [(ts: 499, payloadKey: "60")])
+        XCTAssertFalse(ordinaryInputHasNoBLEProof)
+
+        let writer: BackfillStoreWriting = backing
+        _ = try await writer.insertBLEObserved(Streams(hr: [HRSample(ts: 500, bpm: 61)]), deviceId: "strap")
+        let proven = try await backing.bleEvidenceMatches(
+            deviceId: "strap", stream: "hr", from: 500, to: 500,
+            samples: [(ts: 500, payloadKey: "61")])
+        XCTAssertTrue(proven)
+    }
 
     // rows = biometric streams only (HR, R-R, SpO2, skin-temp, resp, gravity) — battery/events are
     // housekeeping, NOT biometric history, so they must not inflate the count. motion = gravity.
@@ -113,15 +131,34 @@ final class BackfillerSessionTallyTests: XCTestCase {
     /// A store that forwards the real decoded counts so the session tally reflects rows that genuinely
     /// landed (the v25 record frames below each decode to one gravity sample).
     private final class TallyStore: BackfillStoreWriting {
+        var insertCount = 0
         @discardableResult
         func insert(_ streams: Streams, deviceId: String) async throws
             -> (hr: Int, rr: Int, events: Int, battery: Int,
                 spo2: Int, skinTemp: Int, resp: Int, gravity: Int) {
+            insertCount += 1
             (streams.hr.count, streams.rr.count, 0, 0,
              streams.spo2.count, streams.skinTemp.count, streams.resp.count, streams.gravity.count)
         }
         func enqueueRawBatch(_ meta: RawBatchMeta, frames: [[UInt8]]) async throws {}
         func setCursor(_ name: String, _ value: Int) async throws {}
+        func cursor(_ name: String) async throws -> Int? { nil }
+    }
+
+    private final class ActivatingBStore: BackfillStoreWriting {
+        let activateB: () -> Void
+        var insertedOwners: [String] = []
+        var cursors: [Int] = []
+        init(activateB: @escaping () -> Void) { self.activateB = activateB }
+        func insert(_ streams: Streams, deviceId: String) async throws
+            -> (hr: Int, rr: Int, events: Int, battery: Int, spo2: Int, skinTemp: Int, resp: Int, gravity: Int) {
+            insertedOwners.append(deviceId)
+            activateB() // deterministically change source while A's chunk is suspended in its store write
+            return (streams.hr.count, streams.rr.count, 0, 0, streams.spo2.count,
+                    streams.skinTemp.count, streams.resp.count, streams.gravity.count)
+        }
+        func enqueueRawBatch(_ meta: RawBatchMeta, frames: [[UInt8]]) async throws {}
+        func setCursor(_ name: String, _ value: Int) async throws { cursors.append(value) }
         func cursor(_ name: String) async throws -> Int? { nil }
     }
 
@@ -195,5 +232,51 @@ final class BackfillerSessionTallyTests: XCTestCase {
         XCTAssertTrue(joined.contains("no banked history to offload"),
                       "a truly-empty no-cursor session must still warn the strap has no banked history")
         XCTAssertTrue(joined.contains("fully charge it"))
+    }
+
+    @MainActor func testActivationBWhileAChunkAwaitsStorePreventsAChunkAck() async {
+        var acknowledgements: [UInt32] = []
+        var backfiller: Backfiller!
+        let store = ActivatingBStore {
+            backfiller.deviceId = "whoop-b"
+            backfiller.invalidateSession()
+            backfiller.begin(family: .whoop4)
+        }
+        backfiller = Backfiller(store: store, deviceId: "whoop-a", ackTrim: { trim, _ in acknowledgements.append(trim) })
+        backfiller.begin(family: .whoop4)
+        for frame in v25RecordFrames { await backfiller.ingest(frame) }
+        await backfiller.ingest(historyEndFrame(trim: 1234))
+
+        XCTAssertEqual(store.insertedOwners, ["whoop-a"], "the suspended chunk remains owned by A")
+        XCTAssertTrue(store.cursors.isEmpty, "invalidated A must not advance the shared trim cursor")
+        XCTAssertTrue(acknowledgements.isEmpty, "a delayed ACK from A must not reach the newly active B link")
+        XCTAssertTrue(backfiller.isBackfilling, "the new B session remains active after A's suspended insert returns")
+    }
+
+    @MainActor func testInvalidatedChunkDoesNotInsertAfterDetachedDecodeReturns() async {
+        let decodeStarted = expectation(description: "detached decode started")
+        let releaseDecode = DispatchSemaphore(value: 0)
+        let store = TallyStore()
+        var acknowledgements: [UInt32] = []
+        let backfiller = Backfiller(
+            store: store,
+            deviceId: "whoop-a",
+            ackTrim: { trim, _ in acknowledgements.append(trim) },
+            extract: { _, _, _, _, _ in
+                decodeStarted.fulfill()
+                _ = releaseDecode.wait(timeout: .now() + 3)
+                return .empty
+            })
+        backfiller.begin(family: .whoop4)
+        for frame in v25RecordFrames { await backfiller.ingest(frame) }
+        let endTask = Task { await backfiller.ingest(historyEndFrame(trim: 88)) }
+        await fulfillment(of: [decodeStarted], timeout: 1)
+
+        backfiller.invalidateSession()
+        releaseDecode.signal()
+        await endTask.value
+
+        XCTAssertEqual(store.insertCount, 0, "a purged owner must not be recreated by a detached decode")
+        XCTAssertTrue(acknowledgements.isEmpty, "an invalidated chunk must not trim strap history")
     }
 }

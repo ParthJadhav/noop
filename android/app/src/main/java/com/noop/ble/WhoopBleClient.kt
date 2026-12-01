@@ -64,11 +64,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -332,14 +334,10 @@ class WhoopBleClient(
      * ("my-whoop") — which matches the Swift default and the rest of the Android app, so behaviour
      * is unchanged today while the registry takes over as the single source of the active id.
      *
-     * MUTABLE (multi-WHOOP, MW-3): [setActiveDeviceId] re-points it so a WHOOP→WHOOP switch attributes
-     * new samples to the newly-active WHOOP immediately, without waiting for a relaunch. The single-WHOOP
-     * path NEVER reassigns it (the coordinator only calls [setActiveDeviceId] for a non-legacy WHOOP), so
-     * with one WHOOP it stays "my-whoop" throughout — byte-for-byte today's behaviour. The live persist
-     * sites + the analyze pass read this field directly; the [Backfiller] captured its own copy at
-     * construction, so [setActiveDeviceId] re-points that too (see there).
+     * MUTABLE (multi-WHOOP): [setActiveDeviceId] re-points this id whenever the active WHOOP changes,
+     * including a return to legacy "my-whoop". Live writes and the [Backfiller] follow that active owner.
      */
-    private var deviceId: String = DEFAULT_DEVICE_ID,
+    @Volatile private var deviceId: String = DEFAULT_DEVICE_ID,
     /** Durable trim-cursor store for the offload safe-trim watermark (see [Backfiller]). */
     private val cursorStore: TrimCursorStore = PrefsTrimCursorStore(context),
     /**
@@ -933,6 +931,10 @@ class WhoopBleClient(
             if (startMin <= endMin) minuteOfDay >= startMin && minuteOfDay < endMin
             else minuteOfDay >= startMin || minuteOfDay < endMin
 
+        /** Persisted continuous capture is effective only while background connection is enabled. */
+        fun continuousHrvCaptureEnabled(continuousHrv: Boolean, backgroundConnection: Boolean): Boolean =
+            continuousHrv && backgroundConnection
+
         /** The composed continuous-capture mode (#927): false when the feature is off; true 24/7 when
          *  [overnightOnly] is off (ALWAYS, the pre-#927 behaviour, so existing users read it with no
          *  migration since the new key defaults to false); window-gated when both are on. Mirrors the
@@ -957,6 +959,12 @@ class WhoopBleClient(
         LiveState(lastSyncAt = NoopPrefs.lastSyncAt(context).takeIf { it > 0L }),
     )
     val state: StateFlow<LiveState> = _state.asStateFlow()
+    private val heartRateEventBuffer = HrMeasurementEventBuffer(onDrop = { count ->
+        log("Live HR event queue rejected a measurement; total=$count")
+    })
+    /** Fresh measurements only; bounded SUSPEND queue + trySend keeps BLE callbacks non-blocking and
+     * makes overflow visible through the explicit drop counter. */
+    val heartRateEvents: Flow<HrMeasurementEvent> = heartRateEventBuffer.events
 
     // MARK: Multi-WHOOP (additive — inert on the single-WHOOP path; MW-2/MW-3 parity with iOS BLEManager).
 
@@ -1024,12 +1032,15 @@ class WhoopBleClient(
      * gated exactly like [parseStandardHr]; R-R rides [LiveState.withRRIntervals] (rolling buffer + fresh
      * packet), matching how the WHOOP standard-HR notification surfaces live data. Mirrors the Swift
      * StandardHRSource writing into the shared LiveState. Persistence is owned by the source's own
-     * `persist` closure — this method touches only the live readout.
+     * `persist` closure — this method updates the live readout and emits an owner-tagged measurement event.
      */
-    fun publishExternalLiveHr(hr: Int, rr: List<Int>) {
+    fun publishExternalLiveHr(hr: Int, rr: List<Int>, sourceDeviceId: String, timestampMillis: Long) {
         if (rr.isNotEmpty()) _state.update { it.withRRIntervals(rr) }
         if (hr in 30..220) {
             _state.update { it.copy(heartRate = hr, connected = true) }
+            if (sourceDeviceId.isNotBlank() && timestampMillis > 0L) {
+                queueHeartRateEvent(HrMeasurementEvent(sourceDeviceId, timestampMillis, hr, rr))
+            }
         }
     }
 
@@ -1050,7 +1061,9 @@ class WhoopBleClient(
     private val adapter: BluetoothAdapter? = bluetoothManager?.adapter
     private val scanner: BluetoothLeScanner? get() = adapter?.bluetoothLeScanner
 
-    private var gatt: BluetoothGatt? = null
+    @Volatile private var gatt: BluetoothGatt? = null
+    /** Atomic immutable callback context prevents binder callbacks from pairing old bytes with a new owner. */
+    private val acquisitionGate = GattAcquisitionGate<BluetoothGatt, DeviceFamily, Reassembler>()
     /** Injectable indirection over [gatt]'s raw GATT calls (see [GattOps]). Rebuilt whenever [gatt] is
      *  (re)assigned in [connectToDevice], cleared in the teardown path alongside `gatt = null`. */
     private var gattOps: GattOps? = null
@@ -1060,7 +1073,7 @@ class WhoopBleClient(
 
     /** Frame reassembler for the fragmented custom notify chars (port of Reassembler). Reassigned per
      *  connection with the detected family — WHOOP5/MG frames use a different length encoding. */
-    private var reassembler = Reassembler()
+    // Each callback snapshot owns its connection's reassembler (see [acquisitionGate]).
 
     /** Rolling command sequence byte; incremented before each send. ATOMIC because `send()` is called from
      *  BOTH the GATT binder thread (the connect handshake, offload acks, the bond frame) and the main thread
@@ -1186,7 +1199,7 @@ class WhoopBleClient(
         // the Swift BLEManager gate. (This client is a process singleton, so init runs once per process.)
         ioScope.launch {
             val rows = rawHistoryArchive.replayIfNeeded(
-                repository, deviceId, com.noop.ui.AppChangelog.CURRENT_VERSION,
+                repository, com.noop.ui.AppChangelog.CURRENT_VERSION,
             )
             if (rows > 0) {
                 log("Backfill: retro-decoded $rows record(s) from the reject archive after an update.")
@@ -1199,17 +1212,23 @@ class WhoopBleClient(
         repository = repository,
         deviceId = deviceId,
         cursorStore = cursorStore,
-        ackTrim = { trim, endData -> ackHistoricalChunk(trim, endData) },
+        ackTrim = { session, trim, endData -> ackHistoricalChunk(session, trim, endData) },
         onChunkCommitted = { batch -> onBackfillChunkCommitted(batch) },
         onConsoleChunk = { consoleChunksThisSession += 1 },
         // #77/#91: archive undecodable frames before the ack. append() returns ok=true (written, or
         // archive-full → still safe to ack) and THROWS only on a genuine write failure → return false
         // so finishChunk holds the cursor/ack and the strap re-sends. The throw is mapped to the
         // boolean contract HERE so nothing can escape into the offload drain loop.
-        rejectedSink = { frames, trim ->
+        rejectedSink = { session, frames, trim ->
+            val targetDeviceId = session.ownerId
             try {
-                val r = rawHistoryArchive.append(frames, trim, connectedFamily)
-                if (r.written) log("Backfill: ${frames.size} undecodable frame(s) archived before ack")
+                val r = rawHistoryArchive.appendForCurrentDevice(
+                    frames, trim, session.family, targetDeviceId,
+                    origin = com.noop.data.DataOrigin.LOCAL_SENSOR,
+                    currentDeviceId = { deviceId },
+                )
+                if (!r.ok) log("Backfill: skipped stale rejected-frame callback for inactive device $targetDeviceId")
+                else if (r.written) log("Backfill: ${frames.size} undecodable frame(s) archived before ack")
                 else log("Backfill: ${frames.size} undecodable frame(s) NOT archived (archive full) — acking anyway")
                 r.ok
             } catch (t: Throwable) {
@@ -1217,6 +1236,7 @@ class WhoopBleClient(
                 false
             }
         },
+        canPersistDevice = { targetDeviceId -> !rawHistoryArchive.isDeviceRemoved(targetDeviceId) },
         log = { s -> log(s) },
         // Connection & Sync test mode (Test Centre): the cheap gate + tagged sink the Backfiller checks
         // before building any .connection diagnostic line. The gate is one SharedPreferences bool; nothing
@@ -1327,7 +1347,8 @@ class WhoopBleClient(
                 }
                 // Keep the opt-in Health Connect writeback fresh in background-only operation too.
                 if (NoopPrefs.hcWriteback(context)) {
-                    runCatching { HealthConnectWriter.write(context, repository) }
+                    val exportOwner = deviceId
+                    runCatching { HealthConnectWriter.write(context, repository, exportOwner) }
                 }
             } finally {
                 analyzeAfterBackfillScheduled.set(false)
@@ -1433,18 +1454,27 @@ class WhoopBleClient(
      */
     private val collectorLock = Any()
 
+    private data class BufferedLiveFrame(val bytes: ByteArray, val family: DeviceFamily)
+
     /** Buffered complete custom-channel frames awaiting a batched decode+insert. */
-    private val liveBuffer = ArrayList<ByteArray>()
+    private val liveBuffer = ArrayList<OwnedRow<BufferedLiveFrame>>()
+    /** Already-decoded custom batches retry without recalculating their wall-clock clock anchor. */
+    private val liveBatchRetries = ArrayList<OwnedRow<StreamBatch>>()
     private var batchStartedAtMs = System.currentTimeMillis()
 
     /** Standard 0x2A37 HR/RR buffer — the reliable, always-on stream (port of Collector.stdHR/stdRR). */
-    private val stdHr = ArrayList<HrRow>()
-    private val stdRr = ArrayList<RrRow>()
+    private val stdHr = ArrayList<OwnedRow<HrRow>>()
+    private val stdRr = ArrayList<OwnedRow<RrRow>>()
 
     // --- Offload frame drain (preserves START/data/END arrival order; port of routeBackfillFrame) ---
 
     /** Ordered queue of offload frames awaiting the serial Backfiller drain. */
-    private val backfillFrameQueue = ConcurrentLinkedQueue<ByteArray>()
+    private data class QueuedBackfillFrame(
+        val frame: ByteArray,
+        val acquisition: GattAcquisitionSnapshot<BluetoothGatt, DeviceFamily, Reassembler>,
+        val session: BackfillSession,
+    )
+    private val backfillFrameQueue = ConcurrentLinkedQueue<QueuedBackfillFrame>()
 
     @Volatile
     private var backfillDraining = false
@@ -1462,11 +1492,15 @@ class WhoopBleClient(
     @Volatile private var screenWantsRealtime = false
     /** True while the "Continuous HRV capture" preference wants the realtime stream held open even with
      *  no Live screen visible, so the strap banks dense beat-to-beat R-R 24/7 (better overnight
-     *  HRV/recovery/sleep). The second input to [wantsRealtime]. Default off; set by
-     *  [setKeepStreamForData]. Mirrors the Swift `keepRealtimeForData`. #927: this is the RAW preference
+     *  HRV/recovery/sleep). The second input to [wantsRealtime]. Restored from the persisted opt-in and
+     *  background-connection setting at client creation, then kept in sync by [setKeepStreamForData].
+     *  Mirrors the Swift `keepRealtimeForData`. #927: this is the RAW preference
      *  intent; the effective want is window-gated through [continuousCaptureWantsNow] when "overnight
      *  only" is on, re-derived at every arm site. */
-    @Volatile private var keepStreamForData = false
+    @Volatile private var keepStreamForData = continuousHrvCaptureEnabled(
+        continuousHrv = NoopPrefs.continuousHrv(context),
+        backgroundConnection = NoopPrefs.backgroundConnection(context),
+    )
     /** Derived want: the realtime stream should be armed while EITHER a screen wants it OR the
      *  continuous-capture preference wants it. The keep-alive re-arms it so it can't lapse, and the
      *  post-bond branch arms it on connect. Recomputed inside [reconcileRealtime] and RE-DERIVED at the
@@ -1489,7 +1523,13 @@ class WhoopBleClient(
      * leaned on CoreBluetooth's internal queue; here we serialise writes ourselves. Each queued
      * item is the fully-framed byte array + its write type (with/without response).
      */
-    private data class PendingWrite(val frame: ByteArray, val withResponse: Boolean)
+    private data class PendingWrite(
+        val frame: ByteArray,
+        val withResponse: Boolean,
+        val targetGatt: BluetoothGatt? = null,
+        val targetCharacteristic: BluetoothGattCharacteristic? = null,
+        val sessionGuard: (() -> Boolean)? = null,
+    )
     private val writeQueue = ConcurrentLinkedQueue<PendingWrite>()
     // @Volatile: read on the main looper in drainWriteQueue but CLEARED from the GATT binder thread in the
     // write-completion callbacks - the barrier guarantees the main-thread drain sees the flag flip promptly
@@ -1662,7 +1702,12 @@ class WhoopBleClient(
      */
     @SuppressLint("MissingPermission")
     fun disconnect() {
+        if (Looper.myLooper() != handler.looper) {
+            handler.post { disconnect() }
+            return
+        }
         intentionalDisconnect = true
+        acquisitionGate.invalidate()
         handler.removeCallbacks(scanTimeoutRunnable)
         stopScan()
         // A user-initiated teardown is a clean slate: clear the #617 bond-loop streak so the next (manual)
@@ -1842,11 +1887,10 @@ class WhoopBleClient(
     }
 
     /**
-     * Re-point which device id live WHOOP samples store under, when the active WHOOP changes (a
-     * WHOOP↔WHOOP switch via the registry). Only the [SourceCoordinator] calls this, and only when a
-     * DIFFERENT registered WHOOP becomes active — the single-WHOOP path leaves the seeded "my-whoop" id in
-     * place (NoopApplication set it at construction; this is never called), so that path is byte-for-byte
-     * unchanged. Sets this client's [deviceId] AND re-points the in-flight [Backfiller] so the very next
+     * Re-point which device id live WHOOP samples store under whenever the active WHOOP changes. The
+     * [SourceCoordinator] also calls this when returning to legacy "my-whoop" so a previous owner cannot
+     * leak into the next connection. Sets this client's [deviceId] AND re-points the in-flight [Backfiller]
+     * so the very next
      * live flush / standard-HR persist / historical finishChunk attributes new samples to the new id —
      * without waiting for a relaunch. The live persist sites + analyze read [deviceId] directly; the
      * Backfiller captured its own copy at construction, so both are updated here. Port of macOS
@@ -1854,8 +1898,17 @@ class WhoopBleClient(
      */
     fun setActiveDeviceId(id: String) {
         if (id.isEmpty()) return
-        deviceId = id
-        backfiller.deviceId = id
+        if (Looper.myLooper() != handler.looper) {
+            handler.post { setActiveDeviceId(id) }
+            return
+        }
+        if (deviceId == id) return
+        synchronized(RawHistoryArchive.ARCHIVE_FILE_LOCK) {
+            backfiller.invalidateSession()
+            deviceId = id
+            gatt?.let { acquisitionGate.retarget(it, id) }
+            backfiller.deviceId = id
+        }
     }
 
     /**
@@ -2321,7 +2374,7 @@ class WhoopBleClient(
         val batt = g.getService(BATTERY_SERVICE)?.getCharacteristic(BATTERY_CHAR)
         if (batt != null && (batt.properties and BluetoothGattCharacteristic.PROPERTY_READ) != 0) {
             // safeGatt: a dead binder here (radio off mid-link, #314) tears down instead of crashing.
-            safeGatt("readCharacteristic(battery)") { ops.readCharacteristicCompat(batt) }
+            safeGatt("readCharacteristic(battery)", g) { ops.readCharacteristicCompat(batt) }
             log("Reading standard Battery Level (0x2A19)")
         } else {
             log("Battery Level read unavailable; relying on notifications")
@@ -2771,6 +2824,10 @@ class WhoopBleClient(
      *  fallback timeout) reaches here first. Idempotent via [serviceDiscoveryKicked]. */
     @SuppressLint("MissingPermission")
     private fun kickServiceDiscovery(g: BluetoothGatt, reason: String) {
+        if (!isCurrentGattCallback(g)) {
+            closeStaleGatt(g)
+            return
+        }
         if (!serviceDiscoveryKicked.compareAndSet(false, true)) return
         val ops = gattOps ?: return
         log("Discovering services ($reason)")
@@ -2780,23 +2837,55 @@ class WhoopBleClient(
         // in reset/teardown. Once-per-connection because kickServiceDiscovery is idempotent.
         armBondWatchdog()
         // safeGatt: discovery on a dead binder (radio off, #314) tears down rather than crashing.
-        safeGatt("discoverServices") { ops.discoverServicesCompat() }
+        safeGatt("discoverServices", g) { ops.discoverServicesCompat() }
+    }
+
+    private fun isCurrentGattCallback(sourceGatt: BluetoothGatt): Boolean {
+        val snapshot = acquisitionGate.snapshotForCallback(sourceGatt) ?: return false
+        return GattDiscoveryGuard.accepts(sourceGatt, gatt, acquisitionGate.isCurrent(snapshot))
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun closeStaleGatt(sourceGatt: BluetoothGatt) {
+        if (Looper.myLooper() != handler.looper) {
+            handler.post { closeStaleGatt(sourceGatt) }
+            return
+        }
+        when (InvalidGattCallbackPolicy.action(sourceGatt, gatt)) {
+            InvalidGattCallbackAction.TEARDOWN_CURRENT_LINK -> teardownAfterGattFailure(sourceGatt)
+            InvalidGattCallbackAction.CLOSE_RETIRED_HANDLE -> try {
+                sourceGatt.close()
+            } catch (t: Throwable) {
+                log("stale gatt.close() threw ${t.javaClass.simpleName} (ignored)")
+            }
+            null -> Unit
+        }
     }
 
     @SuppressLint("MissingPermission")
     private fun connectToDevice(device: BluetoothDevice, autoConnect: Boolean = false) {
+        if (Looper.myLooper() != handler.looper) {
+            handler.post { connectToDevice(device, autoConnect) }
+            return
+        }
+        val previousGatt = gatt
+        // Publish the replacement boundary before closing/connecting. A delayed DISCONNECTED from the
+        // old object can now close itself, but cannot pass handleDisconnect's source-GATT guard.
+        gatt = null
+        acquisitionGate.invalidate()
+        val ownerIdAtConnect = deviceId
         // Reset per-connection state (mirrors the Swift flags cleared on connect/disconnect).
         reset()
         // Remember the device so a later dropout can reconnect straight to it (#61).
         lastDevice = device
         // Close any prior/pending GATT so a direct-reconnect attempt doesn't leak the old client.
         // close() can throw on a dead binder (#314); swallow it — we're replacing the handle anyway.
-        try { gatt?.close() } catch (t: Throwable) { log("prior gatt.close() threw ${t.javaClass.simpleName} (ignored)") }
+        try { previousGatt?.close() } catch (t: Throwable) { log("prior gatt.close() threw ${t.javaClass.simpleName} (ignored)") }
         // autoConnect=false → a fast, direct connect (CoreBluetooth central.connect default), used for
         // the scan-discovered first connect. autoConnect=true → the OS reconnects whenever the bonded
         // strap is reachable WITHOUT needing an advertisement (used by the dropout auto-reconnect, #61).
         // TRANSPORT_LE pins the connection to BLE on dual-mode devices.
-        gatt = when {
+        val newGatt = when {
             // Pin EVERY GATT callback to the main looper. Without a handler, Android delivers
             // callbacks on arbitrary binder-pool threads: onServicesDiscovered then races a
             // concurrent callback, the CCCD queue gets drained to empty, and the bond's
@@ -2820,7 +2909,9 @@ class WhoopBleClient(
             else ->
                 device.connectGatt(context, autoConnect, gattCallback)
         }
-        gattOps = gatt?.let { gattOpsFactory(it) }
+        gatt = newGatt
+        newGatt?.let { acquisitionGate.publish(it, ownerIdAtConnect, connectedFamily, Reassembler(connectedFamily)) }
+        gattOps = newGatt?.let { gattOpsFactory(it) }
     }
 
     // ====================================================================================
@@ -2831,6 +2922,14 @@ class WhoopBleClient(
 
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            if (Looper.myLooper() != handler.looper) {
+                handler.post { onConnectionStateChange(g, status, newState) }
+                return
+            }
+            if (newState != BluetoothProfile.STATE_DISCONNECTED && !isCurrentGattCallback(g)) {
+                closeStaleGatt(g)
+                return
+            }
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
                     // Port of didConnect: mark connected, negotiate a larger ATT MTU, THEN discover.
@@ -2886,8 +2985,11 @@ class WhoopBleClient(
                     // requestMtu) could make requestMtu return false → MTU skipped → offload capped. A
                     // stray read after setup is harmless (just no RSSI line). (PR #241)
                     // safeGatt: a late RSSI read can land just after the radio went off (#314) — guard it.
+                    val rssiOps = gattOps
                     handler.postDelayed({
-                        gattOps?.let { safeGatt("readRemoteRssi") { it.readRemoteRssiCompat() } }
+                        if (isCurrentGattCallback(g)) {
+                            rssiOps?.let { safeGatt("readRemoteRssi", g) { it.readRemoteRssiCompat() } }
+                        }
                     }, RSSI_READ_DELAY_MS)
                     // Request the larger MTU BEFORE discovery/subscribe so the offload isn't capped at
                     // 20-byte notifications (the official app does this in its GATT init). Discovery is
@@ -2895,7 +2997,7 @@ class WhoopBleClient(
                     // can't stall the connect. (PR #85)
                     val mtuOps = gattOps
                     val mtuOk = mtuOps != null &&
-                        safeGatt("requestMtu") { mtuOps.requestMtuCompat(GATT_MTU) }
+                        safeGatt("requestMtu", g) { mtuOps.requestMtuCompat(GATT_MTU) }
                     if (mtuOk) {
                         log("Connected — requesting MTU $GATT_MTU before discovery")
                         handler.postDelayed({ kickServiceDiscovery(g, "mtu timeout") }, MTU_FALLBACK_MS)
@@ -2907,12 +3009,17 @@ class WhoopBleClient(
                 }
                 BluetoothProfile.STATE_DISCONNECTED -> {
                     // Port of didDisconnectPeripheral: tear down, then auto-rescan unless intentional.
-                    handleDisconnect(status)
+                    handleDisconnect(g, status)
                 }
             }
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+            if (Looper.myLooper() != handler.looper) {
+                handler.post { onMtuChanged(g, mtu, status) }
+                return
+            }
+            if (!isCurrentGattCallback(g)) return
             // Dedupe the OnePlus double-MTU GATT bug (#50): the OnePlus Nord 2 stack fires onMtuChanged
             // TWICE in quick succession with the SAME mtu/status. The second, spurious callback re-enters
             // service discovery / corrupts GATT state, so every subsequent CCCD descriptor write returns
@@ -2933,6 +3040,7 @@ class WhoopBleClient(
         }
 
         override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) {
+            if (!isCurrentGattCallback(g)) return
             // Signal strength at connect — diagnoses weak-link syncs (drops/busy storms/timeouts) that
             // otherwise look mysterious in the log. Only on a clean read; a failure just stays silent.
             if (status == BluetoothGatt.GATT_SUCCESS) log("Signal: RSSI $rssi dBm")
@@ -2940,6 +3048,15 @@ class WhoopBleClient(
 
         @SuppressLint("MissingPermission")
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            if (Looper.myLooper() != handler.looper) {
+                handler.post { onServicesDiscovered(g, status) }
+                return
+            }
+            val callbackSnapshot = acquisitionGate.snapshotForCallback(g)
+            if (!GattDiscoveryGuard.accepts(g, gatt, callbackSnapshot?.let(acquisitionGate::isCurrent) == true)) {
+                closeStaleGatt(g)
+                return
+            }
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 log("Service discovery failed: $status")
                 return
@@ -2950,6 +3067,24 @@ class WhoopBleClient(
             // 1. Custom service: capture the cmd-write char, FIRE THE BOND, queue the notify subs.
             val whoop4 = g.getService(WHOOP4_SERVICE)
             val whoop5 = g.getService(WHOOP5_SERVICE)
+            val discoveredFamily = when {
+                whoop4 != null -> DeviceFamily.WHOOP4
+                whoop5 != null -> DeviceFamily.WHOOP5
+                else -> callbackSnapshot!!.family
+            }
+            val discoveredCommand = when (discoveredFamily) {
+                DeviceFamily.WHOOP4 -> whoop4?.getCharacteristic(CMD_WRITE_CHAR)
+                DeviceFamily.WHOOP5 -> whoop5?.getCharacteristic(WHOOP5_CMD_WRITE_CHAR)
+            }
+            if ((whoop4 != null || whoop5 != null) &&
+                !acquisitionGate.updateConfiguration(g, discoveredFamily, Reassembler(discoveredFamily))
+            ) {
+                closeStaleGatt(g)
+                return
+            }
+            // Publish global handshake state only after the source snapshot was validated and updated.
+            connectedFamily = discoveredFamily
+            cmdCharacteristic = discoveredCommand
             if (whoop4 != null) {
                 // Verified WHOOP 4.0 path: capture the cmd-write char + queue the notify subscriptions.
                 // We do NOT fire the bond write here. Android allows only ONE outstanding GATT operation,
@@ -2957,15 +3092,12 @@ class WhoopBleClient(
                 // would reject every subscription — the strap bonds (the confirmed write succeeds) but no
                 // notifications ever enable, so HR/battery/events stay empty (issue #12). The bond write
                 // is deferred to startSession(), which runs once every notification is on.
-                connectedFamily = DeviceFamily.WHOOP4
-                cmdCharacteristic = whoop4.getCharacteristic(CMD_WRITE_CHAR)
                 whoop4.getCharacteristic(CMD_NOTIFY_CHAR)?.let { cccdQueue.add(it) }
                 whoop4.getCharacteristic(EVENT_NOTIFY_CHAR)?.let { cccdQueue.add(it) }
                 whoop4.getCharacteristic(DATA_NOTIFY_CHAR)?.let { cccdQueue.add(it) }
             } else if (whoop5 != null) {
                 // EXPERIMENTAL WHOOP 5.0/MG: opens with CLIENT_HELLO (sent in startSession, after the
                 // standard HR/battery notifications are enabled), not the WHOOP4 confirmed-write bond.
-                connectedFamily = DeviceFamily.WHOOP5
                 log("WHOOP 5/MG detected — will send CLIENT_HELLO after subscribing (experimental).")
                 _state.update { it.copy(
                     whoop5Detected = true,
@@ -2973,13 +3105,10 @@ class WhoopBleClient(
                         "heart rate from the strap's realtime stream. Deeper metrics (recovery, strain, " +
                         "sleep) for 5/MG are still being figured out. WHOOP 4.0 is fully supported today.",
                 ) }
-                cmdCharacteristic = whoop5.getCharacteristic(WHOOP5_CMD_WRITE_CHAR)
             } else {
                 log("Custom WHOOP service not found on this peripheral")
             }
-            // The reassembler frames per family — 5/MG uses a different length encoding (declLen @[2..4],
-            // total +8) than WHOOP4 (length @[1..3], total +4), so it must match the connected strap.
-            reassembler = Reassembler(connectedFamily)
+            // Reassembly state lives in the atomically published per-GATT acquisition snapshot.
 
             // 2. Standard HR profile (works unbonded — the reliable HR + R-R source).
             g.getService(HEART_RATE_SERVICE)?.getCharacteristic(HEART_RATE_CHAR)?.let { cccdQueue.add(it) }
@@ -2998,7 +3127,7 @@ class WhoopBleClient(
             // posted runnable. Other devices drain immediately (unchanged behaviour).
             if (Build.MANUFACTURER.equals("OnePlus", ignoreCase = true)) {
                 log("OnePlus detected — settling ${ONEPLUS_CCCD_SETTLE_MS}ms before first CCCD write (#50)")
-                handler.postDelayed({ gatt?.let { drainCccdQueue(it) } }, ONEPLUS_CCCD_SETTLE_MS)
+                handler.postDelayed({ if (isCurrentGattCallback(g)) drainCccdQueue(g) }, ONEPLUS_CCCD_SETTLE_MS)
             } else {
                 drainCccdQueue(g)
             }
@@ -3009,6 +3138,11 @@ class WhoopBleClient(
             characteristic: BluetoothGattCharacteristic,
             status: Int,
         ) {
+            if (Looper.myLooper() != handler.looper) {
+                handler.post { onCharacteristicWrite(g, characteristic, status) }
+                return
+            }
+            if (!isCurrentGattCallback(g)) return
             // Port of didWriteValueFor: a CONFIRMED-write completion (no error) == bonding succeeded.
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 log("Confirmed write failed: status=$status")
@@ -3099,6 +3233,11 @@ class WhoopBleClient(
             descriptor: BluetoothGattDescriptor,
             status: Int,
         ) {
+            if (Looper.myLooper() != handler.looper) {
+                handler.post { onDescriptorWrite(g, descriptor, status) }
+                return
+            }
+            if (!isCurrentGattCallback(g)) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 log("Notify enable failed for ${descriptor.characteristic?.uuid}: status=$status")
             } else {
@@ -3118,7 +3257,7 @@ class WhoopBleClient(
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray,
         ) {
-            onInbound(characteristic.uuid, value)
+            onInbound(g, characteristic.uuid, value)
         }
 
         @Deprecated("Deprecated in API 33; retained for API 26..32 where the value-bearing overload isn't called")
@@ -3128,7 +3267,7 @@ class WhoopBleClient(
         ) {
             @Suppress("DEPRECATION")
             val value = characteristic.value ?: return
-            onInbound(characteristic.uuid, value)
+            onInbound(g, characteristic.uuid, value)
         }
 
         // Result of an explicit readCharacteristic (refreshBattery's 0x2A19 read) — route it like a
@@ -3139,7 +3278,7 @@ class WhoopBleClient(
             value: ByteArray,
             status: Int,
         ) {
-            if (status == BluetoothGatt.GATT_SUCCESS) onInbound(characteristic.uuid, value)
+            if (status == BluetoothGatt.GATT_SUCCESS) onInbound(g, characteristic.uuid, value)
         }
 
         @Deprecated("Deprecated in API 33; retained for API 26..32 where the value-bearing overload isn't called")
@@ -3149,7 +3288,7 @@ class WhoopBleClient(
             status: Int,
         ) {
             @Suppress("DEPRECATION")
-            if (status == BluetoothGatt.GATT_SUCCESS) characteristic.value?.let { onInbound(characteristic.uuid, it) }
+            if (status == BluetoothGatt.GATT_SUCCESS) characteristic.value?.let { onInbound(g, characteristic.uuid, it) }
         }
     }
 
@@ -3157,15 +3296,20 @@ class WhoopBleClient(
     // MARK: Inbound routing  (port of didUpdateValueFor + FrameRouter.handle)
     // ====================================================================================
 
-    private fun onInbound(uuid: UUID, bytes: ByteArray) {
+    private fun onInbound(sourceGatt: BluetoothGatt, uuid: UUID, bytes: ByteArray) {
+        // Read one immutable callback snapshot. If A is paused here while B connects, this local snapshot
+        // continues to carry A's owner, family, and decoder, while a later callback from A is rejected.
+        val acquisition = acquisitionGate.snapshotForCallback(sourceGatt) ?: return
+        val sourceDeviceId = acquisition.ownerId
+        val sourceFamily = acquisition.family
         lastDataAtMs = System.currentTimeMillis()   // feeds the keep-alive liveness watchdog
         resubscribedSinceData = false               // data is flowing again — re-arm the one-shot resubscribe
         when {
-            uuid == HEART_RATE_CHAR -> parseStandardHr(bytes)       // 0x2A37
+            uuid == HEART_RATE_CHAR -> parseStandardHr(bytes, sourceDeviceId, sourceFamily)       // 0x2A37
             // 0x2A19 = percent — 5/MG ONLY. On a WHOOP 4.0 this characteristic is a stub constant 100
             // (the real value is the GET_BATTERY_LEVEL COMMAND_RESPONSE, u16/10), and it's also
             // SUBSCRIBED, so an unsolicited stub notification could flip the display back to 100 (#77).
-            uuid == BATTERY_CHAR -> if (connectedFamily != DeviceFamily.WHOOP4) {
+            uuid == BATTERY_CHAR -> if (sourceFamily != DeviceFamily.WHOOP4) {
                 bytes.firstOrNull()?.let { setBattery((it.toInt() and 0xFF).toDouble()) }
             } else Unit
             // WHOOP4 custom notify chars, OR the WHOOP 5/MG puffin notify chars (fd4b0003/4/5/7) once
@@ -3174,7 +3318,7 @@ class WhoopBleClient(
                 uuid in WHOOP5_NOTIFY_CHARS -> {
                 // Reassemble (no-op for already-complete frames) then route each complete frame.
                 // Port of: for frame in reassembler.feed(bytes) { router.handle(frame:) }.
-                for (frame in reassembler.feed(bytes)) {
+                for (frame in acquisition.decoder.feed(bytes)) {
                   // #453 defense-in-depth: this loop runs on the GATT binder thread; an uncaught throw
                   // from ANY frame op (handleFrame, a decoder, the inline date-format, log) would crash
                   // the whole app — the exact chain the redactPii bug escaped through. Wrap the whole
@@ -3183,12 +3327,12 @@ class WhoopBleClient(
                     // Compute the offload-frame flag ONCE — it feeds both the R22 telemetry note and
                     // handleFrame's replayedOffload gate, so evaluating it twice bounds-checked + indexed
                     // every offloaded frame for nothing. (The Swift 5/MG inbound loop already hoists this.)
-                    val offloadFrame = backfilling && isOffloadFrame(frame, connectedFamily)
-                    noteWhoop5R22Telemetry(frame, offloadFrame)  // #174
+                    val offloadFrame = backfilling && isOffloadFrame(frame, sourceFamily)
+                    noteWhoop5R22Telemetry(frame, offloadFrame, sourceFamily)  // #174
                     // A frame replayed as part of the historical offload (type 47/48/… during a backfill)
                     // must not drive LIVE-only state (the charging pill). Mirrors iOS, where the offload
                     // path skips the live router entirely. (PR #568 reimpl)
-                    handleFrame(frame, replayedOffload = offloadFrame)
+                    handleFrame(frame, sourceDeviceId, sourceFamily, replayedOffload = offloadFrame)
 
                     // Capture the strap's newest stored record from a GET_DATA_RANGE reply, feeding
                     // the liveness watchdog. The response command byte is family-dependent: @6 on
@@ -3196,7 +3340,7 @@ class WhoopBleClient(
                     // strapNewestTs never updated from a 5/MG reply. dataRangeNewestUnix's scan-from-7
                     // stays: on 5/MG it lands word-aligned with the body at 11, and a straddling word
                     // can't fall in the unix-range window. (#78 fork)
-                    val cmdOff = if (connectedFamily == DeviceFamily.WHOOP5) 10 else 6
+                    val cmdOff = if (sourceFamily == DeviceFamily.WHOOP5) 10 else 6
                     if (frame.size > cmdOff && (frame[cmdOff].toInt() and 0xFF) == CommandNumber.GET_DATA_RANGE.rawValue) {
                         // #451: dump raw GET_DATA_RANGE response bytes unconditionally (even if decode returns
                         // null) so a stale/wrong-epoch "newest" can be told apart from a frame-alignment bug in
@@ -3257,21 +3401,21 @@ class WhoopBleClient(
                         // flood — the offload flag lets analysis filter), BEFORE routing so frames
                         // are retained before the trim ack deletes the strap's copy. No-op (single
                         // null check) when the toggle is off. (#78 fork)
-                        if (connectedFamily == DeviceFamily.WHOOP5 && captureWriter != null) {
+                        if (sourceFamily == DeviceFamily.WHOOP5 && captureWriter != null) {
                             writeWhoop5BackfillCapture(uuid.toString(), frame)
                         }
                         // Historical offload: route ONLY genuine offload frames (47/48/49/50) through
                         // the serial drain (preserves chunk order) + re-arm the idle watchdog on them.
                         // The live type-40/43 flood is dropped here (extractHistoricalStreams ignores
                         // it; feeding it only delays each chunk's insert->trim-ack and stalls the strap).
-                        if (isOffloadFrame(frame, connectedFamily)) {
+                        if (isOffloadFrame(frame, sourceFamily)) {
                             offloadFramesThisSession++
                             armBackfillTimeout()
-                            routeBackfillFrame(frame)
+                            routeBackfillFrame(frame, acquisition)
                         }
                     } else {
                         // Live path: buffer the frame for a batched decode+insert (port of Collector.ingest).
-                        ingestLiveFrame(frame)
+                        ingestLiveFrame(frame, sourceDeviceId, sourceFamily)
                     }
                   } catch (t: Throwable) {
                     log("inbound frame handling threw ${t.javaClass.simpleName} — dropping this frame, link stays up")
@@ -3299,10 +3443,10 @@ class WhoopBleClient(
      * offload frame (and at HISTORY_COMPLETE) and skip a non-offload 0x2F within
      * [DEEP_PACKET_LIVE_COOLDOWN_MS] of it. The flag-ACK counting (1) is unchanged.
      */
-    private fun noteWhoop5R22Telemetry(frame: ByteArray, duringOffload: Boolean) {
+    private fun noteWhoop5R22Telemetry(frame: ByteArray, duringOffload: Boolean, sourceFamily: DeviceFamily) {
         // R22 deep-data is a WHOOP 5/MG concept only. On a WHOOP 4 a type-0x2F frame is something else
         // entirely, so counting it as a "deep packet" gave 4.0 owners a bogus deep-data counter (#346).
-        if (connectedFamily != DeviceFamily.WHOOP5) return
+        if (sourceFamily != DeviceFamily.WHOOP5) return
         if (frame.size <= 10) return
         val type = frame[8].toInt() and 0xFF
         if (type == 0x24 && (frame[10].toInt() and 0xFF) == CommandNumber.SET_CONFIG.rawValue) {
@@ -3339,8 +3483,10 @@ class WhoopBleClient(
      * Pure decode→state router for one COMPLETE frame.
      * Direct port of `FrameRouter.handle(frame:)`.
      */
-    private fun handleFrame(frame: ByteArray, replayedOffload: Boolean = false) {
-        val parsed = Framing.parseFrame(frame, connectedFamily)
+    private fun handleFrame(
+        frame: ByteArray, sourceDeviceId: String, sourceFamily: DeviceFamily, replayedOffload: Boolean = false,
+    ) {
+        val parsed = Framing.parseFrame(frame, sourceFamily)
         if (!parsed.ok) return
         // Reject frames that failed their checksum — never let bad bytes drive state.
         if (parsed.crcOk == false) return
@@ -3362,15 +3508,17 @@ class WhoopBleClient(
 
         when (parsed.typeName) {
             "REALTIME_DATA" -> {
-                // Reject 0 / out-of-range spikes; only accept physiologically plausible HR.
-                (parsed.parsed["heart_rate"] as? Int)?.let { hr ->
-                    if (hr in 30..220) _state.update { it.copy(heartRate = hr) }
-                }
                 // The realtime stream usually reports rr_count=0; only update R-R when this frame
                 // actually carries intervals, so we don't wipe R-R sourced from the 0x2A37 profile.
                 // withRRIntervals also feeds the Live console's rolling rrRecent buffer.
-                intArrayValue(parsed.parsed["rr_intervals"])?.let { rr ->
-                    if (rr.isNotEmpty()) _state.update { it.withRRIntervals(rr) }
+                val rr = intArrayValue(parsed.parsed["rr_intervals"])?.toList().orEmpty()
+                if (rr.isNotEmpty()) _state.update { it.withRRIntervals(rr) }
+                // Reject 0 / out-of-range spikes; only an actual accepted HR creates a sample event.
+                (parsed.parsed["heart_rate"] as? Int)?.let { hr ->
+                    if (hr in 30..220) {
+                        _state.update { it.copy(heartRate = hr) }
+                        if (!replayedOffload) emitHeartRateEvent(hr, sourceDeviceId, rr = rr)
+                    }
                 }
             }
 
@@ -3387,7 +3535,7 @@ class WhoopBleClient(
                 val result = parsed.parsed["result"] as? String
                 // 5/MG range-query gate: a GET_DATA_RANGE SUCCESS releases the history request
                 // (PENDING precedes it; the 2s fail-open fallback covers a swallowed reply). (#78 fork)
-                if (connectedFamily == DeviceFamily.WHOOP5 && backfilling && !historicalKickSent &&
+                if (sourceFamily == DeviceFamily.WHOOP5 && backfilling && !historicalKickSent &&
                     respCmd?.startsWith("GET_DATA_RANGE") == true
                 ) {
                     when {
@@ -3410,7 +3558,7 @@ class WhoopBleClient(
                 // second, plausibility-gated) and an unrecognised payload still logs its raw hex - which
                 // is exactly as diagnostic. Labelled "strap reports", not "verified" (one firmware's
                 // answer format must never mislead a triage). Twin of macOS FrameRouter.
-                if (connectedFamily == DeviceFamily.WHOOP4 && respCmd?.startsWith("GET_ALARM_TIME") == true) {
+                if (sourceFamily == DeviceFamily.WHOOP4 && respCmd?.startsWith("GET_ALARM_TIME") == true) {
                     val epoch = whoop4ArmedAlarmEpoch(frame)
                     if (epoch != null) {
                         log("Alarm: strap reports armed for ${alarmReadbackLocalTime(epoch)} (epoch $epoch)")
@@ -3515,7 +3663,7 @@ class WhoopBleClient(
      *   byte 0 = flags. bit0 = HR is u16 (else u8). bit4 = R-R intervals present (each u16 LE, 1/1024 s).
      * The standard profile is the RELIABLE source for both HR and R-R.
      */
-    private fun parseStandardHr(data: ByteArray) {
+    private fun parseStandardHr(data: ByteArray, sourceDeviceId: String, sourceFamily: DeviceFamily) {
         if (data.isEmpty()) return
         val flags = data[0].toInt() and 0xFF
         val hr16 = (flags and 0x01) != 0
@@ -3546,16 +3694,19 @@ class WhoopBleClient(
             }
         }
 
+        val sampleTimestampMillis = System.currentTimeMillis()
+
         // R-R: the standard profile is the reliable source — surface whenever present. withRRIntervals
         // also feeds the Live console's rolling rrRecent buffer.
         if (rr.isNotEmpty()) _state.update { it.withRRIntervals(rr) }
         // HR: accept only physiologically plausible values; reject 0/garbage (off-wrist).
         if (hr in 30..220) {
             _state.update { it.copy(heartRate = hr) }
+            emitHeartRateEvent(hr, sourceDeviceId, sampleTimestampMillis, rr)
             // EXPERIMENTAL WHOOP 5.0/MG: there is no confirmed-write bond for a 5/MG strap, so once
             // live HR actually streams over the standard profile we treat the link as established —
             // otherwise the UI sits on "Connecting…" forever even though data is flowing (issue #8).
-            if (connectedFamily != DeviceFamily.WHOOP4 && !_state.value.bonded) {
+            if (sourceFamily != DeviceFamily.WHOOP4 && !_state.value.bonded) {
                 // atomic update: LiveState is written from multiple threads (binder/main/IO).
                 _state.update { it.copy(bonded = true) }
                 log("WHOOP 5/MG: live HR streaming — marking the link established (experimental).")
@@ -3568,7 +3719,22 @@ class WhoopBleClient(
 
         // Record it continuously — independent of the realtime stream or which screen is open.
         // Port of BLEManager.parseStandardHR -> collector.ingestStandardHR(hr:rr:at:).
-        ingestStandardHr(hr, rr, (System.currentTimeMillis() / 1000L))
+        ingestStandardHr(hr, rr, sampleTimestampMillis / 1000L, sourceDeviceId)
+    }
+
+    private fun emitHeartRateEvent(
+        hr: Int, sourceDeviceId: String, timestampMillis: Long = System.currentTimeMillis(),
+        rr: List<Int> = emptyList(),
+    ) {
+        if (hr in 30..220 && sourceDeviceId.isNotBlank() && timestampMillis > 0L) {
+            queueHeartRateEvent(HrMeasurementEvent(sourceDeviceId, timestampMillis, hr, rr))
+        }
+    }
+
+    private fun queueHeartRateEvent(event: HrMeasurementEvent) {
+        // Non-blocking send fails when the bounded queue is full or closed; preserve evidence rather
+        // than silently claim complete capture. The default 1024 slots are over 17 minutes at 1 Hz.
+        heartRateEventBuffer.offer(event)
     }
 
     /** The Test Centre gate, bound once to the app's single "noop_testcentre" prefs file. Lazily built so
@@ -3972,12 +4138,19 @@ class WhoopBleClient(
             return
         }
         if (writeInFlight) return
-        gatt ?: return
-        val ops = gattOps ?: return
-        val ch = cmdCharacteristic ?: return
+        val activeGatt = gatt ?: return
         // A frame rejected BUSY last tick takes priority so it keeps its place in the command sequence.
         val item = pendingRetry ?: writeQueue.poll() ?: return
         pendingRetry = null
+        if ((item.targetGatt != null && item.targetGatt !== activeGatt) ||
+            item.sessionGuard?.invoke() == false
+        ) {
+            writeRetries = 0
+            drainWriteQueue()
+            return
+        }
+        val ops = gattOps ?: return
+        val ch = item.targetCharacteristic ?: cmdCharacteristic ?: return
         writeInFlight = true
 
         val writeType = if (item.withResponse) {
@@ -3990,7 +4163,7 @@ class WhoopBleClient(
         // link down and returns false. After teardown the queues are cleared and gatt is null, so the
         // recursive re-drain below immediately no-ops; we don't fall through into a retry against a dead
         // binder.
-        val ok = safeGatt("writeCharacteristic") {
+        val ok = safeGatt("writeCharacteristic", activeGatt) {
             ops.writeCharacteristicCompat(ch, item.frame, writeType)
         }
 
@@ -4045,7 +4218,7 @@ class WhoopBleClient(
         writeInFlight = true   // hold the slot until onCharacteristicWrite fires (with response).
         // safeGatt: a throw means the binder died (#314) — teardown, return false, fall into the
         // "rejected" branch which just clears the (now-stale) in-flight slot.
-        val ok = safeGatt("writeBondFrame") {
+        val ok = safeGatt("writeBondFrame", g) {
             ops.writeCharacteristicCompat(ch, bondFrame, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
         }
         if (!ok) {
@@ -4072,7 +4245,7 @@ class WhoopBleClient(
         // Hold the slot until the ACK; the opt-in puffin probe now fires post-bond (onCharacteristicWrite).
         log("WHOOP 5/MG: writing CLIENT_HELLO to fd4b0002 with response (to trigger bonding, experimental).")
         writeInFlight = true
-        val ok = safeGatt("writeClientHello") {
+        val ok = safeGatt("writeClientHello", g) {
             ops.writeCharacteristicCompat(ch, hello, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
         }
         if (!ok) {
@@ -4090,6 +4263,7 @@ class WhoopBleClient(
      */
     @SuppressLint("MissingPermission")
     private fun startSession(g: BluetoothGatt) {
+        if (!isCurrentGattCallback(g)) return
         if (sessionStarted) return
         sessionStarted = true
         val cmd = cmdCharacteristic
@@ -4111,6 +4285,7 @@ class WhoopBleClient(
             handler.post { drainCccdQueue(g) }
             return
         }
+        if (!isCurrentGattCallback(g)) return
         if (cccdInFlight) return
         val ch = cccdQueue.poll()
         if (ch == null) {
@@ -4144,7 +4319,7 @@ class WhoopBleClient(
         // Tell the local stack to surface notifications, then write the CCCD so the remote starts
         // sending them. CoreBluetooth's setNotifyValue(true) does both implicitly. Both are routed
         // through safeGatt so a dead binder (#314) tears down instead of crashing.
-        val notifyOk = safeGatt("setCharacteristicNotification") {
+        val notifyOk = safeGatt("setCharacteristicNotification", g) {
             ops.setCharacteristicNotificationCompat(ch, true)
         }
         if (!notifyOk && gatt == null) return   // safeGatt tore down — link is gone
@@ -4156,7 +4331,7 @@ class WhoopBleClient(
             return
         }
         val enableValue = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-        val ok = safeGatt("writeDescriptor") {
+        val ok = safeGatt("writeDescriptor", g) {
             ops.writeDescriptorCompat(cccd, enableValue)
         }
         if (!ok) {
@@ -4189,9 +4364,10 @@ class WhoopBleClient(
      * serves GET_CLOCK on this firmware) and REALTIME_DATA's `timestamp` is mapped through it; the
      * historical store, which is the real metric source, carries its own unix ts and needs no clock.
      */
-    private fun ingestLiveFrame(frame: ByteArray) {
+    private fun ingestLiveFrame(frame: ByteArray, ownerDeviceId: String, family: DeviceFamily) {
         val shouldFlush = synchronized(collectorLock) {
-            liveBuffer.add(frame)   // synchronous append preserves GATT-callback arrival order
+            if (ownerDeviceId.isBlank()) return@synchronized false
+            liveBuffer.add(OwnedRow(ownerDeviceId, BufferedLiveFrame(frame, family)))
             liveBuffer.size >= FLUSH_MAX_FRAMES ||
                 (System.currentTimeMillis() - batchStartedAtMs) >= FLUSH_MAX_INTERVAL_MS
         }
@@ -4203,12 +4379,21 @@ class WhoopBleClient(
      * suspend insert so concurrent ingests accumulate into the next batch (port of Collector.flush).
      */
     private suspend fun flushLive() {
-        val frames = synchronized(collectorLock) {
-            if (liveBuffer.isEmpty()) return
+        val (retryBatches, frames) = synchronized(collectorLock) {
+            if (liveBuffer.isEmpty() && liveBatchRetries.isEmpty()) return
+            val retries = ArrayList(liveBatchRetries)
+            liveBatchRetries.clear()
             val snapshot = ArrayList(liveBuffer)
             liveBuffer.clear()
-            batchStartedAtMs = System.currentTimeMillis()
-            snapshot
+            if (snapshot.isNotEmpty()) batchStartedAtMs = System.currentTimeMillis()
+            retries to snapshot
+        }
+        for (retry in retryBatches) {
+            try {
+                repository.insert(retry.value, retry.deviceId, com.noop.data.DataOrigin.LOCAL_SENSOR)
+            } catch (t: Throwable) {
+                synchronized(collectorLock) { liveBatchRetries.add(0, retry) }
+            }
         }
         // REALTIME_DATA carries the strap's OWN timestamp, and we can't trust its absolute value: on a
         // strap whose RTC is invalid (the same bad clock that blocks history banking — #126) it's a
@@ -4219,20 +4404,25 @@ class WhoopBleClient(
         // on today's timeline whatever the strap's clock says, and is a no-op when the clock is already
         // valid (newest frame ≈ now). The dense, authoritative source is still the type-47 history store.
         val now = (System.currentTimeMillis() / 1000L).toInt()
-        val parsed = frames.map { Framing.parseFrame(it, connectedFamily) }
-        val newestRealtimeTs = parsed.asSequence()
-            .filter { it.ok && it.crcOk != false && it.typeName == "REALTIME_DATA" }
-            .mapNotNull { (it.parsed["timestamp"] as? Number)?.toInt() }
-            .maxOrNull() ?: now
-        val streams: Streams = extractStreams(parsed, deviceClockRef = newestRealtimeTs, wallClockRef = now)
-        val batch = StreamPersistence.toBatch(streams)
-        if (!batch.isEmpty) {
-            try {
-                repository.insert(batch, deviceId)
-            } catch (t: Throwable) {
-                // Re-buffer at the front so these frames retry on the next cadence (port of Collector).
-                synchronized(collectorLock) { liveBuffer.addAll(0, frames) }
+        for ((owner, ownerFrames) in OwnedStreamBatching.groupRows(frames)) {
+          for ((family, familyFrames) in ownerFrames.groupBy { it.family }) {
+            val parsed = familyFrames.map { Framing.parseFrame(it.bytes, family) }
+            val newestRealtimeTs = parsed.asSequence()
+                .filter { it.ok && it.crcOk != false && it.typeName == "REALTIME_DATA" }
+                .mapNotNull { (it.parsed["timestamp"] as? Number)?.toInt() }
+                .maxOrNull() ?: now
+            val streams: Streams = extractStreams(parsed, deviceClockRef = newestRealtimeTs, wallClockRef = now)
+            val batch = StreamPersistence.toBatch(streams)
+            if (!batch.isEmpty) {
+                try {
+                    repository.insert(batch, owner, com.noop.data.DataOrigin.LOCAL_SENSOR)
+                } catch (t: Throwable) {
+                    // Preserve the already-computed wall-clock anchor and exact values on retry.
+                    val retry = OwnedStreamBatching.retryBatch(owner, batch)
+                    if (retry != null) synchronized(collectorLock) { liveBatchRetries.add(0, retry) }
+                }
             }
+          }
         }
     }
 
@@ -4240,10 +4430,11 @@ class WhoopBleClient(
      * Buffer one standard 0x2A37 reading (carries a wall-clock ts directly, no clock ref needed).
      * Auto-flushes ~every 30 readings. Port of `Collector.ingestStandardHR`.
      */
-    private fun ingestStandardHr(hr: Int, rr: List<Int>, ts: Long) {
+    private fun ingestStandardHr(hr: Int, rr: List<Int>, ts: Long, ownerDeviceId: String) {
         val shouldFlush = synchronized(collectorLock) {
-            if (hr in 30..220) stdHr.add(HrRow(ts, hr))
-            for (r in rr) if (r in 250..3000) stdRr.add(RrRow(ts, r))
+            if (ownerDeviceId.isBlank()) return@synchronized false
+            if (hr in 30..220) stdHr.add(OwnedRow(ownerDeviceId, HrRow(ts, hr)))
+            for (r in rr) if (r in 250..3000) stdRr.add(OwnedRow(ownerDeviceId, RrRow(ts, r)))
             stdHr.size + stdRr.size >= 30
         }
         if (shouldFlush) ioScope.launch { flushStandardHr() }
@@ -4257,10 +4448,17 @@ class WhoopBleClient(
             stdHr.clear(); stdRr.clear()
             h to r
         }
-        try {
-            repository.insert(StreamBatch(hr = hr, rr = rr), deviceId)
-        } catch (t: Throwable) {
-            synchronized(collectorLock) { stdHr.addAll(0, hr); stdRr.addAll(0, rr) }
+        for (owned in OwnedStreamBatching.groupStandardRows(hr, rr)) {
+            try {
+                repository.insert(owned.batch, owned.deviceId, com.noop.data.DataOrigin.LOCAL_SENSOR)
+            } catch (t: Throwable) {
+                val retryHr = owned.batch.hr.map { OwnedRow(owned.deviceId, it) }
+                val retryRr = owned.batch.rr.map { OwnedRow(owned.deviceId, it) }
+                synchronized(collectorLock) {
+                    stdHr.addAll(0, retryHr)
+                    stdRr.addAll(0, retryRr)
+                }
+            }
         }
     }
 
@@ -4282,7 +4480,9 @@ class WhoopBleClient(
             return
         }
         if (backfilling) return
-        backfiller.begin(connectedFamily)   // family drives the +4 puffin offset for 5/MG (#78)
+        val acquisition = gatt?.let { acquisitionGate.snapshotForCallback(it) } ?: return
+        if (!acquisitionGate.isCurrent(acquisition)) return
+        backfiller.begin(acquisition.family, acquisition.ownerId, acquisition.gatt) // pin this offload to its GATT owner
         backfilling = true
         ackedChunksThisSession = 0
         decodedChunksThisSession = 0
@@ -4291,10 +4491,10 @@ class WhoopBleClient(
         historicalKickSent = false
         _state.update { it.copy(backfilling = true, syncChunksThisSession = 0) }
         // Opt-in raw capture (research aid): pref read fresh per session, like the probes gate.
-        if (connectedFamily == DeviceFamily.WHOOP5 && PuffinExperiment.from(context).isCaptureEnabled) {
+        if (acquisition.family == DeviceFamily.WHOOP5 && PuffinExperiment.from(context).isCaptureEnabled) {
             startWhoop5BackfillCapture()
         }
-        if (connectedFamily == DeviceFamily.WHOOP5) {
+        if (acquisition.family == DeviceFamily.WHOOP5) {
             // Re-apply the Broadcast-HR device-config flag if the user opted in (#181).
             if (PuffinExperiment.from(context).broadcastHr) setBroadcastHr(true)
             // Goose parity, hardware-validated (#78 fork): query the strap's stored range first and
@@ -4369,8 +4569,14 @@ class WhoopBleClient(
      * synchronously (callback order) and drained sequentially by a single coroutine, so START/data/
      * END chunk assembly is never reordered. Port of `routeBackfillFrame` + the serial drain task.
      */
-    private fun routeBackfillFrame(frame: ByteArray) {
-        backfillFrameQueue.add(frame)
+    private fun routeBackfillFrame(
+        frame: ByteArray,
+        acquisition: GattAcquisitionSnapshot<BluetoothGatt, DeviceFamily, Reassembler>,
+    ) {
+        if (!acquisitionGate.isCurrent(acquisition)) return
+        val session = backfiller.sessionForAcquisition(acquisition.ownerId, acquisition.family, acquisition.gatt)
+            ?: return
+        backfillFrameQueue.add(QueuedBackfillFrame(frame, acquisition, session))
         if (backfillDraining) return
         backfillDraining = true
         ioScope.launch {
@@ -4379,9 +4585,19 @@ class WhoopBleClient(
             // the flag is cleared even if a chunk handler throws. (#77/#91 hardening.)
             try {
                 while (true) {
-                    val f = backfillFrameQueue.poll() ?: break
+                    val queued = backfillFrameQueue.poll() ?: break
                     try {
-                        backfiller.ingest(f)
+                        if (!acquisitionGate.isCurrent(queued.acquisition) ||
+                            !backfiller.isSessionCurrent(queued.session) ||
+                            queued.session.connectionToken !== queued.acquisition.gatt
+                        ) continue
+                        rawHistoryArchive.withBackfillPaused {
+                            backfiller.ingest(
+                                queued.frame,
+                                session = queued.session,
+                                acquisitionIsCurrent = { acquisitionGate.isCurrent(queued.acquisition) },
+                            )
+                        }
                     } catch (t: Throwable) {
                         log("Backfill: drain error (${t.message}) — skipping frame, offload continues")
                     }
@@ -4681,11 +4897,45 @@ class WhoopBleClient(
      * `[0x01] + end_data`, where end_data is the verbatim 8 bytes of the HISTORY_END
      * metadata.data[10:18]. Port of `BLEManager.ackHistoricalChunk`.
      */
-    private fun ackHistoricalChunk(trim: Long, endData: ByteArray) {
+    private suspend fun ackHistoricalChunk(session: BackfillSession, trim: Long, endData: ByteArray): Boolean =
+        withContext(Dispatchers.Main.immediate) {
+        val sessionGatt = session.connectionToken as? BluetoothGatt ?: return@withContext false
+        val acquisition = acquisitionGate.snapshotForCallback(sessionGatt) ?: return@withContext false
+        if (!BackfillAckTarget.accepts(
+                session, backfiller.isSessionCurrent(session), gatt,
+                acquisition.ownerId, acquisition.family,
+            )
+        ) return@withContext false
+        val characteristic = cmdCharacteristic ?: return@withContext false
         val payload = ByteArray(1 + endData.size)
         payload[0] = 0x01
         System.arraycopy(endData, 0, payload, 1, endData.size)
-        send(CommandNumber.HISTORICAL_DATA_RESULT, payload, withResponse = true)
+        val sequence = seq.incrementAndGet() and 0xFF
+        val frame = if (session.family == DeviceFamily.WHOOP5) {
+            Framing.puffinCommandFrame(CommandNumber.HISTORICAL_DATA_RESULT.rawValue, sequence, payload)
+        } else {
+            Framing.buildCommand(CommandNumber.HISTORICAL_DATA_RESULT, payload, sequence)
+        }
+        val sessionGuard = {
+            val current = acquisitionGate.snapshotForCallback(sessionGatt)
+            BackfillAckTarget.accepts(
+                session,
+                backfiller.isSessionCurrent(session),
+                gatt,
+                current?.ownerId,
+                current?.family,
+            )
+        }
+        if (!sessionGuard()) return@withContext false
+        enqueueWrite(
+            PendingWrite(
+                frame = frame,
+                withResponse = true,
+                targetGatt = sessionGatt,
+                targetCharacteristic = characteristic,
+                sessionGuard = sessionGuard,
+            ),
+        )
         // Progress signal for the "Syncing strap history…" UI (#77). Republish every 10th chunk only —
         // the FGS notification re-posts on every LiveState emission. Runs on the single serial drain
         // coroutine, so the counter is race-free.
@@ -4694,6 +4944,7 @@ class WhoopBleClient(
             _state.update { it.copy(syncChunksThisSession = ackedChunksThisSession) }
         }
         log("Backfill: acked chunk trim=$trim")
+        true
     }
 
     // ====================================================================================
@@ -4715,8 +4966,9 @@ class WhoopBleClient(
      *   `false` lets callers run their normal "rejected by stack" path, which after teardown is inert
      *   (the queues are cleared and `gatt` is null, so the recursive re-drain immediately no-ops).
      */
-    private fun safeGatt(reason: String, block: () -> Boolean): Boolean =
-        try {
+    private fun safeGatt(reason: String, sourceGatt: BluetoothGatt, block: () -> Boolean): Boolean {
+        if (!isCurrentGattCallback(sourceGatt)) return false
+        return try {
             block()
         } catch (t: Throwable) {
             // DeadObjectException / IllegalStateException / SecurityException all mean the link is
@@ -4725,10 +4977,11 @@ class WhoopBleClient(
             // policy (always tear down) is single-sourced in shouldTeardownOnGattThrow so it's testable.
             if (shouldTeardownOnGattThrow(t)) {
                 log("GATT op '$reason' failed (${t.javaClass.simpleName}); tearing down link")
-                teardownAfterGattFailure()
+                teardownAfterGattFailure(sourceGatt)
             }
             false
         }
+    }
 
     /**
      * Full teardown after a raw GATT call threw because the binder died (#314). Mirrors the
@@ -4739,7 +4992,16 @@ class WhoopBleClient(
      * loops against a powered-off radio (the adapter.isEnabled gate already suppresses connect, but
      * suppressing the rescan keeps the log clean and avoids a tight retry loop).
      */
-    private fun teardownAfterGattFailure() {
+    private fun teardownAfterGattFailure(sourceGatt: BluetoothGatt? = gatt) {
+        if (Looper.myLooper() != handler.looper) {
+            handler.post { teardownAfterGattFailure(sourceGatt) }
+            return
+        }
+        if (sourceGatt != null && !GattConnectionIdentity.isCurrent(sourceGatt, gatt)) {
+            closeStaleGatt(sourceGatt)
+            return
+        }
+        if (sourceGatt == null && gatt != null) return
         // Cancel any scheduled BUSY-retry kicks BEFORE handleDisconnect/reset clears the queues, so a
         // retry can't re-enter drainWriteQueue/drainCccdQueue against the dead binder.
         handler.removeCallbacks(drainWriteRetryRunnable)
@@ -4748,7 +5010,7 @@ class WhoopBleClient(
         // reset() (inside handleDisconnect) clears writeInFlight + the write/cccd queues + pendingRetry
         // and cancels the keep-alive/backfill timers; handleDisconnect publishes connected=false and
         // closes + nulls gatt. Also drop the GattOps wrapper so a late call can't reach the dead gatt.
-        handleDisconnect(BluetoothGatt.GATT_FAILURE)
+        handleDisconnect(sourceGatt, BluetoothGatt.GATT_FAILURE)
         gattOps = null
     }
 
@@ -4757,7 +5019,31 @@ class WhoopBleClient(
     // ====================================================================================
 
     @SuppressLint("MissingPermission")
-    private fun handleDisconnect(status: Int) {
+    private fun handleDisconnect(sourceGatt: BluetoothGatt?, status: Int) {
+        // On Android 26/27 callbacks may be delivered by binder threads. Serialize the source-GATT
+        // check, gate invalidation, and all connection-state mutations with connectToDevice on Main.
+        if (Looper.myLooper() != handler.looper) {
+            handler.post { handleDisconnect(sourceGatt, status) }
+            return
+        }
+        // connectToDevice may replace `gatt` before Android delivers the old link's DISCONNECTED.
+        // Close that retired object, but never invalidate or tear down the newer active connection.
+        if (sourceGatt == null && gatt == null) {
+            acquisitionGate.invalidate()
+        } else if (!GattConnectionIdentity.isCurrent(sourceGatt, gatt)) {
+            try { sourceGatt?.close() } catch (t: Throwable) {
+                log("stale gatt.close() threw ${t.javaClass.simpleName} (ignored)")
+            }
+            return
+        }
+        if (sourceGatt != null && !acquisitionGate.invalidate(sourceGatt)) {
+            // A current-looking handle without its published snapshot is either already retired or
+            // was superseded during setup. Close it without mutating another connection's state.
+            try { sourceGatt?.close() } catch (t: Throwable) {
+                log("unpublished gatt.close() threw ${t.javaClass.simpleName} (ignored)")
+            }
+            return
+        }
         // Connection test mode: capture whether THIS attempt ever reached STATE_CONNECTED before the
         // state copy below clears `connected`. Android delivers BOTH a post-connect involuntary drop AND a
         // connect attempt that never reached connected through this one onConnectionStateChange(DISCONNECTED)
@@ -4868,6 +5154,7 @@ class WhoopBleClient(
         // close() can itself throw DeadObjectException on a dead binder — teardown must NEVER throw,
         // or the catch in safeGatt re-raises and we're back to the #314 crash. Swallow it.
         try { gatt?.close() } catch (t: Throwable) { log("gatt.close() threw ${t.javaClass.simpleName} during teardown (ignored)") }
+        acquisitionGate.invalidate()
         gatt = null
         gattOps = null
         cmdCharacteristic = null
@@ -4971,6 +5258,7 @@ class WhoopBleClient(
 
     /** Clear per-connection state. Port of the flag resets in didConnect / didDisconnectPeripheral. */
     private fun reset() {
+        backfiller.invalidateSession()
         didBond = false
         connectHandshakeDone = false
         seq.set(0)
@@ -5025,11 +5313,8 @@ class WhoopBleClient(
         // fire after the link is already down (it would otherwise re-enter a dead/null gatt).
         cancelBondWatchdog()
 
-        // Fresh reassembler per connection. The macOS BLEManager reassigns a NEW Reassembler on each
-        // connect (BLEManager.swift:183); matching that here stops a partial/garbage frame left over
-        // from one session wedging the live stream after a reconnect (so the keep-alive's link-bounce
-        // actually recovers a frozen stream).
-        reassembler.reset()
+        // Reassembler instances are allocated per GATT snapshot, so a new connection never inherits
+        // fragmented bytes from a retired connection.
     }
 
     /**

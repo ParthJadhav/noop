@@ -1,5 +1,6 @@
 import XCTest
 import GRDB
+import WhoopProtocol
 @testable import WhoopStore
 
 final class MetricsCacheTests: XCTestCase {
@@ -352,6 +353,140 @@ final class MetricsCacheTests: XCTestCase {
         rows = try await store.dailyMetrics(deviceId: "devA", from: "2026-05-01", to: "2026-05-31")
         XCTAssertEqual(rows.count, 1, "same (deviceId,day) must not duplicate")
         XCTAssertEqual(rows[0], d2)
+    }
+
+    func testHealthExportProvenanceIsFieldScopedAndFailsClosedForImportsAndLegacyRows() async throws {
+        let importedWhoop = DailyMetric(day: "2026-05-23", totalSleepMin: nil, efficiency: nil,
+            deepMin: nil, remMin: nil, lightMin: nil, disturbances: nil, restingHr: 51,
+            avgHrv: 44, recovery: 70, strain: nil, exerciseCount: nil,
+            spo2Pct: 97, respRateBpm: 14)
+        let wearableFallback = DailyMetric(day: "2026-05-24", totalSleepMin: nil, efficiency: nil,
+            deepMin: nil, remMin: nil, lightMin: nil, disturbances: nil, restingHr: 52,
+            avgHrv: 45, recovery: nil, strain: nil, exerciseCount: nil, respRateBpm: 15)
+        let bleComputed = DailyMetric(day: "2026-05-25", totalSleepMin: nil, efficiency: nil,
+            deepMin: nil, remMin: nil, lightMin: nil, disturbances: nil, restingHr: 50,
+            avgHrv: 46, recovery: 80, strain: nil, exerciseCount: nil,
+            spo2Pct: 96, respRateBpm: 13, bleRestingHr: true, bleSpo2Pct: false,
+            bleRespRateBpm: true)
+        XCTAssertNil(importedWhoop.healthExportableRestingHr)
+        XCTAssertNil(importedWhoop.healthExportableSpo2Pct)
+        XCTAssertNil(wearableFallback.healthExportableRespRateBpm)
+        XCTAssertEqual(bleComputed.healthExportableRestingHr, 50)
+        XCTAssertNil(bleComputed.healthExportableSpo2Pct)
+        XCTAssertEqual(bleComputed.healthExportableRespRateBpm, 13)
+        let bleTagged = wearableFallback.withBLEInputProvenance(
+            sourceKind: .liveBLE, hrInputsBLE: true, rrInputsBLE: true)
+        XCTAssertTrue(bleTagged.bleRestingHr == true)
+        XCTAssertTrue(bleTagged.bleRespRateBpm == true)
+        XCTAssertFalse(bleTagged.bleSpo2Pct == true, "SpO2 is not tagged until raw optical inputs feed compute")
+        XCTAssertEqual(bleTagged.healthExportableRestingHr, 52)
+        XCTAssertEqual(bleTagged.healthExportableRespRateBpm, 15)
+        let noRawEvidence = wearableFallback.withBLEInputProvenance(
+            sourceKind: .liveBLE, hrInputsBLE: false, rrInputsBLE: false)
+        XCTAssertNil(noRawEvidence.healthExportableRestingHr)
+        XCTAssertNil(noRawEvidence.healthExportableRespRateBpm)
+        let mixedRrAndResp = wearableFallback.withBLEInputProvenance(
+            sourceKind: .liveBLE, hrInputsBLE: true, rrInputsBLE: false)
+        XCTAssertNil(mixedRrAndResp.healthExportableRespRateBpm,
+                     "nightly respiration uses RR intervals, not raw respiration-channel samples")
+        let sourceOnly = wearableFallback.withBLEInputProvenance(
+            sourceKind: .fileImport, hrInputsBLE: true, rrInputsBLE: true)
+        XCTAssertNil(sourceOnly.healthExportableRestingHr)
+        XCTAssertNil(sourceOnly.healthExportableRespRateBpm)
+
+        let store = try await WhoopStore.inMemory()
+        try await store.upsertDailyMetrics([importedWhoop, wearableFallback, bleComputed], deviceId: "computed-noop")
+        let rows = try await store.dailyMetrics(deviceId: "computed-noop", from: "2026-05-23", to: "2026-05-25")
+        XCTAssertNil(rows[0].bleRestingHr)
+        XCTAssertNil(rows[0].healthExportableRestingHr)
+        XCTAssertEqual(rows[2].healthExportableRestingHr, 50)
+    }
+
+    func testHealthProvenanceMigrationAddsNullableColumnsWithoutBackfillingOldRows() async throws {
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent("health-provenance-v22-\(UUID().uuidString).sqlite").path
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let applied = ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11",
+                       "v12", "v13", "v14", "v15-device-registry", "v16-paired-device-peripheral",
+                       "v17-lab-book", "v18-sleep-motion-state", "v19-step-activity-class",
+                       "v20-journal-numeric", "v21-sleep-state-sample", "v22-live-session"]
+        do {
+            let db = try DatabaseQueue(path: path)
+            try await db.write { connection in
+            try connection.execute(sql: "CREATE TABLE grdb_migrations (identifier TEXT NOT NULL PRIMARY KEY)")
+            for identifier in applied {
+                try connection.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES (?)",
+                                       arguments: [identifier])
+            }
+            try connection.execute(sql: """
+                CREATE TABLE dailyMetric (
+                    deviceId TEXT NOT NULL, day TEXT NOT NULL, restingHr INTEGER, avgHrv REAL,
+                    recovery REAL, PRIMARY KEY(deviceId, day))
+                """)
+            try connection.execute(sql: "INSERT INTO dailyMetric (deviceId, day, restingHr, avgHrv, recovery) VALUES ('legacy', '2026-05-22', 54, 42, 0.7)")
+            }
+            try WhoopStore.makeMigrator().migrate(db)
+        }
+        let reopened = try DatabaseQueue(path: path)
+        try await reopened.read { connection in
+            let columns = try connection.columns(in: "dailyMetric").map(\.name)
+            XCTAssertTrue(columns.contains("bleRestingHr"))
+            XCTAssertTrue(columns.contains("bleSpo2Pct"))
+            XCTAssertTrue(columns.contains("bleRespRateBpm"))
+            let row = try XCTUnwrap(Row.fetchOne(connection,
+                sql: "SELECT restingHr, avgHrv, recovery, bleRestingHr, bleSpo2Pct, bleRespRateBpm FROM dailyMetric WHERE deviceId = 'legacy'"))
+            XCTAssertEqual(row["restingHr"] as Int, 54)
+            XCTAssertEqual(row["avgHrv"] as Double, 42)
+            XCTAssertNil(row["bleRestingHr"] as Bool?)
+            XCTAssertNil(row["bleSpo2Pct"] as Bool?)
+            XCTAssertNil(row["bleRespRateBpm"] as Bool?)
+            XCTAssertTrue(try connection.tableExists("bleSampleEvidence"))
+            XCTAssertTrue(try connection.columns(in: "bleSampleEvidence").map(\.name).contains("payloadKey"))
+        }
+    }
+
+    func testSystemHealthGrantDoesNotReactivateOldWriteConsent() {
+        let suite = "HealthExportConsentTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        // Existing installs may still have HealthKit share permission, but this versioned NOOP
+        // preference is intentionally absent until the user opts in through the updated UI.
+        XCTAssertFalse(HealthExportConsent.isEnabled(defaults: defaults))
+        defaults.set(true, forKey: "noop.appleHealth.writeBackEnabled")
+        XCTAssertFalse(HealthExportConsent.isEnabled(defaults: defaults))
+        defaults.set(true, forKey: HealthExportConsent.key)
+        XCTAssertTrue(HealthExportConsent.isEnabled(defaults: defaults))
+    }
+
+    func testLegacyHealthSampleBlocksSameTypeAndDayAndQueryFailureFailsClosed() {
+        XCTAssertFalse(HealthExportLegacySamplePolicy.shouldWrite(legacySampleFound: true, queryFailed: false))
+        XCTAssertFalse(HealthExportLegacySamplePolicy.shouldWrite(legacySampleFound: false, queryFailed: true))
+        XCTAssertTrue(HealthExportLegacySamplePolicy.shouldWrite(legacySampleFound: false, queryFailed: false))
+    }
+
+    func testBLEEvidenceIsRecordedOnlyForTheRawValueActuallyInserted() async throws {
+        let store = try await WhoopStore.inMemory()
+        _ = try await store.insert(Streams(hr: [HRSample(ts: 100, bpm: 60)]), deviceId: "device")
+        var matches = try await store.bleEvidenceMatches(
+            deviceId: "device", stream: "hr", from: 0, to: 200,
+            samples: [(ts: 100, payloadKey: "60")])
+        XCTAssertFalse(matches)
+        // A BLE observation colliding with an imported natural key must not bless the imported row,
+        // even if the attempted BLE payload differs from the value retained by ON CONFLICT DO NOTHING.
+        _ = try await store.insert(Streams(hr: [HRSample(ts: 100, bpm: 61)]), deviceId: "device", bleObserved: true)
+        matches = try await store.bleEvidenceMatches(
+            deviceId: "device", stream: "hr", from: 0, to: 200,
+            samples: [(ts: 100, payloadKey: "60")])
+        XCTAssertFalse(matches)
+        _ = try await store.insert(Streams(hr: [HRSample(ts: 101, bpm: 62)]), deviceId: "device", bleObserved: true)
+        let mixedWindow = try await store.bleEvidenceMatches(
+            deviceId: "device", stream: "hr", from: 0, to: 200,
+            samples: [(ts: 100, payloadKey: "60"), (ts: 101, payloadKey: "62")])
+        XCTAssertFalse(mixedWindow, "one untagged imported row makes the whole input window ineligible")
+        matches = try await store.bleEvidenceMatches(
+            deviceId: "device", stream: "hr", from: 101, to: 101,
+            samples: [(ts: 101, payloadKey: "62")])
+        XCTAssertTrue(matches)
     }
 
     func testDailyMetricDayRangeFilter() async throws {

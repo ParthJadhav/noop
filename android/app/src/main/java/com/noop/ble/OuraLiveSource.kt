@@ -85,7 +85,7 @@ class OuraLiveSource(
     private val ringGen: OuraRingGen,
     /** Push live HR (bpm) + R-R (ms) into whatever the UI observes. Called on the main looper. Mirrors
      *  [StandardHrSource.liveSink] so the [SourceCoordinator] wires both the same way. */
-    private val liveSink: (hr: Int, rr: List<Int>) -> Unit,
+    private val liveSink: (hr: Int, rr: List<Int>, timestampMillis: Long) -> Unit,
     /** Returns the 16-byte application auth key (unsigned bytes 0..255) for this ring, or null when none
      *  has been provisioned. INJECTED, never hardcoded (the key lives in [OuraInstallKeyStore], backed by
      *  the Android Keystore). null drives the honest [needsPairing] path - no faked data. */
@@ -1039,7 +1039,8 @@ class OuraLiveSource(
     private fun emit(events: List<OuraEvent>) = guardedCallback("emit") {
         if (events.isEmpty()) return@guardedCallback
         val d = driver ?: return@guardedCallback
-        val now = (System.currentTimeMillis() / 1000L).toInt()
+        val nowMillis = System.currentTimeMillis()
+        val now = (nowMillis / 1000L).toInt()
         for (e in events) when (e) {
             is OuraEvent.Hr -> {
                 val bpm = e.value.bpm
@@ -1048,13 +1049,13 @@ class OuraLiveSource(
                         loggedFirstHr = true
                         log("Oura: receiving data - first sample $bpm bpm")
                     }
-                    handler.post { guardedCallback("live-sink") { liveSink(bpm, emptyList()) } }
+                    handler.post { guardedCallback("live-sink") { liveSink(bpm, emptyList(), nowMillis) } }
                 }
                 enqueue(listOf(e), now)
             }
             is OuraEvent.Ibi -> {
                 val rr = e.value.ibiMs
-                if (rr in 250..3000) handler.post { guardedCallback("live-sink") { liveSink(0, listOf(rr)) } }
+                if (rr in 250..3000) handler.post { guardedCallback("live-sink") { liveSink(0, listOf(rr), nowMillis) } }
                 enqueue(listOf(e), now)
             }
             is OuraEvent.Battery -> {

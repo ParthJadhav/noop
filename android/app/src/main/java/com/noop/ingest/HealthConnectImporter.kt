@@ -24,11 +24,14 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import com.noop.analytics.FitnessAgeEngine
 import com.noop.data.AppleDaily
 import com.noop.data.DailyMetric
+import com.noop.data.DataOrigin
 import com.noop.data.ImportSummary
 import com.noop.data.MetricSeriesRow
 import com.noop.data.SleepSession
 import com.noop.data.WhoopRepository
 import com.noop.data.WorkoutRow
+import com.noop.data.withFieldOrigin
+import com.noop.data.withOrigin
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -509,14 +512,14 @@ object HealthConnectImporter {
             if (metricSeriesRows.isNotEmpty()) repo.upsertMetricSeries(metricSeriesRows)
             if (dailyRows.isNotEmpty()) {
                 repo.upsertDevice(WHOOP, name = "WHOOP")
-                repo.upsertDailyMetrics(dailyRows)
+                repo.upsertDailyMetrics(dailyRows.map { it.withFieldOrigin(DataOrigin.IMPORTED) })
             }
             // #983: write the collected sleep sessions under WHOOP, but ONLY for days the strap does not
             // already cover (same guard as the daily rows) so a real strap night is never shadowed.
             val sleepRows = hcSleepSessions.filter { it.first !in coveredDays }.map { it.second }
             if (sleepRows.isNotEmpty()) {
                 repo.upsertDevice(WHOOP, name = "WHOOP")
-                repo.upsertSleepSessions(sleepRows)
+                repo.upsertSleepSessions(sleepRows.map { it.withOrigin(DataOrigin.IMPORTED) })
             }
             if (workouts.isNotEmpty()) {
                 repo.upsertWorkouts(workouts)

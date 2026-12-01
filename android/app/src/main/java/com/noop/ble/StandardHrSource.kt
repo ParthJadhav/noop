@@ -55,7 +55,7 @@ class StandardHrSource(
     /** Datastore device id every sample is stamped with (the active strap's registry id). */
     private val deviceId: String,
     /** Push live HR (bpm) + R-R (ms) into whatever the UI observes. Called on the main looper. */
-    private val liveSink: (hr: Int, rr: List<Int>) -> Unit,
+    private val liveSink: (hr: Int, rr: List<Int>, timestampMillis: Long) -> Unit,
     /** Persist a batch under [deviceId] — wired to `repository.insert`. Called off the main looper is
      *  fine; the implementation hops to its own IO scope (see [SourceCoordinator]). */
     private val persist: (StreamBatch, String) -> Unit,
@@ -233,9 +233,9 @@ class StandardHrSource(
 
     // MARK: - Buffer / persistence
 
-    private fun enqueue(hr: Int, rr: List<Int>) {
+    private fun enqueue(hr: Int, rr: List<Int>, timestampSeconds: Long) {
         val shouldFlush = synchronized(bufferLock) {
-            buffer.add(Sample(hr, rr, System.currentTimeMillis() / 1000L))
+            buffer.add(Sample(hr, rr, timestampSeconds))
             buffer.size >= flushCount ||
                 System.currentTimeMillis() - lastFlushMs >= flushIntervalMs
         }
@@ -501,14 +501,15 @@ class StandardHrSource(
 
     private fun handleHr(data: ByteArray) = guardedCallback("hr-parse") {
         val parsed = StandardHeartRate.parse(data) ?: return@guardedCallback
+        val timestampMillis = System.currentTimeMillis()
         // Log the FIRST sample of a connection only — proof that data is flowing — never every sample.
         if (!loggedFirstHr) {
             loggedFirstHr = true
             log("HR-strap: receiving data — first sample ${parsed.hr} bpm (rr beats: ${parsed.rr.size})")
         }
         // Surface live HR on the main looper (the UI's StateFlow expects main-thread updates).
-        handler.post { guardedCallback("live-sink") { liveSink(parsed.hr, parsed.rr) } }
-        enqueue(parsed.hr, parsed.rr)
+        handler.post { guardedCallback("live-sink") { liveSink(parsed.hr, parsed.rr, timestampMillis) } }
+        enqueue(parsed.hr, parsed.rr, timestampMillis / 1000L)
     }
 
     companion object {

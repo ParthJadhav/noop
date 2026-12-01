@@ -1,9 +1,15 @@
 package com.noop.ingest
 
+import com.noop.data.SleepSession
+import com.noop.data.WhoopDao
+import com.noop.data.WhoopRepository
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Proxy
 
 /**
  * #528 — pure planning logic for the Health Connect export (daily steps/active-energy aggregates,
@@ -11,6 +17,21 @@ import org.junit.Test
  * in [HealthConnectWriter] is the thin untestable layer.
  */
 class HealthExportPlanTest {
+
+    @Test fun ownerScopedClientIds_keepActiveSourcesSeparate() {
+        val first = HealthExportPlan.clientRecordId("my-whoop", "steps-2026-12-01")
+        val second = HealthExportPlan.clientRecordId("second-strap", "steps-2026-12-01")
+        assertEquals("noop-steps-2026-12-01", first)
+        assertNotEquals(first, second)
+        assertEquals(first, HealthExportPlan.clientRecordId("my-whoop", "steps-2026-12-01"))
+    }
+
+    @Test fun heartRateIds_areScopedToTheCapturedOwner() {
+        val points = listOf(HealthExportPlan.HrPoint(100, 60))
+        val a = HealthExportPlan.heartRate(points, emptyList(), 0, ownerId = "strap-a")
+        val b = HealthExportPlan.heartRate(points, emptyList(), 0, ownerId = "strap-b")
+        assertNotEquals(a.chunks.single().clientId, b.chunks.single().clientId)
+    }
 
     // Fixed bounds: day "D" -> (1000, 2000) so tests are zone-independent.
     private val bounds: (String) -> Pair<Long, Long>? =
@@ -141,6 +162,35 @@ class HealthExportPlanTest {
     }
 
     // ---- Sleep session tests ----
+
+    @Test fun sleepWriteback_exportsOnlySessionsFromSelectedComputedDevice() = runBlocking {
+        val active = "second-strap"
+        val sessions = mapOf(
+            active to listOf(SleepSession(active, 100, 900, origin = com.noop.data.DataOrigin.LOCAL_SENSOR)),
+            "my-whoop" to listOf(SleepSession("my-whoop", 200, 1_000)),
+            "my-whoop-noop" to listOf(SleepSession("my-whoop-noop", 300, 1_100)),
+            "$active-noop" to listOf(
+                SleepSession("$active-noop", 400, 1_200, origin = com.noop.data.DataOrigin.LOCAL_SENSOR),
+                SleepSession("$active-noop", 401, 1_300), // legacy/unknown session is omitted
+            ),
+        )
+        val queried = mutableListOf<String>()
+        val dao = Proxy.newProxyInstance(
+            WhoopDao::class.java.classLoader,
+            arrayOf(WhoopDao::class.java),
+        ) { _, method, args ->
+            check(method.name == "sleepSessions")
+            val requested = args[0] as String
+            queried.add(requested)
+            sessions[requested].orEmpty()
+        } as WhoopDao
+
+        val output = HealthConnectWriter.planComputedSleepWriteback(
+            WhoopRepository(dao), active, from = 0, to = 2_000,
+        )
+        assertEquals(listOf("$active-noop"), queried)
+        assertEquals(listOf(HealthExportPlan.clientRecordId(active, "sleep-400")), output.map { it.clientId })
+    }
 
     @Test fun sleep_excludesUnfinalizedSessions() {
         val sessions = listOf(HealthExportPlan.SleepInput(startTs = 100, endTs = 900, stagesJSON = null))

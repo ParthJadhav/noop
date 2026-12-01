@@ -166,8 +166,14 @@ object NoopPrefs {
      *  material terms change bumps [Terms.CURRENT_VERSION] and re-prompts. Mirrors macOS @AppStorage. */
     const val KEY_ACCEPTED_TERMS_VERSION = "noop.acceptedTermsVersion"
 
+    /** True only after the currently published terms version has been accepted. */
+    fun currentTermsAccepted(context: Context): Boolean =
+        of(context).getString(KEY_ACCEPTED_TERMS_VERSION, "") == Terms.CURRENT_VERSION
+
     /** "Keep connected in the background", drives [com.noop.ble.WhoopConnectionService]. Default on. */
     const val KEY_BACKGROUND_CONNECTION = "noop.backgroundConnection"
+    /** A direct user disconnect suppresses boot-time auto-reconnect until they connect again. */
+    const val KEY_USER_DISCONNECTED = "noop.userDisconnected"
 
     /** "Continuous HRV capture", when on (AND background connection is on), NOOP holds the dense
      *  realtime HR stream armed even with no Live screen open, so the strap banks beat-to-beat R-R 24/7
@@ -226,6 +232,13 @@ object NoopPrefs {
 
     fun setBackgroundConnection(context: Context, enabled: Boolean) {
         of(context).edit().putBoolean(KEY_BACKGROUND_CONNECTION, enabled).apply()
+    }
+
+    fun userDisconnected(context: Context): Boolean =
+        of(context).getBoolean(KEY_USER_DISCONNECTED, false)
+
+    fun setUserDisconnected(context: Context, disconnected: Boolean) {
+        of(context).edit().putBoolean(KEY_USER_DISCONNECTED, disconnected).apply()
     }
 
     /** Whether NOOP keeps the dense realtime HR stream armed 24/7 for continuous HRV capture. Default
@@ -331,12 +344,33 @@ object NoopPrefs {
 
     /** Health Connect writeback (NOOP's computed metrics → HC, for other apps). Default OFF. */
     const val KEY_HC_WRITEBACK = "noop.hcWriteback"
+    /** Bump when the scope of writeback changes and an old opt-in must be reconfirmed. */
+    const val HC_WRITEBACK_SCOPE_VERSION = 2
+    private const val KEY_HC_WRITEBACK_SCOPE_VERSION = "noop.hcWritebackScopeVersion"
 
     fun hcWriteback(context: Context): Boolean =
         of(context).getBoolean(KEY_HC_WRITEBACK, false)
 
+    /** Prior versions promised imported values would never be written back. Revoke that opt-in once. */
+    fun reconcileHcWritebackConsent(context: Context) {
+        val prefs = of(context)
+        val savedScope = prefs.getInt(KEY_HC_WRITEBACK_SCOPE_VERSION, 0)
+        val editor = prefs.edit()
+        if (shouldRevokeHcWritebackConsent(savedScope)) {
+            editor.putBoolean(KEY_HC_WRITEBACK, false)
+            // The old exporter could have advanced this cursor across imported/unknown samples.
+            // Re-scan the retained window after opt-in so eligible local BLE points are not skipped.
+            // This only causes idempotent upserts; it does not delete anything already in Health Connect.
+            if (shouldResetHcHrFrontier(savedScope)) editor.putLong(KEY_HC_HR_FRONTIER, 0L)
+        }
+        editor.putInt(KEY_HC_WRITEBACK_SCOPE_VERSION, HC_WRITEBACK_SCOPE_VERSION).apply()
+    }
+
     fun setHcWriteback(context: Context, enabled: Boolean) {
-        of(context).edit().putBoolean(KEY_HC_WRITEBACK, enabled).apply()
+        of(context).edit()
+            .putBoolean(KEY_HC_WRITEBACK, enabled)
+            .putInt(KEY_HC_WRITEBACK_SCOPE_VERSION, HC_WRITEBACK_SCOPE_VERSION)
+            .apply()
     }
 
     /** #528, last HR sample epoch-second exported to Health Connect (0 = nothing exported yet). The
@@ -346,8 +380,22 @@ object NoopPrefs {
     fun hcHrFrontier(context: Context): Long =
         of(context).getLong(KEY_HC_HR_FRONTIER, 0L)
 
+    /** Per-owner cursor prevents a newly active strap inheriting another strap's scan position. */
+    fun hcHrFrontier(context: Context, ownerId: String): Long {
+        val key = KEY_HC_HR_FRONTIER + "." + com.noop.ingest.HealthExportPlan.ownerNamespace(ownerId)
+        val prefs = of(context)
+        if (prefs.contains(key)) return prefs.getLong(key, 0L)
+        // Preserve the existing cursor for the legacy default owner during the one-way migration.
+        return if (ownerId == "my-whoop") prefs.getLong(KEY_HC_HR_FRONTIER, 0L) else 0L
+    }
+
     fun setHcHrFrontier(context: Context, tsSec: Long) {
         of(context).edit().putLong(KEY_HC_HR_FRONTIER, tsSec).apply()
+    }
+
+    fun setHcHrFrontier(context: Context, ownerId: String, tsSec: Long) {
+        val key = KEY_HC_HR_FRONTIER + "." + com.noop.ingest.HealthExportPlan.ownerNamespace(ownerId)
+        of(context).edit().putLong(key, tsSec).apply()
     }
 
     /** Smart alarm: arm the strap's firmware alarm to buzz at a wake time. Default off; default time 07:00. */
@@ -705,6 +753,12 @@ object NoopPrefs {
     }
 }
 
+internal fun shouldRevokeHcWritebackConsent(savedScopeVersion: Int): Boolean =
+    savedScopeVersion < NoopPrefs.HC_WRITEBACK_SCOPE_VERSION
+
+internal fun shouldResetHcHrFrontier(savedScopeVersion: Int): Boolean =
+    shouldRevokeHcWritebackConsent(savedScopeVersion)
+
 /**
  * Root gate around [AppRoot]. Reads the two prefs once, then renders onboarding,
  * the changelog sheet, or just the app shell, updating both the store and local
@@ -739,6 +793,7 @@ fun NoopRoot() {
         TermsGateScreen(onAccept = {
             prefs.edit().putString(NoopPrefs.KEY_ACCEPTED_TERMS_VERSION, Terms.CURRENT_VERSION).apply()
             acceptedTerms = Terms.CURRENT_VERSION
+            appViewModel.onCurrentTermsAccepted()
         })
         return
     }
@@ -753,6 +808,7 @@ fun NoopRoot() {
                     .putBoolean(NoopPrefs.KEY_ONBOARDED, true)
                     .putString(NoopPrefs.KEY_LAST_SEEN_CHANGELOG, AppChangelog.CURRENT_VERSION)
                     .apply()
+                appViewModel.onCurrentTermsAccepted()
                 lastSeenChangelog = AppChangelog.CURRENT_VERSION
                 onboarded = true
             },

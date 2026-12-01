@@ -3,13 +3,19 @@ package com.noop.data
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import android.widget.Toast
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -34,12 +40,137 @@ import java.util.zip.ZipOutputStream
  * plain `.sqlite` / `.noopdb` (SQLite magic) and handle both, so old backups keep
  * working. Validates the extracted/direct SQLite header, the backup's origin, AND its
  * structural integrity (`PRAGMA quick_check`, #1014) before touching the live DB.
- * Closes the live Room singleton, snapshots the current db, overwrites it with the
- * chosen one, drops the stale `-wal` / `-shm` sidecars, then re-verifies the landed
- * file and rolls back to the snapshot automatically if the copy tore (#1014). The
+ * Closes the live Room singleton, checkpoints and snapshots the current db, then
+ * atomically replaces it with a verified same-directory staged file. A durable phase
+ * marker allows pre-open recovery from a retained snapshot. The
  * caller then instructs the user to restart the app so Room re-opens the new file fresh.
  */
 object DataBackup {
+
+    internal fun atomicReplace(source: File, destination: File) {
+        Files.move(
+            source.toPath(), destination.toPath(),
+            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
+        )
+    }
+
+    /** Run before Room opens its database. Throws rather than allowing Room to create an empty DB. */
+    internal fun recoverInterruptedImportBeforeOpen(
+        dbFile: File,
+        isHealthy: (File) -> Boolean = { sqliteQuickCheckFailure(it) == null },
+        applySettings: (File) -> Unit = {},
+    ) {
+        val marker = File(dbFile.path + ".import-state")
+        val backup = File(dbFile.path + ".import-bak")
+        val activation = File(dbFile.path + ".import-new")
+        val settings = File(dbFile.path + ".import-settings")
+        if (!marker.exists()) {
+            // The marker is fsynced before the first destructive operation. Without it, the
+            // live DB is authoritative and any remaining files are pre-commit debris from a
+            // crash while copying/verifying stages. Retire them so the next import can proceed.
+            listOf(backup, activation, settings).forEach { orphan ->
+                if (orphan.exists() && !orphan.delete()) {
+                    throw IllegalStateException("Could not retire uncommitted restore artifact ${orphan.name}; Room was not opened.")
+                }
+            }
+            return
+        }
+        val liveHealthy = dbFile.exists() && isHealthy(dbFile)
+        val backupHealthy = backup.exists() && isHealthy(backup)
+        val activationHealthy = activation.exists() && isHealthy(activation)
+        var restoredRollback = false
+
+        fun restoreBackup() {
+            try {
+                backup.copyTo(activation, overwrite = true)
+                if (!isHealthy(activation)) throw IOException("Copied rollback failed verification.")
+                atomicReplace(activation, dbFile)
+            } catch (e: Exception) {
+                throw IllegalStateException(
+                    "An interrupted NOOP restore was found. The rollback snapshot is preserved as ${backup.name}, " +
+                        "but this filesystem could not atomically restore it; Room was not opened.", e
+                )
+            }
+            if (!isHealthy(dbFile)) {
+                throw IllegalStateException(
+                    "The rollback snapshot was moved into place but did not pass verification. " +
+                        "Recovery artifacts are preserved next to ${dbFile.name}."
+                )
+            }
+            restoredRollback = true
+        }
+
+        when {
+            activationHealthy -> {
+                // The marker records user intent. Complete the staged restore even if the old
+                // live DB is still healthy (crash after marker, before activation).
+                try {
+                    atomicReplace(activation, dbFile)
+                } catch (e: Exception) {
+                    throw IllegalStateException(
+                        "An interrupted NOOP restore has a verified staged database at ${activation.name}, " +
+                            "but this filesystem could not atomically activate it; Room was not opened.", e
+                    )
+                }
+                if (!isHealthy(dbFile)) {
+                    if (backupHealthy) restoreBackup()
+                    else throw IllegalStateException(
+                        "The staged restore did not pass verification after activation. " +
+                            "Recovery files are preserved next to ${dbFile.name}."
+                    )
+                }
+            }
+            activation.exists() && backupHealthy -> restoreBackup()
+            activation.exists() -> throw IllegalStateException(
+                "An interrupted NOOP restore has an unverified staged database at ${activation.name} and no " +
+                    "verified rollback snapshot. Recovery artifacts are preserved; Room was not opened."
+            )
+            liveHealthy -> Unit // Activation already consumed the stage; the landed file is the committed restore.
+            backupHealthy -> restoreBackup()
+            else -> throw IllegalStateException(
+                "An interrupted NOOP restore has no verified live database, staged database, or rollback snapshot. " +
+                    "Recovery files are preserved next to ${dbFile.name}."
+            )
+        }
+
+        // A present but unverified snapshot is suspicious. Keep it and fail closed rather than
+        // silently retiring the marker and losing a potentially recoverable copy.
+        if (backup.exists() && !backupHealthy) {
+            throw IllegalStateException(
+                "The restored live database is healthy, but the rollback snapshot at ${backup.name} failed verification. " +
+                    "The snapshot and marker are preserved; Room was not opened."
+            )
+        }
+
+        // Settings are part of the restore commit. Apply them idempotently before retiring the
+        // marker; a crash between preference files simply replays the complete whitelist next launch.
+        if (settings.exists()) {
+            if (restoredRollback) {
+                if (!settings.delete()) throw IllegalStateException("Rolled-back settings payload could not be retired.")
+            } else {
+                try {
+                    applySettings(settings)
+                } catch (e: Exception) {
+                    throw IllegalStateException(
+                        "The restored database is healthy, but its settings could not be applied. " +
+                            "The restore marker and settings payload are preserved for retry.", e
+                    )
+                }
+                if (!settings.delete()) throw IllegalStateException("Restored settings were applied but the pending payload could not be retired.")
+            }
+        }
+
+        // At this point the live DB is known healthy. Only now is it safe to retire artifacts.
+        if (backup.exists() && !backup.delete()) {
+            throw IllegalStateException("The recovered database is healthy, but ${backup.name} could not be retired.")
+        }
+        if (activation.exists() && !activation.delete()) {
+            throw IllegalStateException("The recovered database is healthy, but ${activation.name} could not be retired.")
+        }
+        if (marker.exists() && !marker.delete()) {
+            throw IllegalStateException("The recovered database is healthy, but its recovery marker could not be retired.")
+        }
+    }
 
     /** Entry name of the SQLite inside the `.noopbak` ZIP. */
     private const val ZIP_ENTRY_NAME = "noop-backup.sqlite"
@@ -63,9 +194,12 @@ object DataBackup {
         /** The new database is in place; tell the user to relaunch NOOP. */
         data object NeedsRestart : ImportResult
 
-        /** Import failed and the original database is untouched. */
-        data class Failed(val message: String) : ImportResult
+        /** Import failed. [restartRequired] means Room was closed and cached handles need rebuilding. */
+        data class Failed(val message: String, val restartRequired: Boolean = false) : ImportResult
     }
+
+    internal fun failureResult(message: String, databaseClosed: Boolean): ImportResult.Failed =
+        ImportResult.Failed(message, restartRequired = databaseClosed)
 
     /**
      * Export the live database to [uri] as a compressed `.noopbak` (single-entry ZIP).
@@ -81,7 +215,10 @@ object DataBackup {
         // Fold the WAL back into the main file so the snapshot is complete.
         val db = WhoopDatabase.get(appContext)
         db.query("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
-            cursor.moveToFirst()
+            if (!cursor.moveToFirst() || cursor.getInt(0) != 0 ||
+                (cursor.getInt(1) >= 0 && cursor.getInt(1) != cursor.getInt(2))) {
+                throw IOException("The database WAL could not be fully checkpointed. Close any in-flight sync and try again.")
+            }
         }
 
         val dbFile = appContext.getDatabasePath(WhoopDatabase.DB_NAME)
@@ -144,6 +281,53 @@ object DataBackup {
      * MUST instruct the user to fully restart the app.
      */
     fun importFrom(context: Context, uri: Uri): ImportResult {
+        var resumeService = false
+        var databaseClosed = false
+        val result = try {
+            WhoopDatabase.withExclusiveMaintenance {
+                when (com.noop.ble.WhoopConnectionService.pauseForDatabaseMaintenance()) {
+                    false -> {
+                        resumeService = true
+                        ImportResult.Failed("The strap is still disconnecting. Try restoring again in a moment.")
+                    }
+                    true -> {
+                        resumeService = true
+                        importWhileExclusive(context, uri) { databaseClosed = true }
+                    }
+                    null -> importWhileExclusive(context, uri) { databaseClosed = true }
+                }
+            }
+        } catch (e: Exception) {
+            val message = "Could not safely prepare the database for restore: ${e.message}"
+            failureResult(message, databaseClosed)
+        }
+        val classified = if (databaseClosed && result is ImportResult.Failed) {
+            result.copy(restartRequired = true)
+        } else result
+        if (resumeService && classified is ImportResult.Failed && !classified.restartRequired) {
+            com.noop.ble.WhoopConnectionService.resumeAfterDatabaseMaintenance(context)
+        }
+        if (classified is ImportResult.NeedsRestart ||
+            (classified is ImportResult.Failed && classified.restartRequired)
+        ) {
+            val appContext = context.applicationContext
+            val failureMessage = (classified as? ImportResult.Failed)?.message
+            val restartMessage = if (failureMessage != null) {
+                "Restore failed: $failureMessage. Reloading NOOP to recover."
+            } else "Backup restored. Reloading NOOP..."
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(
+                    appContext,
+                    restartMessage,
+                    if (failureMessage != null) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
+                ).show()
+                com.noop.ui.AppRestart.relaunch(appContext, delayMs = if (databaseClosed) 3_600L else 1_800L)
+            }
+        }
+        return classified
+    }
+
+    private fun importWhileExclusive(context: Context, uri: Uri, onDatabaseClosed: () -> Unit): ImportResult {
         val appContext = context.applicationContext
         val resolver = appContext.contentResolver
 
@@ -240,36 +424,132 @@ object DataBackup {
             )
         }
 
+        // sqlite_master + quick_check do not establish that this is a schema this build of NOOP
+        // understands. Open a disposable copy through Room to run supported migrations and validate
+        // the generated entity schema before closing/replacing the live database.
+        WhoopDatabase.validateRestoreCandidate(appContext, tempSqlite)?.let { complaint ->
+            tempSqlite.delete()
+            tempSettings.delete()
+            return ImportResult.Failed(
+                "This backup isn't compatible with this version of NOOP's database schema: $complaint. " +
+                    "Your current data is untouched."
+            )
+        }
+
         val dbFile = appContext.getDatabasePath(WhoopDatabase.DB_NAME)
         val walFile = File(dbFile.path + "-wal")
         val shmFile = File(dbFile.path + "-shm")
         val rollbackFile = File(dbFile.path + ".import-bak")
+        val activationFile = File(dbFile.path + ".import-new")
+        val phaseFile = File(dbFile.path + ".import-state")
+        val settingsFile = File(dbFile.path + ".import-settings")
+
+        // Reconcile interrupted swaps before reusing any artifacts. This also runs before
+        // Room opens on normal app launch; calling it here covers a restore without prior open.
+        if (phaseFile.exists()) {
+            onDatabaseClosed()
+            WhoopDatabase.close()
+            try {
+                recoverInterruptedImportBeforeOpen(dbFile) { pending ->
+                    BackupSettingsBridge.apply(appContext, pending.readText(Charsets.UTF_8))
+                }
+            } catch (e: IllegalStateException) {
+                return ImportResult.Failed(e.message ?: "An earlier import could not be recovered.")
+            }
+        } else {
+            try {
+                recoverInterruptedImportBeforeOpen(dbFile)
+            } catch (e: IllegalStateException) {
+                return ImportResult.Failed(e.message ?: "An earlier import left uncommitted files that could not be retired.")
+            }
+        }
 
         // 4. Close the live Room singleton so the file handles are released.
+        onDatabaseClosed()
         WhoopDatabase.close()
 
-        // 5. Snapshot the current db so a failed copy can be rolled back.
+        // Checkpoint and truncate WAL before taking a standalone-file snapshot. A busy
+        // checkpoint means committed pages may still exist only in the WAL; refuse to proceed.
+        if (dbFile.exists()) {
+            try {
+                SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { rawDb ->
+                    rawDb.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+                        if (!cursor.moveToFirst() || cursor.getInt(0) != 0) {
+                            throw IOException("The database WAL could not be fully checkpointed.")
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                tempSqlite.delete()
+                tempSettings.delete()
+                return ImportResult.Failed("Could not safely checkpoint the current data: ${e.message}")
+            }
+        }
+
+        // 5. Snapshot and verify the current db before activating anything.
         try {
-            rollbackFile.delete()
-            if (dbFile.exists()) dbFile.copyTo(rollbackFile, overwrite = true)
+            dbFile.parentFile?.mkdirs()
+            if (dbFile.exists()) {
+                if (rollbackFile.exists()) {
+                    throw IOException("A previous rollback snapshot exists at ${rollbackFile.name}; it was preserved.")
+                }
+                dbFile.copyTo(rollbackFile, overwrite = true)
+                if (sqliteQuickCheckFailure(rollbackFile) != null) {
+                    throw IOException("The current database snapshot failed verification.")
+                }
+            }
         } catch (e: IOException) {
             tempSqlite.delete()
             tempSettings.delete()
             return ImportResult.Failed("Could not back up the current data: ${e.message}")
         }
 
-        // 6. Overwrite the db file with the extracted backup, then drop the stale sidecars.
+        // 6. Copy beside the live db and activate by same-directory rename. The durable
+        // marker lets a later import recover if the process dies during activation.
         try {
-            dbFile.parentFile?.mkdirs()
-            tempSqlite.copyTo(dbFile, overwrite = true)
-            walFile.delete()
-            shmFile.delete()
+            activationFile.delete()
+            tempSqlite.copyTo(activationFile, overwrite = true)
+            if (sqliteQuickCheckFailure(activationFile) != null) {
+                throw IOException("The staged database failed verification after copying.")
+            }
+            if (settingsFile.exists()) throw IOException("A previous pending settings payload is still present.")
+            if (tempSettings.exists()) {
+                FileOutputStream(settingsFile).use { out ->
+                    tempSettings.inputStream().use { it.copyTo(out) }
+                    out.fd.sync()
+                }
+            }
+            FileOutputStream(phaseFile).use { stream ->
+                stream.write("activating".toByteArray(Charsets.UTF_8))
+                stream.fd.sync()
+            }
+            if (walFile.exists() && !walFile.delete()) throw IOException("Could not remove the checkpointed WAL sidecar.")
+            if (shmFile.exists() && !shmFile.delete()) throw IOException("Could not remove the checkpointed SHM sidecar.")
+            try {
+                atomicReplace(activationFile, dbFile)
+            } catch (e: AtomicMoveNotSupportedException) {
+                throw IOException("This filesystem does not support atomic database replacement; the original data was retained.", e)
+            }
         } catch (e: IOException) {
-            runCatching { if (rollbackFile.exists()) rollbackFile.copyTo(dbFile, overwrite = true) }
-            rollbackFile.delete()
+            val restored = rollbackFile.exists() && runCatching {
+                rollbackFile.copyTo(activationFile, overwrite = true)
+                sqliteQuickCheckFailure(activationFile) == null &&
+                    run {
+                        atomicReplace(activationFile, dbFile)
+                        sqliteQuickCheckFailure(dbFile) == null
+                    }
+            }.getOrDefault(false)
+            if (restored) {
+                phaseFile.delete()
+                rollbackFile.delete()
+                settingsFile.delete()
+            }
             tempSqlite.delete()
             tempSettings.delete()
-            return ImportResult.Failed("Import failed, your data is unchanged: ${e.message}")
+            return ImportResult.Failed(
+                if (restored) "Import failed, and your previous data was restored and verified: ${e.message}"
+                else "Import failed (${e.message}). Your previous database snapshot is preserved at ${rollbackFile.name}."
+            )
         }
 
         // 6b. #1014 defence-in-depth, post-swap: re-verify the file that actually LANDED at the live
@@ -285,8 +565,17 @@ object DataBackup {
             shmFile.delete()
             val message: String
             if (rollbackFile.exists()) {
-                if (runCatching { rollbackFile.copyTo(dbFile, overwrite = true) }.isSuccess) {
+                if (runCatching {
+                    rollbackFile.copyTo(activationFile, overwrite = true)
+                    sqliteQuickCheckFailure(activationFile) == null &&
+                        run {
+                            Files.move(activationFile.toPath(), dbFile.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                            sqliteQuickCheckFailure(dbFile) == null
+                        }
+                }.getOrDefault(false)) {
+                    phaseFile.delete()
                     rollbackFile.delete()
+                    settingsFile.delete()
                     message = "The backup failed its integrity check after the copy (SQLite reports: " +
                         "$complaint). Your previous data was rolled back automatically and is unchanged."
                 } else {
@@ -311,14 +600,20 @@ object DataBackup {
         //    path above returns without touching settings. Legacy single-entry backups staged no
         //    settings file and restore exactly as before; a malformed settings entry degrades to
         //    "fewer keys applied" inside the codec and can never fail the restore.
-        if (tempSettings.exists()) {
-            runCatching {
-                BackupSettingsBridge.apply(appContext, tempSettings.readText(Charsets.UTF_8))
+        if (settingsFile.exists()) {
+            try {
+                BackupSettingsBridge.apply(appContext, settingsFile.readText(Charsets.UTF_8))
+                if (!settingsFile.delete()) throw IOException("Could not retire the durable settings payload.")
+            } catch (e: Exception) {
+                return ImportResult.Failed(
+                    "The database was restored, but its settings are pending retry on next launch: ${e.message}"
+                )
             }
-            tempSettings.delete()
         }
 
         rollbackFile.delete()
+        activationFile.delete()
+        phaseFile.delete()
         tempSqlite.delete()
         return ImportResult.NeedsRestart
     }

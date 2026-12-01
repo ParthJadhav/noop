@@ -8,6 +8,21 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+/** Shared with focused SQL projection coverage for HR lineage and PPG fail-closed behavior. */
+internal const val HR_SAMPLES_QUERY =
+    "SELECT deviceId, ts, bpm, synced, origin FROM (" +
+        "SELECT deviceId, ts, bpm, synced, origin FROM hrSample " +
+        "WHERE deviceId = :deviceId AND ts >= :from AND ts <= :to " +
+        "UNION ALL " +
+        "SELECT p.deviceId AS deviceId, p.ts AS ts, p.bpm AS bpm, 0 AS synced, NULL AS origin FROM ppgHrSample p " +
+        "WHERE p.deviceId = :deviceId AND p.ts >= :from AND p.ts <= :to " +
+        "AND NOT EXISTS (SELECT 1 FROM hrSample h WHERE h.deviceId = p.deviceId AND h.ts = p.ts)" +
+        ") ORDER BY ts ASC LIMIT :limit"
+
+internal const val UPDATE_SLEEP_STAGES_QUERY =
+    "UPDATE sleepSession SET stagesJSON = :stagesJSON, origin = NULL " +
+        "WHERE deviceId = :deviceId AND startTs = :detectedStartTs AND userEdited = 1"
+
 /**
  * Data-access for the local store. Mirrors the GRDB reads/writes in WhoopStore
  * (StreamStore.swift, Reads.swift, MetricsCache.swift).
@@ -120,10 +135,7 @@ interface WhoopDao : DeviceRegistryDao {
      * IMMUTABLE detected primary key (deviceId, startTs); the caller passes the detected startTs, never
      * effectiveStartTs. Returns rows changed (0 when no such edited session exists).
      */
-    @Query(
-        "UPDATE sleepSession SET stagesJSON = :stagesJSON " +
-            "WHERE deviceId = :deviceId AND startTs = :detectedStartTs AND userEdited = 1"
-    )
+    @Query(UPDATE_SLEEP_STAGES_QUERY)
     suspend fun updateSleepStages(deviceId: String, detectedStartTs: Long, stagesJSON: String): Int
 
     /**
@@ -175,16 +187,7 @@ interface WhoopDao : DeviceRegistryDao {
      *  authoritative; the v26 PPG-derived `ppgHrSample` fills ONLY seconds the strap never reported a
      *  bpm for (anti-join), so a PPG-only WHOOP 5 night still clears the scoring gate and is scorable —
      *  exactly as `hrBuckets` already coalesces for charts. PPG rows carry synced = 0. */
-    @Query(
-        "SELECT deviceId, ts, bpm, synced FROM (" +
-            "SELECT deviceId, ts, bpm, synced FROM hrSample " +
-            "WHERE deviceId = :deviceId AND ts >= :from AND ts <= :to " +
-            "UNION ALL " +
-            "SELECT p.deviceId AS deviceId, p.ts AS ts, p.bpm AS bpm, 0 AS synced FROM ppgHrSample p " +
-            "WHERE p.deviceId = :deviceId AND p.ts >= :from AND p.ts <= :to " +
-            "AND NOT EXISTS (SELECT 1 FROM hrSample h WHERE h.deviceId = p.deviceId AND h.ts = p.ts)" +
-            ") ORDER BY ts ASC LIMIT :limit"
-    )
+    @Query(HR_SAMPLES_QUERY)
     suspend fun hrSamples(deviceId: String, from: Long, to: Long, limit: Int): List<HrSample>
 
     /** RAW measured HR only — the `hrSample` table with NO v26 PPG-derived union (cf. [hrSamples]).

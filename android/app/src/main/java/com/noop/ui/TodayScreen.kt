@@ -773,7 +773,8 @@ fun TodayScreen(
             // install resolves to "my-whoop" ⇒ one id ⇒ byte-identical read.
             val todayHr = runCatching { viewModel.repo.hrSamplesUnion(viewModel.activeStrapId, start, now) }
                 .getOrDefault(emptyList())
-            // effMaxHR resolution matches AnalyticsEngine: manual HR-max override first, else Tanaka from age.
+            // Use the same effective HR-max as the daily analytics pass and iOS: manual override first,
+            // else the profile's rounded Tanaka estimate.
             val effMaxHR = profileStore.hrMaxOverride.takeIf { it > 0 }?.toDouble()
                 ?: if (profileStore.age > 0) StrainScorer.tanakaHRmax(profileStore.age.toDouble()) else null
             StrainScorer.strain(
@@ -806,7 +807,7 @@ fun TodayScreen(
     // new day, each carried read shows the REAL prior value labelled as prior, and any metric the prior
     // row genuinely lacks still falls through to "No Data". Non-null only when: it's today, today has no
     // recovery, and we're not mid-calibration (calibration owns its own copy). days is oldest→newest;
-    // exclude the (still-null) today key so we never echo "today". Mirrors iOS lastScoredRecoveryDay.
+    // exclude the (still-null) today key and every future key relative to the logical day. Mirrors iOS lastScoredRecoveryDay.
     // #547 carry-over upper bound: the LATER of the logical "today" (rolls at 04:00) and the local
     // calendar day. Using the later key means a legitimate just-after-midnight carry-over of yesterday's
     // logical day is NOT dropped, while any FUTURE-dated row (a bad strap clock) still sorts past it and
@@ -3737,7 +3738,7 @@ internal fun chargeConfidenceTier(
  * scored yet (#543), the ONE prior row every recovery-derived read-out (Charge ring, HRV / resting-HR /
  * respiratory / SpO₂ tiles, Synthesis, Contributors, Readiness) carries over from at the rollover. Pure +
  * unit-tested (TodayMetricTilesTest). [days] is oldest→newest; the chosen row is the last with a non-null
- * recovery that isn't today's (still-null) [selectedDayKey]. Returns null unless it's today, today itself
+ * recovery strictly before the logical [selectedDayKey]. Returns null unless it's today, today itself
  * isn't scored, and we're not mid-calibration (calibration owns its own copy), so past days / a scored
  * today / a calibrating today carry nothing and live behaviour is unchanged. Mirrors iOS.
  */
@@ -3756,7 +3757,7 @@ internal fun lastScoredRecoveryDay(
     today: String = "9999-12-31",
 ): DailyMetric? {
     if (!isToday || todayScored || isCalibrating) return null
-    return days.lastOrNull { it.recovery != null && it.day != selectedDayKey && it.day <= today }
+    return days.lastOrNull { it.recovery != null && it.day < selectedDayKey && it.day <= today }
 }
 
 /** A prior day's Charge carried over on TODAY (value + "Last night · <date>" caption) while tonight's

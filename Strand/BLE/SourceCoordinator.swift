@@ -46,8 +46,8 @@ final class SourceCoordinator: ObservableObject {
     /// Wraps `BLEManager.setPreferredPeripheral`. Called only on a WHOOP transition.
     private let setWhoopPreferredPeripheral: (String?) -> Void
     /// Re-point which device id live WHOOP samples store under. Wraps `BLEManager.setActiveDeviceId`.
-    /// Called only when the active WHOOP is NOT the seeded "my-whoop" — the legacy path never invokes it.
-    private let setWhoopActiveDeviceId: (String) -> Void
+    /// Called on every WHOOP transition, including a return to the seeded "my-whoop" id.
+    private let setWhoopActiveDeviceId: (String, String?) -> Void
     /// The most-recently-connected WHOOP peripheral's uuid, from `BLEManager.$connectedPeripheralUUID`.
     private let connectedPeripheralUUID: AnyPublisher<String?, Never>
     /// Diagnostic sink for the ISOLATED generic-HR source's connect lifecycle. Wired at the composition
@@ -56,6 +56,8 @@ final class SourceCoordinator: ObservableObject {
     /// previously invisible). Passed straight into `StandardHRSource`. Defaults to a no-op so existing
     /// call sites (and tests) compile unchanged.
     private let straplog: (String) -> Void
+    /// Current shared macOS/iOS clickwrap state. WHOOP routing keeps its existing behavior.
+    private let canRunNonWhoop: () -> Bool
 
     // MARK: - State
 
@@ -107,7 +109,7 @@ final class SourceCoordinator: ObservableObject {
     ///   - startWhoop: WHOOP's existing scan entry point (injected so we never touch `BLEManager`).
     ///   - stopWhoop: WHOOP's existing disconnect (injected for the same reason).
     ///   - setWhoopPreferredPeripheral: pin the WHOOP scan to one strap (nil = first found).
-    ///   - setWhoopActiveDeviceId: re-point which id WHOOP samples store under (multi-WHOOP only).
+    ///   - setWhoopActiveDeviceId: bind the active registry id and peripheral identity to the WHOOP writers.
     ///   - connectedPeripheralUUID: the BLE engine's last-connected WHOOP uuid, for identity adoption.
     ///   - straplog: connect-lifecycle diagnostics for the isolated `StandardHRSource`, wired to the same
     ///     strap log `BLEManager` uses (issue #421). Defaults to no-op so existing call sites compile.
@@ -117,9 +119,10 @@ final class SourceCoordinator: ObservableObject {
          startWhoop: @escaping () -> Void,
          stopWhoop: @escaping () -> Void,
          setWhoopPreferredPeripheral: @escaping (String?) -> Void,
-         setWhoopActiveDeviceId: @escaping (String) -> Void,
+         setWhoopActiveDeviceId: @escaping (String, String?) -> Void,
          connectedPeripheralUUID: AnyPublisher<String?, Never>,
-         straplog: @escaping (String) -> Void = { _ in }) {
+         straplog: @escaping (String) -> Void = { _ in },
+         canRunNonWhoop: @escaping () -> Bool = { true }) {
         self.registry = registry
         self.live = live
         self.storeHandle = storeHandle
@@ -129,6 +132,7 @@ final class SourceCoordinator: ObservableObject {
         self.setWhoopActiveDeviceId = setWhoopActiveDeviceId
         self.connectedPeripheralUUID = connectedPeripheralUUID
         self.straplog = straplog
+        self.canRunNonWhoop = canRunNonWhoop
     }
 
     // MARK: - Wiring
@@ -139,9 +143,8 @@ final class SourceCoordinator: ObservableObject {
     /// default preferred peripheral (nil) — no scan/disconnect churn. The connected-uuid sink drives
     /// first-connect identity adoption.
     func start() {
-        registry.$activeDeviceId
-            .removeDuplicates()
-            .sink { [weak self] id in self?.activeDeviceChanged(to: id) }
+        Publishers.CombineLatest(registry.$activeDeviceId, registry.$activationVersion)
+            .sink { [weak self] id, _ in self?.activeDeviceChanged(to: id) }
             .store(in: &cancellables)
 
         connectedPeripheralUUID
@@ -172,11 +175,27 @@ final class SourceCoordinator: ObservableObject {
             return
         }
 
+        // Leave generic selections unhandled while the terms gate is closed. In particular, do not
+        // stop WHOOP or construct a generic source whose scan/reconnect loop could outlive the gate.
+        // The acceptance callback reconciles the current id once the persisted version has flipped.
+        if !isWhoop(id), !canRunNonWhoop() { return }
+
         if isWhoop(id) {
             switchToWhoop(id: id)
         } else {
             switchToStrap(id: id)
         }
+    }
+
+    /// Reconcile the current active source after the shared clickwrap version is accepted.
+    func reconcileAfterTermsAccepted() {
+        activeDeviceChanged(to: registry.activeDeviceId)
+    }
+
+    /// Whether the currently selected source needs the WHOOP central manager. Used by AppModel to avoid
+    /// constructing a WHOOP central (and enabling iOS restoration) for a persisted generic BLE source.
+    func activeDeviceIsWhoop() -> Bool {
+        isWhoop(registry.activeDeviceId)
     }
 
     /// Active device is the Apple Watch (a `.liveAppleWatch` HealthKit pseudo-device). It has no BLE
@@ -203,9 +222,13 @@ final class SourceCoordinator: ObservableObject {
     ///   • We were on a DIFFERENT WHOOP → drop that WHOOP link and reconnect to this one.
     private func switchToWhoop(id: String) {
         // Already streaming this exact WHOOP with no strap in between → nothing to do.
-        if !onStrap, activeWhoopId == id { return }
-
         let peripheralId = peripheralId(for: id)
+        if !onStrap, activeWhoopId == id {
+            // Explicitly selecting the same WHOOP is meaningful after a data purge: let BLE clear
+            // the raw-history owner gate even though the active row ID did not change.
+            setWhoopActiveDeviceId(id, peripheralId)
+            return
+        }
 
         if onStrap {
             // Coming back from a generic strap / FTMS machine: tear that source down first.
@@ -218,7 +241,7 @@ final class SourceCoordinator: ObservableObject {
             // First WHOOP activation of the session (the normal launch path). Set the targeting so the
             // existing WHOOP flow — already kicked off elsewhere on launch — uses it. For the single
             // seeded "my-whoop" (peripheralId nil, id "my-whoop") this is setPreferredPeripheral(nil)
-            // and NO setActiveDeviceId / NO scan / NO disconnect: byte-for-byte today's behaviour.
+            // and no scan/disconnect: the setter sees the already-active legacy id and remains a no-op.
             pointWhoop(at: id, peripheralId: peripheralId)
         } else if let peripheralId, peripheralId.caseInsensitiveCompare(connectedWhoopUuid ?? "") == .orderedSame {
             // WHOOP → the SAME physical strap (make-active on the row we're already connected to): adopt IN
@@ -234,14 +257,13 @@ final class SourceCoordinator: ObservableObject {
     }
 
     /// Apply the WHOOP targeting for the now-active WHOOP `id`. Always sets the preferred peripheral
-    /// (nil for the legacy "my-whoop" → connect to any WHOOP, unchanged). Re-points the sample deviceId
-    /// ONLY for a non-legacy WHOOP — the seeded "my-whoop" keeps the bootstrap-set id, so the single-
-    /// WHOOP path never calls `setActiveDeviceId`. Records `activeWhoopId` for future change detection.
+    /// (nil for the legacy "my-whoop" → connect to any WHOOP, unchanged) and write destination. The
+    /// same-id guard in BLEManager keeps the single-WHOOP launch a no-op, while returning from another
+    /// WHOOP correctly restores the legacy destination. This changes active routing only; already-
+    /// persisted rows remain in their original namespace. Records `activeWhoopId` for change detection.
     private func pointWhoop(at id: String, peripheralId: String?) {
         setWhoopPreferredPeripheral(peripheralId)
-        if id != "my-whoop" {
-            setWhoopActiveDeviceId(id)
-        }
+        setWhoopActiveDeviceId(id, peripheralId)
         activeWhoopId = id
     }
 
@@ -285,7 +307,7 @@ final class SourceCoordinator: ObservableObject {
             live: live,
             deviceId: id,
             persist: { [storeHandle] streams in
-                Task { if let store = await storeHandle() { _ = try? await store.insert(streams, deviceId: id) } }
+                Task { if let store = await storeHandle() { _ = try? await store.insertBLEObserved(streams, deviceId: id) } }
             },
             log: straplog,   // generic-HR lifecycle → the SAME exported strap log (issue #421)
             // Surface the generic strap's standard Battery Service (0x180F) charge the SAME place the
@@ -327,7 +349,7 @@ final class SourceCoordinator: ObservableObject {
             live: live,
             deviceId: id,
             persist: { [storeHandle] streams in
-                Task { if let store = await storeHandle() { _ = try? await store.insert(streams, deviceId: id) } }
+                Task { if let store = await storeHandle() { _ = try? await store.insertBLEObserved(streams, deviceId: id) } }
             },
             log: straplog,
             onBattery: { [live] pct in live.setBattery(Double(pct)) })
@@ -359,7 +381,7 @@ final class SourceCoordinator: ObservableObject {
             ringGen: ringGen,
             authKey: { OuraKeyStore.read(deviceId: id) },
             persist: { [storeHandle] streams in
-                Task { if let store = await storeHandle() { _ = try? await store.insert(streams, deviceId: id) } }
+                Task { if let store = await storeHandle() { _ = try? await store.insertBLEObserved(streams, deviceId: id) } }
             },
             log: straplog,
             onBattery: { [live] pct in live.setBattery(Double(pct)) },

@@ -37,8 +37,8 @@ import kotlinx.coroutines.launch
  *
  * It never imports or references [WhoopBleClient] internals: the WHOOP start/stop are injected closures
  * from the composition root, so the two BLE flows stay fully decoupled (mirrors [StandardHrSource]'s
- * isolation). Live HR from a strap is pushed through [liveSink]; the app wires that to the SAME live
- * state the UI observes (e.g. `ble::publishExternalLiveHr`).
+ * isolation). Live HR from a strap is pushed as an owner-tagged event through [liveSink]; the app also
+ * updates the shared display state, but workout capture consumes the event stream only.
  *
  * On Android the registry exposes the active id as a one-shot suspend read (not a published flow like
  * Swift's `@Published activeDeviceId`), so the app calls [onActiveDeviceChanged] after any registry
@@ -56,7 +56,7 @@ class SourceCoordinator(
      *  paths. */
     private val repository: WhoopRepository?,
     /** Push a strap's live HR/R-R into whatever the UI observes (e.g. `ble::publishExternalLiveHr`). */
-    private val liveSink: (hr: Int, rr: List<Int>) -> Unit,
+    private val liveSink: (HrMeasurementEvent) -> Unit,
     /** Re-trigger WHOOP's EXISTING scan/connect entry point (e.g. `AppViewModel.connect`). */
     private val startWhoop: () -> Unit,
     /** Pause WHOOP via its EXISTING teardown (e.g. `AppViewModel.disconnect` → `ble.disconnect`). */
@@ -70,8 +70,8 @@ class SourceCoordinator(
     private val setWhoopPreferredAddress: (String?) -> Unit = {},
     /**
      * Re-point which device id live WHOOP samples store under. Wraps [WhoopBleClient.setActiveDeviceId].
-     * Called ONLY when the active WHOOP is NOT the seeded "my-whoop" — the single-WHOOP path never invokes
-     * it, so the id stays "my-whoop". Default no-op keeps existing call sites compiling unchanged. (MW-3)
+     * Called for every active WHOOP, including the seeded "my-whoop", so returning to legacy identity
+     * cannot leave the previous WHOOP id attached to the GATT. Default no-op keeps existing call sites.
      */
     private val setWhoopActiveDeviceId: (String) -> Unit = {},
     /** Background scope for the suspend registry reads + persist. SupervisorJob keeps one failure from
@@ -99,6 +99,9 @@ class SourceCoordinator(
      *  generic-HR strap path (a footpod / bike sensor / power meter rides StandardHrSource). Default no-op
      *  keeps existing call sites + JVM tests compiling unchanged. */
     private val sensorSink: (StandardHrSource.SensorMetrics) -> Unit = {},
+    /** Current clickwrap state. WHOOP remains governed by its existing consent/startup flow; this gate
+     *  applies only to non-WHOOP sources, which must not scan or reconnect before terms acceptance. */
+    private val canRunNonWhoop: () -> Boolean = { true },
 ) {
 
     /** Latest instantaneous speed/cadence/power from the active standard fitness sensor (RSC/CSC/CPS),
@@ -178,6 +181,17 @@ class SourceCoordinator(
         scope.launch { reconcile(id) }
     }
 
+    /** Retry the persisted active source after the terms gate is accepted. */
+    fun onCurrentTermsAccepted() {
+        scope.launch {
+            // A prior launch or active-device change may have been held at the terms gate. Force the
+            // current registry selection through reconciliation now that the gate has opened.
+            lastSeenId = null
+            val id = registry.activeDeviceId() ?: WhoopBleClient.DEFAULT_DEVICE_ID
+            reconcile(id)
+        }
+    }
+
     /**
      * The BLE engine connected to a WHOOP strap at [address] (null on disconnect). Persist that stable
      * identity onto the CURRENTLY ACTIVE device when it's a WHOOP and hasn't adopted one yet — so the
@@ -225,8 +239,12 @@ class SourceCoordinator(
 
     private suspend fun reconcile(id: String) {
         if (id == lastSeenId) return
-        lastSeenId = id
         val devices = registry.all()
+        // Do not record the id while blocked: acceptance must reconcile even if this is the same
+        // persisted active id. This check precedes switch/teardown so no non-WHOOP scanner or
+        // reconnect schedule can be started while the current terms version is pending.
+        if (!isWhoop(id, devices) && !canRunNonWhoop()) return
+        lastSeenId = id
         // CONTAIN every device-switch failure here. reconcile is the single entry point for both
         // start() (launch, against the PERSISTED active id) and onActiveDeviceChanged(), and it runs
         // inside a bare `scope.launch {}` — a SupervisorJob does NOT stop an uncaught throw from
@@ -270,9 +288,8 @@ class SourceCoordinator(
             }
             activeWhoopId == null -> {
                 // First WHOOP activation of the session (the normal launch path). Set the targeting so the
-                // existing WHOOP flow — kicked off elsewhere on launch — uses it. For the seeded "my-whoop"
-                // (peripheralId null, id "my-whoop") this is setWhoopPreferredAddress(null) and NO
-                // setActiveDeviceId / NO scan / NO disconnect: byte-for-byte today's behaviour.
+                // existing WHOOP flow — kicked off elsewhere on launch — uses it. The owner id is always
+                // synchronized, including seeded "my-whoop"; this path still performs NO scan/disconnect.
                 pointWhoop(id, peripheralId)
             }
             peripheralId != null && peripheralId.equals(connectedWhoopAddress, ignoreCase = true) -> {
@@ -293,16 +310,14 @@ class SourceCoordinator(
 
     /**
      * Apply the WHOOP targeting for the now-active WHOOP [id]. Always sets the preferred address (null for
-     * the legacy "my-whoop" → connect to any WHOOP, unchanged). Re-points the sample deviceId ONLY for a
-     * non-legacy WHOOP — the seeded "my-whoop" keeps the bootstrap-set id, so the single-WHOOP path never
-     * calls setActiveDeviceId. Records [activeWhoopId] for future change detection. Mirrors macOS
+     * the legacy "my-whoop" → connect to any WHOOP, unchanged). Re-points the sample deviceId for every
+     * active WHOOP, including "my-whoop", so returning to it cannot retain another strap's owner. Records
+     * [activeWhoopId] for future change detection. Mirrors macOS
      * `pointWhoop`.
      */
     private fun pointWhoop(id: String, peripheralId: String?) {
         setWhoopPreferredAddress(peripheralId)
-        if (id != WhoopBleClient.DEFAULT_DEVICE_ID) {
-            setWhoopActiveDeviceId(id)
-        }
+        setWhoopActiveDeviceId(id)
         activeWhoopId = id
     }
 
@@ -328,7 +343,7 @@ class SourceCoordinator(
         if (row?.sourceKind == SourceKind.ftms.name) {
             val source = FtmsSource(
                 context = ctx,
-                liveSink = { hr -> liveSink(hr, emptyList()) },  // machine HR → the existing live recorder
+                liveSink = { hr, timestampMillis -> liveSink(HrMeasurementEvent(id, timestampMillis, hr)) },
                 onBattery = batterySink,                          // machine battery → the same live state
                 log = straplog,
             )
@@ -339,7 +354,7 @@ class SourceCoordinator(
             val source = HuamiHrSource(
                 context = ctx,
                 deviceId = id,
-                liveSink = { hr -> liveSink(hr, emptyList()) },   // Huami HR → the existing live recorder
+                liveSink = { hr, timestampMillis -> liveSink(HrMeasurementEvent(id, timestampMillis, hr)) },
                 persist = { batch: StreamBatch, deviceId: String ->
                     scope.launch { runCatching { repo.insert(batch, deviceId) } }
                 },
@@ -358,7 +373,7 @@ class SourceCoordinator(
                 context = ctx,
                 deviceId = id,
                 ringGen = ringGen,
-                liveSink = { hr, rr -> liveSink(hr, rr) },   // ring HR + R-R → the existing live recorder
+                liveSink = { hr, rr, timestampMillis -> liveSink(HrMeasurementEvent(id, timestampMillis, hr, rr)) },
                 // The 16-byte application install key, read from the at-rest-encrypted key store keyed by
                 // this ring's device id. INJECTED, never hardcoded; null drives OuraLiveSource's honest
                 // needs-pairing path (no faked data). Read fresh on each connect so a key provisioned
@@ -394,9 +409,9 @@ class SourceCoordinator(
             val source = StandardHrSource(
                 context = ctx,
                 deviceId = id,
-                liveSink = liveSink,
+                liveSink = { hr, rr, timestampMillis -> liveSink(HrMeasurementEvent(id, timestampMillis, hr, rr)) },
                 persist = { batch: StreamBatch, deviceId: String ->
-                    scope.launch { runCatching { repo.insert(batch, deviceId) } }
+                    scope.launch { runCatching { repo.insert(batch, deviceId, com.noop.data.DataOrigin.LOCAL_SENSOR) } }
                 },
                 log = straplog,   // generic-HR lifecycle → the SAME exported strap log (issue #421)
                 onBattery = batterySink,  // strap battery → the same live state the WHOOP strap battery uses

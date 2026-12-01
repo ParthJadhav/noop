@@ -31,9 +31,10 @@ final class IntelligenceEngine: ObservableObject {
     /// that arrives while an idle-tick pass already holds the `computing` lock would otherwise be SILENTLY
     /// dropped, so a freshly-synced night intermittently never gets re-scored until the next cycle and Today
     /// falls back to the last scored day. Instead the dropped force sets this flag; the in-flight pass's
-    /// `defer` re-invokes `analyzeRecent(force: true)` ONCE when it clears. A single re-arm (the flag is
-    /// cleared BEFORE the re-invoke) bounds it to one extra pass , no recompute storm.
-    private var pendingForcedRescore = false
+    /// `defer` re-invokes `analyzeRecent(force: true)` when it clears. The pending value carries the
+    /// widest requested window, so a full-history deletion rebuild cannot be narrowed to a recent pass.
+    private var pendingForcedMaxDays: Int?
+    private var pendingAnalysisWaiters: [CheckedContinuation<Bool, Never>] = []
     /// #899 heal bound: true while the last heal already re-armed a rescore, so a heal firing again on
     /// the very next pass cannot re-arm a second time (the Android twin is hard-bounded to exactly one
     /// re-pass; this mirrors it). Reset by any pass whose heal finds nothing, restoring the budget.
@@ -102,6 +103,9 @@ final class IntelligenceEngine: ObservableObject {
         /// provenance sets, which are resolved on the main actor).
         let readOwner: String
         let hrRows: Int
+        let rrRows: Int
+        let hrInputsBLE: Bool
+        let rrInputsBLE: Bool
         /// Sleep & Rest test-mode gate-trace + Rest sub-score lines for this day, collected off the main
         /// actor and replayed through `diagnosticSink` tagged `.sleep` in per-day order. Empty unless the
         /// Sleep mode is active (the gate is read once before the loop), so the default path is unchanged.
@@ -279,17 +283,69 @@ final class IntelligenceEngine: ObservableObject {
     /// Compute on-device scores for each of the last `maxDays` that actually has raw HR data.
     /// Personal baselines (HRV / resting HR) are folded from the imported history, so even the first
     /// live night can be scored against your norm.
-    func analyzeRecent(maxDays: Int = 21, force: Bool = true) async {
+    @discardableResult
+    func analyzeRecent(maxDays: Int = 21, force: Bool = true) async -> Bool {
+        var requestedDays = maxDays
+        var requestedForce = force
         // #899-A: a concurrent pass already holds the lock. A NON-forced idle tick is safe to drop (the
         // in-flight pass already covers the same window). But a FORCED call is a real update path (a
-        // post-backfill rescore after a sync) , dropping it would leave a freshly-synced night unscored
-        // until the next cycle. Re-arm instead: flag it so the running pass's `defer` re-invokes once.
-        guard !computing else { if force { pendingForcedRescore = true }; return }
-        guard let store = await repo.storeHandle() else { note = String(localized: "No on-device store yet."); return }
+        // post-backfill rescore after a sync) , dropping it would leave a freshly-synced night unscored.
+        // Retain the widest requested window so a 4,000-day deletion rebuild cannot be coalesced into a
+        // prior 21-day pass. Callers awaiting a forced pass stay suspended through the follow-up.
+        if computing {
+            if requestedForce {
+                pendingForcedMaxDays = Self.mergedForcedAnalysisWidth(pendingForcedMaxDays, requestedDays)
+                return await withCheckedContinuation { pendingAnalysisWaiters.append($0) }
+            }
+            return true
+        }
+        // MainActor runs synchronously until the first await. Acquire the gate here, before touching
+        // the store, fingerprint, or marker, so a second caller cannot enter in the suspension gap.
+        computing = true
+        var passSucceeded = false
+        var persistedAllWrites = true
+        var deletionRebuildPending = false
+        func analysisRead<T>(_ operation: () async throws -> T, fallback: T) async -> T {
+            do { return try await operation() }
+            catch {
+                if deletionRebuildPending { persistedAllWrites = false }
+                return fallback
+            }
+        }
+        func persist<T>(_ operation: () async throws -> T) async -> T? {
+            do { return try await operation() }
+            catch { persistedAllWrites = false; return nil }
+        }
+        defer {
+            computing = false
+            if let nextDays = pendingForcedMaxDays {
+                pendingForcedMaxDays = nil
+                Task {
+                    let completed = await self.analyzeRecent(maxDays: nextDays, force: true)
+                    if !completed { self.finishPendingAnalysisWaiters(success: false) }
+                }
+            } else {
+                finishPendingAnalysisWaiters(success: passSucceeded)
+            }
+        }
+        guard let store = await repo.storeHandle() else { note = String(localized: "No on-device store yet."); return false }
+        let deletionGeneration: Int?
+        do {
+            deletionGeneration = try await store.deviceDeletionRebuildGeneration()
+        } catch {
+            note = String(localized: "NOOP could not check whether shared derived data needs rebuilding.")
+            return false
+        }
+        deletionRebuildPending = deletionGeneration != nil
+        if deletionRebuildPending {
+            requestedDays = max(requestedDays, 4_000)
+            requestedForce = true
+        }
+        let analysisDays = requestedDays
         guard let hrvCfg = Baselines.metricCfg["hrv"],
               let rhrCfg = Baselines.metricCfg["resting_hr"],
               let respCfg = Baselines.metricCfg["resp"],
-              let skinCfg = Baselines.metricCfg["skin_temp"] else { return }
+              let skinCfg = Baselines.metricCfg["skin_temp"] else { return false }
 
         // #836 (idle-tick gate): re-scoring a 21-day window re-reads ~21×54 h of raw HR and re-runs
         // analyzeDay over it. After a big Apple Health import (a reporter's: 2.1 M rows, ~190 k HR/day) that
@@ -303,25 +359,24 @@ final class IntelligenceEngine: ObservableObject {
         // `force: true` and always rescores, so a skipped tick can never hide new data.
         let wmKey: String = (try? await store.hrFingerprint(deviceId: deviceId, from: 0, to: 9_999_999_999))
             .map { "\($0.count):\($0.maxTs)" } ?? ""
-        if !force, !wmKey.isEmpty,
+        if !requestedForce, !wmKey.isEmpty,
            UserDefaults.standard.string(forKey: Self.analyzeWatermarkKey) == wmKey {
-            return
+            return true
         }
 
-        computing = true
+        var purgedForDeviceDeletion = false
         // #899-A re-arm: clear the lock, then if a forced rescore was dropped while this pass held it,
         // run it ONCE. The flag is cleared BEFORE the re-invoke (a single re-arm), so a forced call landing
         // DURING the re-invoke re-arms it again but a quiet one does not , this can never recurse unbounded.
         // The re-invoke is launched on a fresh `Task` because `defer` is synchronous; by the time it runs
         // `computing` is already false, so its own `guard !computing` passes and it rescores the new data.
-        defer {
-            computing = false
-            if pendingForcedRescore {
-                pendingForcedRescore = false
-                // Carry THIS pass's window into the re-pass: a heal firing during a wide one-shot pass
-                // must re-score the same width, not the default 21 days (Kotlin re-passes with the same
-                // maxDays; keep the platforms in lockstep).
-                Task { await self.analyzeRecent(maxDays: maxDays, force: true) }
+        if requestedDays >= 4_000, deletionRebuildPending {
+            do {
+                try await store.purgeComputedOutputsForRebuild(deviceId: deviceId + "-noop")
+                purgedForDeviceDeletion = true
+            } catch {
+                note = String(localized: "NOOP could not clear shared derived data after device deletion. The cleanup will retry.")
+                return false
             }
         }
 
@@ -348,7 +403,9 @@ final class IntelligenceEngine: ObservableObject {
         // imported HRV/RHR/resp fields from computed values). Using the merge contaminated this very
         // "imported-only" baseline with computed values and made the fold window depend on whichever
         // refresh last ran (4000 vs 120 days). This mirrors the Android port's `days(importedDeviceId)`.
-        let hist = ((try? await store.dailyMetrics(deviceId: deviceId, from: "0000-01-01", to: "9999-12-31")) ?? [])
+        let hist = (await analysisRead({ try await store.dailyMetrics(deviceId: deviceId,
+                                                                       from: "0000-01-01", to: "9999-12-31") },
+                                       fallback: []))
             .sorted { $0.day < $1.day }
         // HRV baseline honours the manual "Recalibrate baseline" epoch (noop.hrvBaselineEpoch); the
         // resting-HR baseline honours the Charge-wide sibling (noop.recoveryBaselineEpoch). Pass the
@@ -381,8 +438,24 @@ final class IntelligenceEngine: ObservableObject {
         // single-WHOOP install) the active strap is `deviceId`, so `resolveDayOwner` below returns
         // `deviceId` for every day and the per-day reads are byte-identical to the pre-I2 behaviour.
         let registry = DeviceRegistryStore(dbQueue: store.registryWriter)
-        let regDevices = (try? registry.all()) ?? []
-        let regActiveId = (try? registry.activeDeviceId()) ?? deviceId
+        let regDevices: [PairedDevice]
+        do { regDevices = try registry.all() }
+        catch {
+            if deletionRebuildPending {
+                note = String(localized: "NOOP could not read device ownership for the shared-data rebuild. The cleanup will retry.")
+                return false
+            }
+            regDevices = []
+        }
+        let regActiveId: String
+        do { regActiveId = try registry.activeDeviceId() ?? deviceId }
+        catch {
+            if deletionRebuildPending {
+                note = String(localized: "NOOP could not read device ownership for the shared-data rebuild. The cleanup will retry.")
+                return false
+            }
+            regActiveId = deviceId
+        }
 
         // Floor `now` to LOCAL midnight (#277) so each `dayStart` lands on a local-day boundary and the
         // day keys are LOCAL calendar days, consistent with the dashboard's local "today" lookup. A
@@ -399,10 +472,15 @@ final class IntelligenceEngine: ObservableObject {
         // Returns nil under `habitualMinDays` of history → cold-start: every `analyzeDay`/`sleepEditedDaily`
         // call below stays on the overnight-band bonus. The same value threads into both seams so analytics
         // and the Sleep tab resolve to the identical block. (#547)
-        let habitualMidsleepSec = await Self.computeHabitualMidsleep(
+        let habitualOutcome = await Self.computeHabitualMidsleep(
             store: store, importedId: deviceId, computedId: deviceId + "-noop",
-            windowStart: nowLocalMidnight - maxDays * 86_400 - 30 * 3_600,
+            windowStart: nowLocalMidnight - requestedDays * 86_400 - 30 * 3_600,
             windowEnd: now, offsetSec: tzOffset)
+        if deletionRebuildPending && !habitualOutcome.readsSucceeded {
+            note = String(localized: "NOOP could not read every source needed for the shared-data rebuild. The cleanup will retry.")
+            return false
+        }
+        let habitualMidsleepSec = habitualOutcome.midsleep
 
         // ── FIX 1 (main-actor jank): run the ENTIRE per-day enumeration OFF the main actor ───────────
         // Every `await store.…` read inside this loop has its continuation RESUME on the main actor
@@ -430,9 +508,14 @@ final class IntelligenceEngine: ObservableObject {
         // the 5/MG cumulative @57 series + wrap-aware deltas + dropped deltas, replayed below tagged `.steps`.
         // The trace recomputes the SAME wrap-aware sum analyzeDay already did, so the steps total is unchanged.
         let stepsTraceActive = TestCentre.active(.steps)
-        let scanned: [DayScan] = await Task.detached(priority: .utility) {
+        let scanOutcome = await Task.detached(priority: .utility) {
             var out: [DayScan] = []
-            for offset in 0..<maxDays {
+            var readsSucceeded = true
+            func scanRead<T>(_ operation: () async throws -> T, fallback: T) async -> T {
+                do { return try await operation() }
+                catch { if deletionRebuildPending { readsSucceeded = false }; return fallback }
+            }
+            for offset in 0..<analysisDays {
                 let dayStart = nowLocalMidnight - offset * 86_400
                 let day = AnalyticsEngine.dayString(dayStart, offsetSec: tzOffset)
                 // Read a generous window around the night that ends on `day`; the stager finds the span.
@@ -450,17 +533,27 @@ final class IntelligenceEngine: ObservableObject {
                 // this resolves to `deviceId` (active strap, has data → priority 0), so nothing changes; with
                 // multiple sources the day is scored from exactly one (active strap > other live straps >
                 // imports, or a locked override). Falls back to `deviceId` if the registry is unreadable.
-                let owner = await Self.resolveDayOwner(day: day, from: from, to: to, store: store,
-                                                       devices: regDevices, activeId: regActiveId,
-                                                       registry: registry, fallbackDeviceId: ownerFallbackId)
+                let ownerResolution = await Self.resolveDayOwner(day: day, from: from, to: to, store: store,
+                                                                 devices: regDevices, activeId: regActiveId,
+                                                                 registry: registry, fallbackDeviceId: ownerFallbackId)
+                if deletionRebuildPending && !ownerResolution.readsSucceeded { readsSucceeded = false }
+                let owner = ownerResolution.owner
 
-                let hr = (try? await store.hrSamples(deviceId: owner, from: from, to: to, limit: 200_000)) ?? []
+                let hr = await scanRead({ try await store.hrSamples(deviceId: owner, from: from, to: to, limit: 200_000) }, fallback: [])
                 guard hr.count >= 200 else { continue }   // need real raw data, not a stray sample
-                let rr = (try? await store.rrIntervals(deviceId: owner, from: from, to: to, limit: 200_000)) ?? []
-                let resp = (try? await store.respSamples(deviceId: owner, from: from, to: to, limit: 200_000)) ?? []
-                let grav = (try? await store.gravitySamples(deviceId: owner, from: from, to: to, limit: 200_000)) ?? []
-                let steps = (try? await store.stepSamples(deviceId: owner, from: from, to: to, limit: 200_000)) ?? []
-                let skin = (try? await store.skinTempSamples(deviceId: owner, from: from, to: to, limit: 200_000)) ?? []
+                let rr = await scanRead({ try await store.rrIntervals(deviceId: owner, from: from, to: to, limit: 200_000) }, fallback: [])
+                let resp = await scanRead({ try await store.respSamples(deviceId: owner, from: from, to: to, limit: 200_000) }, fallback: [])
+                // Require evidence for EVERY row consumed from a stream. A mixed imported/BLE window
+                // fails closed, even when the day owner itself is a BLE device.
+                let bleHr = await scanRead({ try await store.bleEvidenceMatches(
+                    deviceId: owner, stream: "hr", from: from, to: to,
+                    samples: hr.map { (ts: $0.ts, payloadKey: String($0.bpm)) }) }, fallback: false)
+                let bleRr = await scanRead({ try await store.bleEvidenceMatches(
+                    deviceId: owner, stream: "rr", from: from, to: to,
+                    samples: rr.map { (ts: $0.ts, payloadKey: String($0.rrMs)) }) }, fallback: false)
+                let grav = await scanRead({ try await store.gravitySamples(deviceId: owner, from: from, to: to, limit: 200_000) }, fallback: [])
+                let steps = await scanRead({ try await store.stepSamples(deviceId: owner, from: from, to: to, limit: 200_000) }, fallback: [])
+                let skin = await scanRead({ try await store.skinTempSamples(deviceId: owner, from: from, to: to, limit: 200_000) }, fallback: [])
                 // #938: the strap family that WROTE this owner's skin-temp rows, so analyzeDay converts the raw
                 // register on the right scale (5/MG banks centidegrees, a WHOOP 4.0 v24 banks a raw ADC). The
                 // registry knows each device's model; unknown/non-WHOOP owners fall back to `.whoop5` (the prior
@@ -472,7 +565,7 @@ final class IntelligenceEngine: ObservableObject {
                 // only when its off-wrist coverage reaches maxOffWristSleepFraction, so a real night with a
                 // short off-wrist tail survives. Pairing needs WRIST_ON too (to bound each interval); a span
                 // still open at the window end closes at `to`. Empty when the strap emitted no wrist events.
-                let wristEvents = (try? await store.events(deviceId: owner, from: from, to: to, limit: 50_000)) ?? []
+                let wristEvents = await scanRead({ try await store.events(deviceId: owner, from: from, to: to, limit: 50_000) }, fallback: [])
                 let wristOff = AnalyticsEngine.offWristIntervals(events: wristEvents, windowEnd: to)
 
                 // Calendar-day window for the ADDITIVE daily totals (steps + calories). The night window
@@ -500,14 +593,14 @@ final class IntelligenceEngine: ObservableObject {
                                                                  dayLo: dayMid, dayHi: dayEnd, ts: { $0.ts }) {
                     dayHr = slice
                 } else {
-                    dayHr = (try? await store.hrSamples(deviceId: owner, from: dayMid, to: dayEnd, limit: 200_000)) ?? []
+                    dayHr = await scanRead({ try await store.hrSamples(deviceId: owner, from: dayMid, to: dayEnd, limit: 200_000) }, fallback: [])
                 }
                 let daySteps: [StepSample]
                 if let slice = AnalyticsEngine.daySliceFromNight(steps, nightLo: from, nightHi: to,
                                                                  dayLo: dayMid, dayHi: dayEnd, ts: { $0.ts }) {
                     daySteps = slice
                 } else {
-                    daySteps = (try? await store.stepSamples(deviceId: owner, from: dayMid, to: dayEnd, limit: 200_000)) ?? []
+                    daySteps = await scanRead({ try await store.stepSamples(deviceId: owner, from: dayMid, to: dayEnd, limit: 200_000) }, fallback: [])
                 }
                 // Full calendar-day gravity for WORKOUT detection. The night window above ends at
                 // dayStart+12h (≈ noon), so an afternoon/evening workout sits outside it and was only
@@ -519,7 +612,7 @@ final class IntelligenceEngine: ObservableObject {
                                                                  dayLo: dayMid, dayHi: dayEnd, ts: { $0.ts }) {
                     dayGrav = slice
                 } else {
-                    dayGrav = (try? await store.gravitySamples(deviceId: owner, from: dayMid, to: dayEnd, limit: 200_000)) ?? []
+                    dayGrav = await scanRead({ try await store.gravitySamples(deviceId: owner, from: dayMid, to: dayEnd, limit: 200_000) }, fallback: [])
                 }
 
                 // CONSUME (#531 / #175): the strap's OWN band sleep_state for the night window as timestamped
@@ -532,11 +625,13 @@ final class IntelligenceEngine: ObservableObject {
                 // bar and no per-session state is persisted. Honest: only real banded epochs are ever surfaced.
                 // Fall back to the prior pass's persisted per-session state when the raw stream is absent (an
                 // older DB banded before the v21 stream landed), so a legacy install keeps the H7 confirm.
-                var bandSleepState = (try? await store.sleepStateSamples(deviceId: owner, from: from, to: to))?
-                    .map { (ts: $0.ts, state: $0.state) } ?? []
+                let storedBandSleepState = await scanRead({ try await store.sleepStateSamples(deviceId: owner, from: from, to: to) }, fallback: [])
+                var bandSleepState = storedBandSleepState.map { (ts: $0.ts, state: $0.state) }
                 if bandSleepState.isEmpty {
-                    bandSleepState = await Self.bandSleepStateSamples(computedId: computedId,
-                                                                     from: from, to: to, store: store)
+                    let priorBandState = await Self.bandSleepStateSamples(computedId: computedId,
+                                                                         from: from, to: to, store: store)
+                    if deletionRebuildPending && !priorBandState.readsSucceeded { readsSucceeded = false }
+                    bandSleepState = priorBandState.samples
                 }
 
                 // #690: read the experimental-V2 toggle ONCE here (off the detached executor, matching the
@@ -600,25 +695,34 @@ final class IntelligenceEngine: ObservableObject {
                     rhrLine = Self.rhrFloorMeanLogLine(day: res.daily.day, floor: floor, inBedBpms: inBedBpms)
                 }
                 out.append(DayScan(result: res, rhrLine: rhrLine,
-                                   readOwner: owner, hrRows: hr.count,
+                                   readOwner: owner, hrRows: hr.count, rrRows: rr.count,
+                                   hrInputsBLE: bleHr,
+                                   rrInputsBLE: bleRr,
                                    sleepTrace: sleepTrace, stepsTrace: stepsTrace))
             }
-            return out
+            return (scans: out, readsSucceeded: readsSucceeded)
         }.value
+        if deletionRebuildPending && !scanOutcome.readsSucceeded {
+            note = String(localized: "NOOP could not read every source needed for the shared-data rebuild. The cleanup will retry.")
+            return false
+        }
+        let scanned = scanOutcome.scans
 
         // CAPTURE-B (#814/#799): per-day resolved READ owner + that owner's HR-row count, keyed by day, so
         // the second pass (which has the provenance sets) can emit the universal `dayOwner …` line. The
         // owner is the id this day was actually scored/read from; the registry active id is what the WRITE
         // side uses; when they DIVERGE on a day that has data, that's the #814 read/write split made
         // visible in every export.
-        var readOwnerByDay: [String: (owner: String, hrRows: Int)] = [:]
+        var readOwnerByDay: [String: (owner: String, hrRows: Int, rrRows: Int,
+                                      hrInputsBLE: Bool, rrInputsBLE: Bool)] = [:]
 
         // Back on the main actor: fold the off-actor results into the pass-2 state in the SAME order the
         // loop produced them. Pure assignment / appends , no further store reads , so this is cheap and the
         // main actor was free during the heavy enumeration above.
         for scan in scanned {
             let res = scan.result
-            readOwnerByDay[res.daily.day] = (scan.readOwner, scan.hrRows)
+            readOwnerByDay[res.daily.day] = (scan.readOwner, scan.hrRows, scan.rrRows,
+                                              scan.hrInputsBLE, scan.rrInputsBLE)
             nightlyHrvByDay[res.daily.day] = res.daily.avgHrv
             nightlyRhrByDay[res.daily.day] = res.daily.restingHr.map(Double.init)
             nightlyRespByDay[res.daily.day] = res.daily.respRateBpm
@@ -690,11 +794,11 @@ final class IntelligenceEngine: ObservableObject {
         // re-labelled rows (both written under `deviceId`), and apple-health carries Health imports ,
         // a detected bout overlapping ANY of them is skipped below. Port of the Android dedup block.
         // (`computedId` is bound once above, before the off-actor scan loop.)
-        let windowStart = now - maxDays * 86_400 - 30 * 3_600
-        var realWorkouts = (try? await store.workouts(deviceId: deviceId, from: windowStart,
-                                                       to: now, limit: 100_000)) ?? []
-        realWorkouts += (try? await store.workouts(deviceId: "apple-health", from: windowStart,
-                                                    to: now, limit: 100_000)) ?? []
+        let windowStart = now - requestedDays * 86_400 - 30 * 3_600
+        var realWorkouts = await analysisRead({ try await store.workouts(deviceId: deviceId, from: windowStart,
+                                                                          to: now, limit: 100_000) }, fallback: [])
+        realWorkouts += await analysisRead({ try await store.workouts(deviceId: "apple-health", from: windowStart,
+                                                                       to: now, limit: 100_000) }, fallback: [])
 
         // ── Pass 2: re-score ONLY recovery against the now-seeded baseline (cheap, baseline-dependent);
         // every other field was computed once in pass 1. Recovery stays nil until the HRV baseline is
@@ -732,8 +836,8 @@ final class IntelligenceEngine: ObservableObject {
         // The WHOLE apple-health daily history, chronological. Used both as a key-presence set for the
         // By-Day badge AND as the SDNN+RHR input for the Apple-Watch recovery fold below (a watch-only user
         // has these daily aggregates but no raw stream, so the raw-HR scoring loop never touched them).
-        let appleRows = ((try? await store.dailyMetrics(deviceId: Repository.appleHealthSource,
-                                                        from: "0000-01-01", to: "9999-12-31")) ?? [])
+        let appleRows = (await analysisRead({ try await store.dailyMetrics(deviceId: Repository.appleHealthSource,
+                                                                            from: "0000-01-01", to: "9999-12-31") }, fallback: []))
             .sorted { $0.day < $1.day }
         let appleHealthDays = Set(appleRows.map { $0.day })
 
@@ -806,7 +910,14 @@ final class IntelligenceEngine: ObservableObject {
                     hrRows: owned?.hrRows ?? 0, importedWhoop: importedWhoopDays.contains(daily.day),
                     importedApple: appleHealthDays.contains(daily.day)), .universal)
             }
-            dailies.append(daily.with(recovery: recovery, skinTempDevC: skinDev))
+            let ownerInput = readOwnerByDay[daily.day]
+            let ownerKind = ownerInput.flatMap { input in
+                regDevices.first(where: { $0.id == input.owner })?.sourceKind
+            }
+            let enriched = daily.with(recovery: recovery, skinTempDevC: skinDev)
+            dailies.append(enriched.withBLEInputProvenance(
+                sourceKind: ownerKind, hrInputsBLE: ownerInput?.hrInputsBLE ?? false,
+                rrInputsBLE: ownerInput?.rrInputsBLE ?? false))
             if let rest = AnalyticsEngine.Rest.composite(daily: daily) {
                 restPoints.append(MetricPoint(day: daily.day, key: "sleep_performance", value: rest))
             }
@@ -866,7 +977,7 @@ final class IntelligenceEngine: ObservableObject {
                                 source: .appleHealth, confidence: w.confidence))
         }
         if !appleRecoveryRows.isEmpty {
-            _ = try? await store.upsertDailyMetrics(appleRecoveryRows, deviceId: Repository.appleHealthSource)
+            _ = await persist { try await store.upsertDailyMetrics(appleRecoveryRows, deviceId: Repository.appleHealthSource) }
         }
 
         // #277 migration: the loop now keys days by the LOCAL calendar day. A prior run (before this
@@ -883,7 +994,7 @@ final class IntelligenceEngine: ObservableObject {
         // only , imported "my-whoop" rows are never touched (a BLE-only WHOOP 4.0 user has no import
         // fallback). Rows older than the window keep their old keys (cosmetic off-by-one, acceptable).
         // yyyy-MM-dd sorts chronologically, so the string range IS a date range.
-        let oldestDay = AnalyticsEngine.dayString(nowLocalMidnight - (maxDays - 1) * 86_400,
+        let oldestDay = AnalyticsEngine.dayString(nowLocalMidnight - (requestedDays - 1) * 86_400,
                                                   offsetSec: tzOffset)
         let newestDay = AnalyticsEngine.dayString(nowLocalMidnight, offsetSec: tzOffset)
 
@@ -902,7 +1013,7 @@ final class IntelligenceEngine: ObservableObject {
         // computed reconcile below, so the fold's rows survive the stale-row eviction.
         var importScoredDays = Set(dailies.map { $0.day }).union(importedWhoopDays).union(appleHealthDays)
         for source in Repository.wearableImportSources {
-            let rows = ((try? await store.dailyMetrics(deviceId: source, from: oldestDay, to: newestDay)) ?? [])
+            let rows = (await analysisRead({ try await store.dailyMetrics(deviceId: source, from: oldestDay, to: newestDay) }, fallback: []))
                 .sorted { $0.day < $1.day }
             guard !rows.isEmpty else { continue }
             let byDay = Dictionary(rows.map { ($0.day, $0) }, uniquingKeysWith: { a, _ in a })
@@ -925,7 +1036,7 @@ final class IntelligenceEngine: ObservableObject {
         // Repository merges these UNDER any imported "my-whoop" rows, so a real WHOOP import
         // always wins; this only fills the days the strap collected but no import covered.
         // Upsert FIRST so the row count never transiently dips (#521).
-        if !dailies.isEmpty { _ = try? await store.upsertDailyMetrics(dailies, deviceId: computedId) }
+        if !dailies.isEmpty { _ = await persist { try await store.upsertDailyMetrics(dailies, deviceId: computedId) } }
 
         // Now evict only the STALE computed rows in the window , those a prior (e.g. UTC-keyed) run left
         // behind that the current local-keyed run no longer produces. Read the window, diff against the
@@ -933,11 +1044,11 @@ final class IntelligenceEngine: ObservableObject {
         // removes #277's UTC/local duplicates WITHOUT the wide delete-then-reinsert dip. No-op in steady
         // state (the new keys cover the window), so it adds nothing once the migration has settled.
         let freshKeys = Set(dailies.map { $0.day })
-        let existingWindow = (try? await store.dailyMetrics(deviceId: computedId, from: oldestDay, to: newestDay)) ?? []
+        let existingWindow = await analysisRead({ try await store.dailyMetrics(deviceId: computedId, from: oldestDay, to: newestDay) }, fallback: [])
         for stale in existingWindow where !freshKeys.contains(stale.day) {
-            _ = try? await store.deleteDailyMetrics(deviceId: computedId, from: stale.day, to: stale.day)
+            _ = await persist { try await store.deleteDailyMetrics(deviceId: computedId, from: stale.day, to: stale.day) }
         }
-        if !restPoints.isEmpty { _ = try? await store.upsertMetricSeries(restPoints, deviceId: computedId) }
+        if !restPoints.isEmpty { _ = await persist { try await store.upsertMetricSeries(restPoints, deviceId: computedId) } }
 
         // ── Fitness Age (Phase 2) , weekly, keyed to the week's Saturday ────────────────────────────
         // Roll the last 7 computed days into the Nes/HUNT inputs and upsert a weekly Fitness Age (+ an
@@ -964,7 +1075,7 @@ final class IntelligenceEngine: ObservableObject {
             let satKey = IntelligenceEngine.saturdayKey(onOrBefore: newestDay)
             var faPts = [MetricPoint(day: satKey, key: "fitness_age", value: faRes.fitnessAge)]
             if let v = faRes.vo2max { faPts.append(MetricPoint(day: satKey, key: "vo2max_est", value: v)) }
-            _ = try? await store.upsertMetricSeries(faPts, deviceId: computedId)
+            _ = await persist { try await store.upsertMetricSeries(faPts, deviceId: computedId) }
         }
 
         // ── Vitality / Body Age (Phase 7) , weekly, keyed to the week's Saturday ────────────────────
@@ -985,10 +1096,10 @@ final class IntelligenceEngine: ObservableObject {
             steps: vSteps.isEmpty ? nil : vSteps.reduce(0, +) / Double(vSteps.count))
         if let vRes = VitalityEngine.compute(vInputs) {
             let satKey = IntelligenceEngine.saturdayKey(onOrBefore: newestDay)
-            _ = try? await store.upsertMetricSeries([
+            _ = await persist { try await store.upsertMetricSeries([
                 MetricPoint(day: satKey, key: "vitality", value: vRes.vitality),
                 MetricPoint(day: satKey, key: "body_age", value: vRes.bodyAge),
-            ], deviceId: computedId)
+            ], deviceId: computedId) }
         }
 
         // ── Steps ESTIMATE (WHOOP 4.0) , DAILY, keyed to each strap-only day ────────────────────────
@@ -1024,15 +1135,17 @@ final class IntelligenceEngine: ObservableObject {
         // on changes. Bind `deviceId` (a MainActor instance `let`) to a local Sendable `String` so the
         // @Sendable detached closure captures the VALUE, never `self`, exactly as FIX 1's `ownerFallbackId`.
         let stepsFallbackId = deviceId
-        let (refStepsByDay, motionByDay): ([String: Double], [String: Double]) =
-            await Task.detached(priority: .utility) {
+        let stepsOutcome = await Task.detached(priority: .utility) {
+            var readsSucceeded = true
             // Phone reference steps per day, from the apple-health daily rows (steps > 0 only).
             // #693: read `appleDaily`, NOT `dailyMetrics`. Apple-Health import writes the phone step count into
             // `appleDaily.steps` (Int?), never into a dailyMetric `steps` row , so the old `dailyMetrics` read
             // was always empty and the calibration never advanced past "Need 3 more days" (Android already reads
             // appleDaily here, IntelligenceEngine.kt:676). `store.appleDaily(deviceId:from:to:)` already exists.
-            let appleRows = (try? await store.appleDaily(deviceId: Repository.appleHealthSource,
-                                                         from: calOldest, to: newestDay)) ?? []
+            let appleRows: [AppleDaily]
+            do { appleRows = try await store.appleDaily(deviceId: Repository.appleHealthSource,
+                                                        from: calOldest, to: newestDay) }
+            catch { if deletionRebuildPending { readsSucceeded = false }; appleRows = [] }
             var refSteps: [String: Double] = [:]
             for r in appleRows { if let s = r.steps, s > 0 { refSteps[r.day] = Double(s) } }
             // Per-day motion volume over the calibration window, read from the owner-resolved strap streams.
@@ -1042,16 +1155,25 @@ final class IntelligenceEngine: ObservableObject {
                 let dayMid = Self.midnightLocal(nowLocalMidnight - off * 86_400, offsetSec: tzOffset)
                 let dayEnd = dayMid + 86_400 - 1
                 let dayKey = AnalyticsEngine.dayString(dayMid, offsetSec: tzOffset)
-                let owner = await Self.resolveDayOwner(day: dayKey, from: dayMid, to: dayEnd, store: store,
-                                                       devices: regDevices, activeId: regActiveId,
-                                                       registry: registry, fallbackDeviceId: stepsFallbackId)
-                let grav = (try? await store.gravitySamples(deviceId: owner, from: dayMid, to: dayEnd,
-                                                            limit: 200_000)) ?? []
+                let ownerResolution = await Self.resolveDayOwner(day: dayKey, from: dayMid, to: dayEnd, store: store,
+                                                                 devices: regDevices, activeId: regActiveId,
+                                                                 registry: registry, fallbackDeviceId: stepsFallbackId)
+                if deletionRebuildPending && !ownerResolution.readsSucceeded { readsSucceeded = false }
+                let owner = ownerResolution.owner
+                let grav: [GravitySample]
+                do { grav = try await store.gravitySamples(deviceId: owner, from: dayMid, to: dayEnd, limit: 200_000) }
+                catch { if deletionRebuildPending { readsSucceeded = false }; grav = [] }
                 let m = StepsEstimateEngine.dayMotionIntensity(grav)
                 if m > 0 { motion[dayKey] = m }
             }
-            return (refSteps, motion)
+            return (refSteps: refSteps, motion: motion, readsSucceeded: readsSucceeded)
         }.value
+        if deletionRebuildPending && !stepsOutcome.readsSucceeded {
+            note = String(localized: "NOOP could not read every source needed for the shared-data rebuild. The cleanup will retry.")
+            return false
+        }
+        let refStepsByDay = stepsOutcome.refSteps
+        let motionByDay = stepsOutcome.motion
         // Build calibration points only for days with BOTH a motion volume and a real phone step count.
         let calPoints = motionByDay.compactMap { (day, motion) -> StepsEstimateEngine.CalibrationPoint? in
             guard let s = refStepsByDay[day] else { return nil }
@@ -1068,7 +1190,7 @@ final class IntelligenceEngine: ObservableObject {
                       let est = StepsEstimateEngine.estimate(motion: motion, calibration: cal) else { continue }
                 estPts.append(MetricPoint(day: dm.day, key: "steps_est", value: Double(est)))
             }
-            if !estPts.isEmpty { _ = try? await store.upsertMetricSeries(estPts, deviceId: computedId) }
+            if !estPts.isEmpty { _ = await persist { try await store.upsertMetricSeries(estPts, deviceId: computedId) } }
             // Mirror the fit into ProfileStore so the Settings/Steps screen can show + adjust it.
             profile.stepsCalibrationCoefficient = cal.coefficient
             profile.stepsCalibrationSampleDays = cal.sampleDays
@@ -1125,7 +1247,7 @@ final class IntelligenceEngine: ObservableObject {
         let cachedSleepKept = cachedSleep.filter { s in
             !skipWindows.contains { s.startTs < $0.end && $0.start < s.endTs }   // time-overlap test
         }
-        if !cachedSleepKept.isEmpty { _ = try? await store.upsertSleepSessions(cachedSleepKept, deviceId: computedId) }
+        if !cachedSleepKept.isEmpty { _ = await persist { try await store.upsertSleepSessions(cachedSleepKept, deviceId: computedId) } }
         // ── Persist per-epoch motion (H8) beside each kept session's stagesJSON ──────────────────────────
         // The sleepSession rows exist now (just upserted), so the targeted motion UPDATE lands. Persist ONLY
         // for the sessions actually kept (not edited/dismissed), keyed by the detected start `analyzeDay`
@@ -1139,7 +1261,7 @@ final class IntelligenceEngine: ObservableObject {
             }
         }
         for (start, motion) in motionByStart {
-            _ = try? await store.persistSessionMotion(deviceId: computedId, sessionStart: start, motionEpochs: motion)
+            _ = await persist { try await store.persistSessionMotion(deviceId: computedId, sessionStart: start, motionEpochs: motion) }
         }
         // ── Persist per-epoch BAND sleep_state (#175) beside each kept session's stagesJSON ──────────────
         // This is the source `sessionSleepStateJSON` lacked (v7.7.0 finding: the write path had no producer
@@ -1154,7 +1276,7 @@ final class IntelligenceEngine: ObservableObject {
             }
         }
         for (start, states) in sleepStateByStart {
-            _ = try? await store.persistSessionSleepState(deviceId: computedId, sessionStart: start, states: states)
+            _ = await persist { try await store.persistSessionSleepState(deviceId: computedId, sessionStart: start, states: states) }
         }
         // ── Overlap-aware banked-sleep heal (#899) ────────────────────────────────────────────────────
         // An unstable strap clock re-banks the SAME night under a shifted timebase, so successive passes
@@ -1165,14 +1287,14 @@ final class IntelligenceEngine: ObservableObject {
         // stale copies. Scoped to sessions whose wake day lies inside the [oldestDay, newestDay] daily
         // reconcile window: exactly the days this pass re-scored/evicted, so a session row is never
         // deleted out from under a daily row the pass did not refresh. Edited rows are never dropped.
-        let storedSessions = (try? await store.sleepSessions(deviceId: computedId, from: windowStart,
-                                                             to: now, limit: 4000)) ?? []
+        let storedSessions = await analysisRead({ try await store.sleepSessions(deviceId: computedId, from: windowStart,
+                                                                                to: now, limit: 4000) }, fallback: [])
         let healable = storedSessions.filter {
             (oldestDay...newestDay).contains(AnalyticsEngine.dayString($0.endTs, offsetSec: tzOffset))
         }
         let healDropped = SleepSessionDedup.dedupe(healable, freshStarts: keptStarts).dropped
         for stale in healDropped {
-            _ = try? await store.deleteSleepSession(deviceId: computedId, startTs: stale.startTs)
+            _ = await persist { try await store.deleteSleepSession(deviceId: computedId, startTs: stale.startTs) }
         }
         if !healDropped.isEmpty {
             diagnosticSink?("Dedup(#899): removed \(healDropped.count) overlapping duplicate sleep "
@@ -1185,7 +1307,7 @@ final class IntelligenceEngine: ObservableObject {
             // matching the Android one-re-pass bound; the budget restores once a pass heals nothing.
             if !healRearmedThisCycle {
                 healRearmedThisCycle = true
-                pendingForcedRescore = true
+                pendingForcedMaxDays = Self.mergedForcedAnalysisWidth(pendingForcedMaxDays, requestedDays)
             }
         } else {
             healRearmedThisCycle = false
@@ -1193,14 +1315,16 @@ final class IntelligenceEngine: ObservableObject {
         // Make re-detection idempotent across runs: clear the prior computed detected workouts in the
         // scored window (a bout's startTs can drift as more HR arrives, which would otherwise orphan
         // stale rows under the (deviceId,startTs,sport) key), then re-insert.
-        _ = try? await store.deleteWorkouts(deviceId: computedId, sport: "detected",
-                                            from: windowStart, to: now)
-        if !workoutRows.isEmpty { _ = try? await store.upsertWorkouts(workoutRows, deviceId: computedId) }
+        _ = await persist { try await store.deleteWorkouts(deviceId: computedId, sport: "detected",
+                                                           from: windowStart, to: now) }
+        if !workoutRows.isEmpty { _ = await persist { try await store.upsertWorkouts(workoutRows, deviceId: computedId) } }
 
         // #137: a manually-started workout is scored from sparse live HR at save time , near-zero
         // calories/strain on a 5/MG. Now that offloaded HR may cover the window, re-score the
         // under-sampled ones from that denser data.
-        await rescoreManualWorkouts(store: store, profile: up)
+        let manualRescoreSucceeded = await rescoreManualWorkouts(store: store, profile: up,
+                                                                  strict: deletionRebuildPending)
+        if !manualRescoreSucceeded { persistedAllWrites = false }
 
         results = out
         note = out.isEmpty
@@ -1210,18 +1334,49 @@ final class IntelligenceEngine: ObservableObject {
         // Reload the dashboard caches so the freshly computed scores show up immediately. A heal-only
         // pass (#899 dedup deleted stale session rows but no daily changed) must refresh too, so the
         // Sleep tab stops showing the removed duplicates right away.
-        if !dailies.isEmpty || !healDropped.isEmpty { await repo.refresh() }
+        if !dailies.isEmpty || !healDropped.isEmpty || purgedForDeviceDeletion { await repo.refresh() }
 
         // #836: record the raw-HR fingerprint this run scored against, so a later NON-forced tick can
         // short-circuit while it's unchanged. Written ONLY here at the end of a completed run (never on an
         // early guard-return), so an interrupted/failed run can't advance the watermark past unscored data.
         if !wmKey.isEmpty { UserDefaults.standard.set(wmKey, forKey: Self.analyzeWatermarkKey) }
+        guard persistedAllWrites else {
+            note = String(localized: "NOOP could not save every shared derived-data update. The cleanup will retry.")
+            return false
+        }
+        if requestedDays >= 4_000, let deletionGeneration {
+            do { try await store.completeDeviceDeletionRebuild(generation: deletionGeneration) }
+            catch {
+                note = String(localized: "NOOP could not confirm the shared-data rebuild. The cleanup will retry.")
+                return false
+            }
+        }
+        passSucceeded = true
+        return true
     }
 
     /// UserDefaults key for the #836 idle-tick gate: the `(count:maxTs)` HR fingerprint the last completed
     /// `analyzeRecent` scored against. A non-forced tick whose current fingerprint equals this skips the
     /// 21-day rescore; cleared implicitly by any HR insert/delete (the fingerprint moves), so it self-heals.
     private static let analyzeWatermarkKey = "noop.analyzeWatermark"
+    /// Start or retry the durable post-deletion rebuild. The marker is cleared only after the full
+    /// analysis pass completes, so an app exit or transient store failure retries at the next launch.
+    @discardableResult
+    func rebuildAfterDeviceDeletion() async -> Bool {
+        return await analyzeRecent(maxDays: 4_000, force: true)
+    }
+
+    func runPendingDeviceDeletionRebuildIfNeeded() async {
+        guard let store = await repo.storeHandle(),
+              (try? await store.deviceDeletionRebuildGeneration()) != nil else { return }
+        _ = await analyzeRecent(maxDays: 4_000, force: true)
+    }
+
+    private func finishPendingAnalysisWaiters(success: Bool) {
+        let waiters = pendingAnalysisWaiters
+        pendingAnalysisWaiters.removeAll()
+        waiters.forEach { $0.resume(returning: success) }
+    }
 
     /// CAPTURE-B (#814/#799): build the universal `dayOwner …` self-diagnostic line VERBATIM (the Test
     /// Centre export parser depends on this exact shape). `readId` is the owner this day was read+scored
@@ -1239,6 +1394,11 @@ final class IntelligenceEngine: ObservableObject {
         else { provenance = "none" }
         return "dayOwner day=\(day) readId=\(readId) writeActiveId=\(writeActiveId) "
             + "hrRows=\(hrRows) provenance=\(provenance)"
+    }
+
+    /// Keep the widest forced analysis request while another pass owns the compute lock.
+    nonisolated static func mergedForcedAnalysisWidth(_ current: Int?, _ requested: Int) -> Int {
+        max(current ?? 0, requested)
     }
 
     /// Resolve the SINGLE device that owns `day` (invariant I2), so the day is scored from exactly one
@@ -1260,13 +1420,15 @@ final class IntelligenceEngine: ObservableObject {
     nonisolated static func resolveDayOwner(day: String, from: Int, to: Int, store: WhoopStore,
                                             devices: [PairedDevice], activeId: String,
                                             registry: DeviceRegistryStore,
-                                            fallbackDeviceId: String) async -> String {
+                                            fallbackDeviceId: String) async -> (owner: String, readsSucceeded: Bool) {
         // A locked override wins outright and skips the presence checks entirely.
-        if let locked = (try? registry.dayOwner(day))?.deviceId {
-            return locked
+        do {
+            if let locked = try registry.dayOwner(day)?.deviceId { return (locked, true) }
+        } catch {
+            return (fallbackDeviceId, false)
         }
         // No registry rows (shouldn't happen , v15 seeds one , but be safe): keep the legacy id.
-        guard !devices.isEmpty else { return fallbackDeviceId }
+        guard !devices.isEmpty else { return (fallbackDeviceId, true) }
 
         let liveDevices = devices.filter { $0.status != .archived }
         // #970: the default single-WHOOP install has exactly one live device that IS the fallback id, so
@@ -1277,19 +1439,23 @@ final class IntelligenceEngine: ObservableObject {
         // guard is deliberately `== fallbackDeviceId`: a lone IMPORT device whose id differs would NOT be
         // byte-identical (no-data -> fallback, not its own id), so it must still take the probe path.
         if liveDevices.count == 1, liveDevices[0].id == fallbackDeviceId {
-            return fallbackDeviceId
+            return (fallbackDeviceId, true)
         }
 
         var candidates: [DayOwnerResolver.Candidate] = []
+        var readsSucceeded = true
         for d in liveDevices {
             let isImport = d.sourceKind == .cloudImport || d.sourceKind == .fileImport
             let priority = d.id == activeId ? 0 : (isImport ? 2 : 1)
             // Cheap presence check: a single HR row for this device in the night window is enough to
             // mark it a candidate. (LIMIT 1 , not the full pull the caller does once an owner is chosen.)
-            let hasData = !((try? await store.hrSamples(deviceId: d.id, from: from, to: to, limit: 1)) ?? []).isEmpty
+            let hasData: Bool
+            do { hasData = !(try await store.hrSamples(deviceId: d.id, from: from, to: to, limit: 1)).isEmpty }
+            catch { readsSucceeded = false; hasData = false }
             candidates.append(DayOwnerResolver.Candidate(deviceId: d.id, priority: priority, hasData: hasData))
         }
-        return DayOwnerResolver.resolve(day: day, lockedOwner: nil, candidates: candidates) ?? fallbackDeviceId
+        return (DayOwnerResolver.resolve(day: day, lockedOwner: nil, candidates: candidates) ?? fallbackDeviceId,
+                readsSucceeded)
     }
 
     /// The strap family that wrote `owner`'s skin-temp rows (#938), so the nightly funnel converts the raw
@@ -1310,11 +1476,13 @@ final class IntelligenceEngine: ObservableObject {
     /// window, recompute from it. Conservative + idempotent: only `manual` rows that look under-scored
     /// (negligible calories), and only when the recompute is a genuine improvement , so a well-scored
     /// 4.0 workout is never touched and a still-sparse window is a no-op.
-    private func rescoreManualWorkouts(store: WhoopStore, profile up: UserProfile) async {
+    private func rescoreManualWorkouts(store: WhoopStore, profile up: UserProfile,
+                                       strict: Bool = false) async -> Bool {
         let now = Int(Date().timeIntervalSince1970)
         let since = now - 14 * 86_400
-        guard let rows = try? await store.workouts(deviceId: deviceId, from: since, to: now, limit: 200)
-        else { return }
+        let rows: [WorkoutRow]
+        do { rows = try await store.workouts(deviceId: deviceId, from: since, to: now, limit: 200) }
+        catch { return !strict }
         let hrMax = Double(profile.hrMax)
         var updated: [WorkoutRow] = []
         // A manual row is eligible when it looks under-scored (negligible kcal, #137) OR it's missing
@@ -1322,8 +1490,10 @@ final class IntelligenceEngine: ObservableObject {
         // yet Effort stays blank forever). `improves` then accepts a strain-only gain for the latter.
         for row in rows where row.source == "manual"
             && (ManualWorkoutRescore.looksUnderScored(currentKcal: row.energyKcal) || row.strain == nil) {
-            guard let samples = try? await store.hrSamples(deviceId: deviceId, from: row.startTs,
-                                                           to: row.endTs, limit: 20_000),
+            let samples: [HRSample]
+            do { samples = try await store.hrSamples(deviceId: deviceId, from: row.startTs, to: row.endTs, limit: 20_000) }
+            catch { if strict { return false }; continue }
+            guard
                   let s = ManualWorkoutRescore.scored(windowSamples: samples, profile: up, hrMax: hrMax),
                   ManualWorkoutRescore.improves(s, over: row.energyKcal, currentStrain: row.strain,
                                                 allowStrainOnlyFill: true)
@@ -1337,7 +1507,11 @@ final class IntelligenceEngine: ObservableObject {
                 durationS: row.durationS, energyKcal: energyKcal, avgHr: s.avgHr, maxHr: s.maxHr,
                 strain: s.strain, distanceM: row.distanceM, zonesJSON: row.zonesJSON, notes: row.notes))
         }
-        if !updated.isEmpty { _ = try? await store.upsertWorkouts(updated, deviceId: deviceId) }
+        if !updated.isEmpty {
+            do { _ = try await store.upsertWorkouts(updated, deviceId: deviceId) }
+            catch { return !strict }
+        }
+        return true
     }
 
     /// Re-score ONLY the recovery composite for a day against a (re-seeded) baseline. Every other field
@@ -1512,35 +1686,41 @@ final class IntelligenceEngine: ObservableObject {
     /// `nonisolated static` (FIX 1): touches only the `store` actor + value params, so the off-main scan
     /// loop calls it without hopping back to the main actor each iteration. Logic identical.
     nonisolated static func bandSleepStateSamples(computedId: String, from: Int, to: Int,
-                                                  store: WhoopStore) async -> [(ts: Int, state: Int)] {
+                                                  store: WhoopStore) async -> (samples: [(ts: Int, state: Int)], readsSucceeded: Bool) {
         let epochS = 30
+        var readsSucceeded = true
         // #899: collapse overlapping timebase-shifted duplicates BEFORE consuming band state. A stale
         // re-banked copy of the night would otherwise feed "asleep" epochs at the OLD times into the H7
         // re-onset guard, letting the stale block keep confirming itself. Read-side only (no bank-recency
         // witness here); the store itself is healed post-upsert in analyzeRecent.
-        let sessions = SleepSessionDedup.dedupe(
-            (try? await store.sleepSessions(deviceId: computedId, from: from, to: to,
-                                            limit: 4000)) ?? []).kept
+        let storedSessions: [CachedSleepSession]
+        do { storedSessions = try await store.sleepSessions(deviceId: computedId, from: from, to: to, limit: 4000) }
+        catch { readsSucceeded = false; storedSessions = [] }
+        let sessions = SleepSessionDedup.dedupe(storedSessions).kept
         var samples: [(ts: Int, state: Int)] = []
         for s in sessions {
-            guard let states = try? await store.sessionSleepState(deviceId: computedId,
-                                                                  sessionStart: s.startTs),
-                  !states.isEmpty else { continue }
+            let states: [Int]?
+            do { states = try await store.sessionSleepState(deviceId: computedId, sessionStart: s.startTs) }
+            catch { readsSucceeded = false; states = nil }
+            guard let states, !states.isEmpty else { continue }
             for (i, st) in states.enumerated() {
                 samples.append((ts: s.startTs + i * epochS, state: st))
             }
         }
-        return samples
+        return (samples, readsSucceeded)
     }
 
     private static func computeHabitualMidsleep(
         store: WhoopStore, importedId: String, computedId: String,
         windowStart: Int, windowEnd: Int, offsetSec: Int
-    ) async -> Int? {
-        let imported = (try? await store.sleepSessions(deviceId: importedId, from: windowStart,
-                                                       to: windowEnd, limit: 4000)) ?? []
-        let computed = (try? await store.sleepSessions(deviceId: computedId, from: windowStart,
-                                                       to: windowEnd, limit: 4000)) ?? []
+    ) async -> (midsleep: Int?, readsSucceeded: Bool) {
+        let imported: [CachedSleepSession]
+        let computed: [CachedSleepSession]
+        var readsSucceeded = true
+        do { imported = try await store.sleepSessions(deviceId: importedId, from: windowStart, to: windowEnd, limit: 4000) }
+        catch { readsSucceeded = false; imported = [] }
+        do { computed = try await store.sleepSessions(deviceId: computedId, from: windowStart, to: windowEnd, limit: 4000) }
+        catch { readsSucceeded = false; computed = [] }
         // #899: collapse overlapping timebase-shifted duplicates BEFORE the learner sees the history.
         // A stale re-banked copy of a night lands on a DIFFERENT day key, so the per-day longest-block
         // de-dup below never caught it and the learned midsleep drifted toward the stale timing, which
@@ -1555,7 +1735,7 @@ final class IntelligenceEngine: ObservableObject {
             let dayKey = AnalyticsEngine.dayString(mid, offsetSec: offsetSec)
             return SleepStageTotals.HistoryBlock(start: start, end: end, dayKey: dayKey)
         }
-        return SleepStageTotals.habitualMidsleepSec(blocks, offsetSec: offsetSec)
+        return (SleepStageTotals.habitualMidsleepSec(blocks, offsetSec: offsetSec), readsSucceeded)
     }
 
     /// Floor a unix-seconds timestamp to 00:00:00 of its UTC calendar day. Mirrors the Android
@@ -1583,12 +1763,16 @@ final class IntelligenceEngine: ObservableObject {
 private extension DailyMetric {
     /// Rebuild the immutable DailyMetric with a substituted recovery + skin-temp deviation
     /// (the struct has no `copy()`). (#78)
-    func with(recovery r: Double?, skinTempDevC sd: Double?) -> DailyMetric {
+    func with(recovery r: Double?, skinTempDevC sd: Double?,
+              bleRestingHr: Bool? = nil, bleSpo2Pct: Bool? = nil,
+              bleRespRateBpm: Bool? = nil) -> DailyMetric {
         DailyMetric(day: day, totalSleepMin: totalSleepMin, efficiency: efficiency, deepMin: deepMin,
                     remMin: remMin, lightMin: lightMin, disturbances: disturbances, restingHr: restingHr,
                     avgHrv: avgHrv, recovery: r, strain: strain, exerciseCount: exerciseCount,
                     spo2Pct: spo2Pct, skinTempDevC: sd, respRateBpm: respRateBpm,
-                    steps: steps, activeKcalEst: activeKcalEst)
+                    steps: steps, activeKcalEst: activeKcalEst,
+                    bleRestingHr: bleRestingHr, bleSpo2Pct: bleSpo2Pct,
+                    bleRespRateBpm: bleRespRateBpm)
     }
 
     /// Rebuild with substituted sleep-derived fields (a user-corrected wake window), leaving every
@@ -1599,6 +1783,7 @@ private extension DailyMetric {
                     disturbances: disturbances, restingHr: restingHr, avgHrv: avgHrv, recovery: recovery,
                     strain: strain, exerciseCount: exerciseCount, spo2Pct: spo2Pct,
                     skinTempDevC: skinTempDevC, respRateBpm: respRateBpm, steps: steps,
-                    activeKcalEst: activeKcalEst)
+                    activeKcalEst: activeKcalEst, bleRestingHr: bleRestingHr,
+                    bleSpo2Pct: bleSpo2Pct, bleRespRateBpm: bleRespRateBpm)
     }
 }

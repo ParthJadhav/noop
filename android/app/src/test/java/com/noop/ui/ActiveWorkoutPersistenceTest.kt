@@ -20,7 +20,9 @@ class ActiveWorkoutPersistenceTest {
     private val fs = "\u001F"
     private val rs = "\u001E"
 
-    private fun sample(ts: Long, bpm: Int) = HrSample(deviceId = "my-whoop", ts = ts, bpm = bpm)
+    private fun sample(ts: Long, bpm: Int) = HrSample(
+        deviceId = "my-whoop", ts = ts, bpm = bpm, origin = com.noop.data.DataOrigin.LOCAL_SENSOR,
+    )
 
     private fun snapshot(
         startMs: Long = 1_700_000_000_000L,
@@ -103,7 +105,7 @@ class ActiveWorkoutPersistenceTest {
     fun decode_garbageOrWrongVersion_isNull() {
         assertNull(ActiveWorkoutPersistence.decode("not-our-format"))
         // Wrong version tag.
-        assertNull(ActiveWorkoutPersistence.decode(header().replaceFirst("v1", "v2")))
+        assertNull(ActiveWorkoutPersistence.decode(header().replaceFirst("v1", "v4")))
         // Too few header fields.
         assertNull(ActiveWorkoutPersistence.decode("v1${fs}1700000000000${fs}0"))
         // Non-numeric start.
@@ -131,6 +133,77 @@ class ActiveWorkoutPersistenceTest {
         assertEquals(1, decoded!!.samples.size)
         assertEquals(150, decoded.samples[0].bpm)
         assertEquals(1_700_000_001L, decoded.samples[0].ts)
+        assertNull(decoded.samples[0].origin) // v1 never proves sensor acquisition
+    }
+
+    @Test fun v1SamplesRemainUnknownAndAreNotSavedAsRawSensorHr() {
+        val decoded = ActiveWorkoutPersistence.decode(header() + "${rs}1700000001,150")!!
+        assertNull(decoded.samples.single().origin)
+        assertTrue(ActiveWorkoutPersistence.exportableSamples(decoded.samples, decoded.deviceId).isEmpty())
+    }
+
+    @Test fun v2SamplesWithoutPerPointOwnerRemainUnknownAndUnexportable() {
+        val decoded = ActiveWorkoutPersistence.decode("v2${fs}${1_700_000_000_000L}${fs}0${fs}0${fs}0.0${fs}Run${fs}my-whoop${rs}1700000001,150,LOCAL_SENSOR")!!
+        assertNull(decoded.samples.single().origin)
+        assertTrue(ActiveWorkoutPersistence.exportableSamples(decoded.samples, decoded.deviceId).isEmpty())
+    }
+
+    @Test fun v3PreservesOwnerAndFiltersLocalPointsToSessionDevice() {
+        val mixed = snapshot(samples = listOf(
+            sample(1_700_000_001L, 120),
+            HrSample("my-whoop", 1_700_000_002L, 121, origin = com.noop.data.DataOrigin.IMPORTED),
+            HrSample("my-whoop", 1_700_000_003L, 122, origin = com.noop.data.DataOrigin.UNKNOWN),
+            HrSample("my-whoop", 1_700_000_004L, 123),
+            HrSample("other-strap", 1_700_000_005L, 124, origin = com.noop.data.DataOrigin.LOCAL_SENSOR),
+        ))
+        val decoded = ActiveWorkoutPersistence.decode(ActiveWorkoutPersistence.encode(mixed))!!
+        assertEquals(
+            listOf(
+                com.noop.data.DataOrigin.LOCAL_SENSOR,
+                com.noop.data.DataOrigin.IMPORTED,
+                com.noop.data.DataOrigin.UNKNOWN,
+                com.noop.data.DataOrigin.UNKNOWN,
+                com.noop.data.DataOrigin.LOCAL_SENSOR,
+            ),
+            decoded.samples.map { it.origin },
+        )
+        assertEquals(listOf("my-whoop", "my-whoop", "my-whoop", "my-whoop", "other-strap"), decoded.samples.map { it.deviceId })
+        assertEquals(listOf(1_700_000_001L), ActiveWorkoutPersistence.exportableSamples(decoded.samples, decoded.deviceId).map { it.ts })
+    }
+
+    @Test fun liveMeasurementKeepsAcquisitionTimeAndRejectsOtherDevice() {
+        val existing = emptyList<HrSample>()
+        val event = com.noop.ble.HrMeasurementEvent("my-whoop", 1_700_000_019_000L, 133, rr = listOf(812, 806))
+        val accepted = ActiveWorkoutPersistence.appendSensorEvent(existing, event, "my-whoop", 1_700_000_010_500L, 1_700_000_020_000L)
+        assertEquals(1_700_000_019L, accepted.single().ts)
+        assertEquals("my-whoop", accepted.single().deviceId)
+        assertEquals(com.noop.data.DataOrigin.LOCAL_SENSOR, accepted.single().origin)
+        assertEquals(listOf(812, 806), event.rr)
+        assertTrue(ActiveWorkoutPersistence.appendSensorEvent(existing, event.copy(deviceId = "other-strap"), "my-whoop", 1_700_000_010_500L, 1_700_000_020_000L) === existing)
+        assertTrue(ActiveWorkoutPersistence.appendSensorEvent(existing, event.copy(timestampMillis = 1_700_000_010_499L), "my-whoop", 1_700_000_010_500L, 1_700_000_020_000L) === existing)
+        assertTrue(ActiveWorkoutPersistence.appendSensorEvent(existing, event.copy(timestampMillis = 1_700_000_020_001L), "my-whoop", 1_700_000_010_500L, 1_700_000_020_000L) === existing)
+        assertTrue(ActiveWorkoutPersistence.appendSensorEvent(existing, event.copy(bpm = 0, rr = listOf(812)), "my-whoop", 1_700_000_010_500L, 1_700_000_020_000L) === existing)
+        // Millisecond bounds reject an event 1 ms before start even in the same epoch second.
+        assertTrue(ActiveWorkoutPersistence.appendSensorEvent(existing, event.copy(timestampMillis = 1_700_000_010_499L), "my-whoop", 1_700_000_010_500L, 1_700_000_010_600L) === existing)
+    }
+
+    @Test fun activeDeviceSwitchAtoBUsesBForNewSessionButKeepsExistingSessionPinned() {
+        val existingSamples = emptyList<HrSample>()
+        var activeDeviceId = "strap-a"
+        val sessionAOwner = activeDeviceId
+        activeDeviceId = "strap-b"
+        val bEvent = com.noop.ble.HrMeasurementEvent("strap-b", 1_700_000_019_000L, 133)
+        assertTrue(ActiveWorkoutPersistence.isFreshEventForActiveDevice(bEvent, activeDeviceId, 1_700_000_020_000L))
+        assertTrue(ActiveWorkoutPersistence.appendSensorEvent(
+            existingSamples, bEvent, sessionDeviceId = "strap-a", sessionStartMs = 1_700_000_010_000L,
+            nowMs = 1_700_000_020_000L,
+        ).isEmpty())
+        val newSessionBOwner = activeDeviceId
+        assertEquals("strap-a", sessionAOwner)
+        assertEquals("strap-b", newSessionBOwner)
+        assertEquals(1, ActiveWorkoutPersistence.appendSensorEvent(
+            existingSamples, bEvent, newSessionBOwner, 1_700_000_010_000L, 1_700_000_020_000L,
+        ).size)
     }
 
     @Test

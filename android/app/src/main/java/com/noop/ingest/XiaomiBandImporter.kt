@@ -4,10 +4,13 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import com.noop.data.DailyMetric
+import com.noop.data.DataOrigin
 import com.noop.data.ImportSummary
 import com.noop.data.MetricSeriesRow
 import com.noop.data.SleepSession
 import com.noop.data.WhoopRepository
+import com.noop.data.withFieldOrigin
+import com.noop.data.withOrigin
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
@@ -275,7 +278,7 @@ object XiaomiBandImporter {
                 activeKcalEst = d.activeKcal,
             )
         }
-        if (dailyMetrics.isNotEmpty()) repo.upsertDailyMetrics(dailyMetrics)
+        if (dailyMetrics.isNotEmpty()) repo.upsertDailyMetrics(dailyMetrics.map { it.withFieldOrigin(DataOrigin.IMPORTED) })
 
         val sleepRows = sleeps.map { s ->
             SleepSession(
@@ -284,7 +287,7 @@ object XiaomiBandImporter {
                 restingHr = s.minHr, stagesJSON = s.stagesJson,
             )
         }
-        if (sleepRows.isNotEmpty()) repo.upsertSleepSessions(sleepRows)
+        if (sleepRows.isNotEmpty()) repo.upsertSleepSessions(sleepRows.map { it.withOrigin(DataOrigin.IMPORTED) })
 
         val series = ArrayList<MetricSeriesRow>()
         fun add(day: String, key: String, v: Double?) { if (v != null) series.add(MetricSeriesRow(deviceId, day, key, v)) }

@@ -74,12 +74,8 @@ fun BackupSyncScreen() {
             val r = withContext(Dispatchers.IO) { DataBackup.importFrom(context, uri) }
             busy = false
             when (r) {
-                is DataBackup.ImportResult.NeedsRestart -> {
-                    Toast.makeText(context, tr("Restored — reloading NOOP…"), Toast.LENGTH_SHORT).show()
-                    AppRestart.relaunch(context)
-                }
-                is DataBackup.ImportResult.Failed ->
-                    Toast.makeText(context, r.message, Toast.LENGTH_LONG).show()
+                is DataBackup.ImportResult.NeedsRestart -> Unit // DataBackup owns process-level relaunch.
+                is DataBackup.ImportResult.Failed -> if (!r.restartRequired) Toast.makeText(context, r.message, Toast.LENGTH_LONG).show()
             }
         }
     }

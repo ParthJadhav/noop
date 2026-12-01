@@ -22,6 +22,60 @@ public struct MetricPoint: Equatable, Codable, Sendable {
 
 extension WhoopStore {
 
+    /// Clear only NOOP-owned projections before a full source-owner rebuild. Raw/imported tables and
+    /// user-edited sleep sessions are preserved; daily metrics, detected sleep and detected workouts
+    /// are regenerated from the surviving raw owners by IntelligenceEngine.
+    public func purgeComputedOutputsForRebuild(deviceId: String) async throws {
+        try syncWrite { db in
+            let collision = try Int.fetchOne(db, sql: "SELECT 1 FROM pairedDevice WHERE id = ? LIMIT 1",
+                                             arguments: [deviceId]) == 1
+            guard !collision else {
+                throw NSError(domain: "WhoopStore.DeviceDeletion", code: 1,
+                              userInfo: [NSLocalizedDescriptionKey: "Computed output id collides with a registered device."])
+            }
+            try db.execute(sql: "DELETE FROM dailyMetric WHERE deviceId = ?", arguments: [deviceId])
+            try db.execute(sql: """
+                DELETE FROM metricSeries WHERE deviceId = ? AND key IN
+                    ('sleep_performance', 'fitness_age', 'vo2max_est', 'vitality', 'body_age', 'steps_est')
+                """, arguments: [deviceId])
+            try db.execute(sql: "DELETE FROM sleepSession WHERE deviceId = ? AND userEdited = 0",
+                           arguments: [deviceId])
+            try db.execute(sql: "DELETE FROM workout WHERE deviceId = ? AND source = 'detected'",
+                           arguments: [deviceId])
+        }
+    }
+
+    public func deviceDeletionRebuildGeneration() async throws -> Int? {
+        try syncRead { db in
+            guard try db.tableExists("noopMaintenanceMarker"),
+                  let value = try String.fetchOne(db, sql: "SELECT value FROM noopMaintenanceMarker WHERE key = ?",
+                                                  arguments: ["deviceDeletionCanonicalRebuild"]) else { return nil }
+            return Int(value)
+        }
+    }
+
+    public func completeDeviceDeletionRebuild(generation: Int) async throws {
+        try syncWrite { db in
+            guard try db.tableExists("noopMaintenanceMarker") else { return }
+            try db.execute(sql: "DELETE FROM noopMaintenanceMarker WHERE key = ? AND value = ?",
+                           arguments: ["deviceDeletionCanonicalRebuild", String(generation)])
+        }
+    }
+
+    public func pendingDeviceDeletionArchiveOwners() async throws -> [String] {
+        try syncRead { db in
+            guard try db.tableExists("deviceDeletionArchiveTombstone") else { return [] }
+            return try String.fetchAll(db, sql: "SELECT deviceId FROM deviceDeletionArchiveTombstone ORDER BY deviceId")
+        }
+    }
+
+    public func completeDeviceDeletionArchivePurge(deviceId: String) async throws {
+        try syncWrite { db in
+            guard try db.tableExists("deviceDeletionArchiveTombstone") else { return }
+            try db.execute(sql: "DELETE FROM deviceDeletionArchiveTombstone WHERE deviceId = ?", arguments: [deviceId])
+        }
+    }
+
     // MARK: - Upsert (idempotent by natural key; latest value wins on conflict)
 
     /// Upsert metric points. Natural key (deviceId, day, key). Returns rows changed.

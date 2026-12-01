@@ -372,6 +372,8 @@ final class AppModel: ObservableObject {
             // BEFORE the Effort rescore + analyzeRecent loop so both operate on a cleaned DB. Persisted
             // flag → no-op on every subsequent launch; idempotent on a clean DB.
             await self.intelligence.runTimestampHealIfNeeded()
+            // Retry an interrupted shared-output rebuild from a prior device deletion before normal ticks.
+            await self.intelligence.runPendingDeviceDeletionRebuildIfNeeded()
             // One-shot on-upgrade Effort rescore (#313): recompute strain from source across the FULL
             // history once, so any deep-history rows an older build left on the 0–21 axis regenerate on
             // the 0–100 axis. Guarded by a persisted flag, so this is a no-op on every subsequent launch.
@@ -414,10 +416,11 @@ final class AppModel: ObservableObject {
             stopWhoop: { [weak self] in self?.disconnect() },
             // WHOOP targeting hooks , thin wrappers over BLEManager's existing additive setters, so the
             // coordinator never references BLEManager directly (mirrors the start/stop injection). On the
-            // single-WHOOP path these are setPreferredPeripheral(nil) and (no setActiveDeviceId call),
-            // i.e. the BLE engine's defaults , no behaviour change.
+            // single-WHOOP path the same-id call is a no-op, preserving the BLE engine's defaults.
             setWhoopPreferredPeripheral: { [weak self] uuid in self?.ble.setPreferredPeripheral(uuid) },
-            setWhoopActiveDeviceId: { [weak self] id in self?.ble.setActiveDeviceId(id) },
+            setWhoopActiveDeviceId: { [weak self] id, peripheralId in
+                self?.ble.setActiveDeviceId(id, peripheralId: peripheralId)
+            },
             // The engine's last-connected WHOOP uuid drives first-connect identity adoption.
             connectedPeripheralUUID: ble.$connectedPeripheralUUID.eraseToAnyPublisher(),
             // Generic-HR connect lifecycle → the SAME strap log BLEManager writes to (`live.append(log:)`),
@@ -425,10 +428,20 @@ final class AppModel: ObservableObject {
             // path. Timestamp matches BLEManager.log()'s "HH:mm:ss" so the lines read consistently.
             straplog: { [weak self] line in
                 self?.live.append(log: "[\(AppModel.logTimeFormatter.string(from: Date()))] \(line)")
+            },
+            canRunNonWhoop: {
+                UserDefaults.standard.string(forKey: "noop.acceptedTermsVersion") == Terms.currentVersion
             })
         coordinator.start()
         self.deviceRegistry = registry
         self.sourceCoordinator = coordinator
+        // WHOOP's central is lazy so a generic active source never starts WHOOP radio restoration on
+        // launch. After current terms are accepted, start it only for a WHOOP selection; a later
+        // switch back to WHOOP enters through `scan()` and starts it there.
+        if UserDefaults.standard.string(forKey: "noop.acceptedTermsVersion") == Terms.currentVersion,
+           coordinator.activeDeviceIsWhoop() {
+            _ = ble.startCentralManagerAfterTermsAcceptance()
+        }
         // #814 READ SPINE (HIGH-1): drive the read side off the registry's `activeDeviceId` for the WHOLE
         // session, exactly as SourceCoordinator drives the WRITE side off the SAME publisher. A Devices-
         // screen switch/remove/re-add calls `registry.setActive` DIRECTLY (NOT through `registerDevice`), so
@@ -443,6 +456,13 @@ final class AppModel: ObservableObject {
             .sink { [weak self] id in
                 Task { await self?.adoptActiveDevice(id) }
             }
+    }
+
+    /// Resume generic BLE source reconciliation after the current Terms version is accepted.
+    func onCurrentTermsAccepted() {
+        sourceCoordinator?.reconcileAfterTermsAccepted()
+        guard sourceCoordinator?.activeDeviceIsWhoop() == true else { return }
+        _ = ble.startCentralManagerAfterTermsAcceptance()
     }
 
     /// Re-point the Repository's ACTIVE-strap READ id at `activeId` and, if it moved, refresh + re-score so a
@@ -784,6 +804,7 @@ final class AppModel: ObservableObject {
     /// picked (persisted under "selectedWhoopModel"), so every scan entry point ,
     /// Live, onboarding, the menu bar, Settings , honours the same choice.
     func scan(model: WhoopModel? = nil) {
+        guard ble.startCentralManagerAfterTermsAcceptance() else { return }
         let chosen = model
             ?? UserDefaults.standard.string(forKey: "selectedWhoopModel").flatMap(WhoopModel.init(rawValue:))
             ?? .whoop4
@@ -821,6 +842,7 @@ final class AppModel: ObservableObject {
     /// allowing present scan). The persisted `selectedWhoopModel` is updated too, so a later real
     /// connect to the chosen strap targets the right family. All via existing public methods.
     func presentWhoopScan(model: WhoopModel) {
+        guard ble.startCentralManagerAfterTermsAcceptance() else { return }
         UserDefaults.standard.set(model.rawValue, forKey: "selectedWhoopModel")
         ble.prepareForPresentScan(model: model) // idle for a family switch, but KEEP a live same-family bond (#74)
         ble.connect(model: model)             // select the family (sets engine selectedModel + framing)
@@ -836,7 +858,23 @@ final class AppModel: ObservableObject {
     /// hasn't been wired yet (pre store-open) , the wizard is only reachable once it has.
     func registerDevice(_ device: PairedDevice, makeActive: Bool) {
         guard let registry = deviceRegistry else { return }
-        registry.add(device)
+        guard registry.add(device) else {
+            // A WHOOP may already be adopted by the legacy `my-whoop` row. Reuse that unique
+            // physical owner instead of creating a second row or promoting a nonexistent row.
+            if device.sourceKind == .liveBLE,
+               device.brand.caseInsensitiveCompare("WHOOP") == .orderedSame,
+               let peripheralId = device.peripheralId,
+               let existing = registry.device(forPeripheralId: peripheralId) {
+                if makeActive {
+                    registry.setActive(existing.id)
+                    ble.setActiveDeviceId(existing.id, peripheralId: peripheralId)
+                }
+                live.append(log: "Device setup: WHOOP strap is already registered as \(existing.id); reused its existing history owner.")
+                return
+            }
+            live.append(log: "Device setup: could not register \(device.displayName); the existing device list was left unchanged.")
+            return
+        }
         if makeActive {
             // `setActive` republishes `registry.$activeDeviceId`, which the read-spine subscription
             // (`readSpineCancellable`, wired in `wireSourceCoordinator`) observes and re-points the reads
@@ -844,6 +882,7 @@ final class AppModel: ObservableObject {
             // is kept as a belt-and-braces immediate re-point (idempotent, so it's a safe no-op once the
             // subscription has also fired). The just-activated id IS `device.id` (`setActive` made it active).
             registry.setActive(device.id)
+            ble.setActiveDeviceId(device.id, peripheralId: device.peripheralId)
             Task { [weak self] in await self?.adoptActiveDevice(device.id) }
         }
     }

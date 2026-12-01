@@ -3,6 +3,15 @@ import GRDB
 import WhoopProtocol
 
 extension WhoopStore {
+    /// Historical two-argument API retained as an exact protocol witness. The default is
+    /// intentionally unproven; only explicit BLE ingestion paths call the three-argument overload.
+    @discardableResult
+    public func insert(_ streams: Streams, deviceId: String) async throws
+        -> (hr: Int, rr: Int, events: Int, battery: Int,
+            spo2: Int, skinTemp: Int, resp: Int, gravity: Int) {
+        try await insert(streams, deviceId: deviceId, bleObserved: false)
+    }
+
     /// Deterministic JSON for an event payload (sorted keys so the same payload always
     /// serializes byte-identically, important for the natural-key dedupe and parity).
     static func encodePayload(_ payload: [String: ParsedValue]) throws -> String {
@@ -34,12 +43,13 @@ extension WhoopStore {
     /// is intentionally NOT written here, it is unused and defaults to 0. The column is left in the
     /// schema to avoid a DROP COLUMN migration over existing data; nothing reads it.
     @discardableResult
-    public func insert(_ streams: Streams, deviceId: String) async throws
+    public func insert(_ streams: Streams, deviceId: String, bleObserved: Bool) async throws
         -> (hr: Int, rr: Int, events: Int, battery: Int,
             spo2: Int, skinTemp: Int, resp: Int, gravity: Int) {
         return try syncWrite { db in
             var hr = 0, rr = 0, ev = 0, bat = 0
             var spo2 = 0, skin = 0, resp = 0, grav = 0
+            var bleEvidenceRows: [(Int, String, String)] = []
             // Reuse one prepared statement per table instead of recompiling the same SQL on every
             // row. This is the hottest write path (every Collector.flush + every Backfiller chunk
             // over potentially millions of historical rows). cachedStatement persists the compiled
@@ -52,7 +62,9 @@ extension WhoopStore {
                     """)
                 for s in streams.hr {
                     try stmt.execute(arguments: [deviceId, s.ts, s.bpm])
-                    hr += db.changesCount
+                    let changed = db.changesCount
+                    hr += changed
+                    if bleObserved && changed > 0 { bleEvidenceRows.append((s.ts, "hr", String(s.bpm))) }
                 }
             }
             if !streams.rr.isEmpty {
@@ -62,7 +74,9 @@ extension WhoopStore {
                     """)
                 for r in streams.rr {
                     try stmt.execute(arguments: [deviceId, r.ts, r.rrMs])
-                    rr += db.changesCount
+                    let changed = db.changesCount
+                    rr += changed
+                    if bleObserved && changed > 0 { bleEvidenceRows.append((r.ts, "rr", String(r.rrMs))) }
                 }
             }
             if !streams.events.isEmpty {
@@ -93,7 +107,9 @@ extension WhoopStore {
                     """)
                 for s in streams.spo2 {
                     try stmt.execute(arguments: [deviceId, s.ts, s.red, s.ir])
-                    spo2 += db.changesCount
+                    let changed = db.changesCount
+                    spo2 += changed
+                    if bleObserved && changed > 0 { bleEvidenceRows.append((s.ts, "spo2", "\(s.red):\(s.ir)")) }
                 }
             }
             if !streams.skinTemp.isEmpty {
@@ -113,7 +129,9 @@ extension WhoopStore {
                     """)
                 for s in streams.resp {
                     try stmt.execute(arguments: [deviceId, s.ts, s.raw])
-                    resp += db.changesCount
+                    let changed = db.changesCount
+                    resp += changed
+                    if bleObserved && changed > 0 { bleEvidenceRows.append((s.ts, "resp", String(s.raw))) }
                 }
             }
             if !streams.gravity.isEmpty {
@@ -166,7 +184,43 @@ extension WhoopStore {
                     try stmt.execute(arguments: [deviceId, s.ts, s.bpm, s.conf])
                 }
             }
+            if bleObserved {
+                let evidence = try db.cachedStatement(sql: """
+                    INSERT INTO bleSampleEvidence (deviceId, ts, stream, payloadKey) VALUES (?, ?, ?, ?)
+                    ON CONFLICT(deviceId, ts, stream, payloadKey) DO NOTHING
+                    """)
+                for (ts, stream, payloadKey) in bleEvidenceRows {
+                    try evidence.execute(arguments: [deviceId, ts, stream, payloadKey])
+                }
+            }
             return (hr, rr, ev, bat, spo2, skin, resp, grav)
+        }
+    }
+
+    /// Check the compute pipeline's exact input rows and their BLE evidence in one read snapshot.
+    /// This detects concurrent inserts/deletes and refuses mixed-provenance windows.
+    public func bleEvidenceMatches(deviceId: String, stream: String, from: Int, to: Int,
+                                   samples: [(ts: Int, payloadKey: String)]) async throws -> Bool {
+        try syncRead { db in
+            guard !samples.isEmpty else { return false }
+            let rawSQL: String
+            switch stream {
+            case "hr": rawSQL = "SELECT ts, CAST(bpm AS TEXT) AS payloadKey FROM hrSample WHERE deviceId = ? AND ts >= ? AND ts <= ?"
+            case "rr": rawSQL = "SELECT ts, CAST(rrMs AS TEXT) AS payloadKey FROM rrInterval WHERE deviceId = ? AND ts >= ? AND ts <= ?"
+            case "resp": rawSQL = "SELECT ts, CAST(raw AS TEXT) AS payloadKey FROM respSample WHERE deviceId = ? AND ts >= ? AND ts <= ?"
+            case "spo2": rawSQL = "SELECT ts, CAST(red AS TEXT) || ':' || CAST(ir AS TEXT) AS payloadKey FROM spo2Sample WHERE deviceId = ? AND ts >= ? AND ts <= ?"
+            default: return false
+            }
+            let rawRows = try Row.fetchAll(db, sql: rawSQL, arguments: [deviceId, from, to])
+            let actual = Set(rawRows.map { "\($0["ts"] as Int)|\($0["payloadKey"] as String)" })
+            let expected = Set(samples.map { "\($0.ts)|\($0.payloadKey)" })
+            guard actual == expected else { return false }
+            let evidenceRows = try Row.fetchAll(db, sql: """
+                SELECT ts, payloadKey FROM bleSampleEvidence
+                WHERE deviceId = ? AND stream = ? AND ts >= ? AND ts <= ?
+                """, arguments: [deviceId, stream, from, to])
+            let evidenced = Set(evidenceRows.map { "\($0["ts"] as Int)|\($0["payloadKey"] as String)" })
+            return evidenced == expected
         }
     }
 

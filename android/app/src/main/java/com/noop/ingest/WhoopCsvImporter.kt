@@ -3,11 +3,14 @@ package com.noop.ingest
 import android.content.Context
 import android.net.Uri
 import com.noop.data.DailyMetric
+import com.noop.data.DataOrigin
 import com.noop.data.ImportSummary
 import com.noop.data.JournalEntry
 import com.noop.data.MetricSeriesRow
 import com.noop.data.SleepSession
 import com.noop.data.WhoopRepository
+import com.noop.data.withFieldOrigin
+import com.noop.data.withOrigin
 import com.noop.data.WorkoutRow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -109,8 +112,8 @@ object WhoopCsvImporter {
         }
 
         repo.upsertDevice(deviceId, name = "WHOOP")
-        if (daily.isNotEmpty()) repo.upsertDailyMetrics(daily)
-        if (sleepSessions.isNotEmpty()) repo.upsertSleepSessions(sleepSessions)
+        if (daily.isNotEmpty()) repo.upsertDailyMetrics(daily.map { it.withFieldOrigin(DataOrigin.IMPORTED) })
+        if (sleepSessions.isNotEmpty()) repo.upsertSleepSessions(sleepSessions.map { it.withOrigin(DataOrigin.IMPORTED) })
         if (workouts.isNotEmpty()) repo.upsertWorkouts(workouts)
         if (journal.isNotEmpty()) repo.upsertJournal(journal)
         if (cycleSeries.isNotEmpty()) repo.upsertMetricSeries(cycleSeries)

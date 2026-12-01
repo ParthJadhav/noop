@@ -48,7 +48,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.noop.ai.AiProvider
 import com.noop.ai.ChatMsg
 
@@ -65,7 +64,7 @@ import com.noop.ai.ChatMsg
  * Palette / StatePill / SegmentedPillControl), dark Material3.
  */
 @Composable
-fun CoachScreen(vm: CoachViewModel = viewModel()) {
+fun CoachScreen(vm: CoachViewModel) {
     val context = LocalContext.current
     val keyVersion by vm.keyVersion.collectAsStateWithLifecycle()
     val provider by vm.provider.collectAsStateWithLifecycle()
@@ -248,7 +247,7 @@ private fun CoachChat(vm: CoachViewModel) {
                     Text(tr("Let the coach use my data"), style = NoopType.subhead, color = Palette.textPrimary)
                     Text(
                         if (consent) tr("On: your recovery, sleep, HRV and workouts are shared with the provider for tailored coaching.")
-                        else tr("Off: the coach answers generally and sends none of your metrics."),
+                        else tr("Off: the coach answers generally, sends none of your metrics, and clears this conversation."),
                         style = NoopType.footnote, color = Palette.textTertiary,
                     )
                 }

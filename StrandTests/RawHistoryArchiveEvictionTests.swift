@@ -36,11 +36,11 @@ final class RawHistoryArchiveEvictionTests: XCTestCase {
         // 1) Two rare v19 frames land FIRST (oldest in the archive).
         let rareA = whoop4Frame(version: 19, filler: 0xA1)
         let rareB = whoop4Frame(version: 19, filler: 0xB2)
-        _ = archive.archive([rareA, rareB], trim: 1, family: .whoop4)
+        _ = archive.archive([rareA, rareB], trim: 1, family: .whoop4, deviceId: "test")
 
         // 2) Flood with the common v18 version — far more than the cap can hold, forcing eviction.
         for i in 0..<400 {
-            _ = archive.archive([whoop4Frame(version: 18, filler: UInt8(i & 0xFF))], trim: 2, family: .whoop4)
+            _ = archive.archive([whoop4Frame(version: 18, filler: UInt8(i & 0xFF))], trim: 2, family: .whoop4, deviceId: "test")
         }
 
         let back = archive.readAll()
@@ -65,11 +65,11 @@ final class RawHistoryArchiveEvictionTests: XCTestCase {
 
         // Fill the archive past the cap with the common version FIRST.
         for i in 0..<400 {
-            _ = archive.archive([whoop4Frame(version: 18, filler: UInt8(i & 0xFF))], trim: 1, family: .whoop4)
+            _ = archive.archive([whoop4Frame(version: 18, filler: UInt8(i & 0xFF))], trim: 1, family: .whoop4, deviceId: "test")
         }
         // Now a brand-new v20 (WHOOP 5-style) record arrives into the already-full archive.
         let rare = whoop4Frame(version: 20, filler: 0xCC)
-        let result = archive.archive([rare], trim: 2, family: .whoop4)
+        let result = archive.archive([rare], trim: 2, family: .whoop4, deviceId: "test")
         if case .capReached = result {
             XCTFail("a single small rare frame must be accepted by evicting common surplus, not skipped")
         }
@@ -82,10 +82,10 @@ final class RawHistoryArchiveEvictionTests: XCTestCase {
         let dir = tmpDir("multi"); defer { try? FileManager.default.removeItem(at: dir) }
         let archive = RawHistoryArchive(directory: dir, maxBytes: 6_144, perVersionFloor: 2)
 
-        _ = archive.archive([whoop4Frame(version: 19, filler: 0x11)], trim: 1, family: .whoop4)
-        _ = archive.archive([whoop4Frame(version: 21, filler: 0x22)], trim: 1, family: .whoop4)
+        _ = archive.archive([whoop4Frame(version: 19, filler: 0x11)], trim: 1, family: .whoop4, deviceId: "test")
+        _ = archive.archive([whoop4Frame(version: 21, filler: 0x22)], trim: 1, family: .whoop4, deviceId: "test")
         for i in 0..<400 {
-            _ = archive.archive([whoop4Frame(version: 18, filler: UInt8(i & 0xFF))], trim: 2, family: .whoop4)
+            _ = archive.archive([whoop4Frame(version: 18, filler: UInt8(i & 0xFF))], trim: 2, family: .whoop4, deviceId: "test")
         }
 
         let back = archive.readAll()
@@ -100,7 +100,7 @@ final class RawHistoryArchiveEvictionTests: XCTestCase {
         let dir = tmpDir("under"); defer { try? FileManager.default.removeItem(at: dir) }
         let archive = RawHistoryArchive(directory: dir, maxBytes: 1_000_000, perVersionFloor: 2)
         for i in 0..<10 {
-            _ = archive.archive([whoop4Frame(version: 18, filler: UInt8(i))], trim: 1, family: .whoop4)
+            _ = archive.archive([whoop4Frame(version: 18, filler: UInt8(i))], trim: 1, family: .whoop4, deviceId: "test")
         }
         XCTAssertEqual(archive.readAll().count, 10, "nothing should be evicted while under the cap")
     }

@@ -12,9 +12,21 @@ protocol BackfillStoreWriting: AnyObject {
     func insert(_ streams: Streams, deviceId: String) async throws
         -> (hr: Int, rr: Int, events: Int, battery: Int,
             spo2: Int, skinTemp: Int, resp: Int, gravity: Int)
+    func insertBLEObserved(_ streams: Streams, deviceId: String) async throws
+        -> (hr: Int, rr: Int, events: Int, battery: Int,
+            spo2: Int, skinTemp: Int, resp: Int, gravity: Int)
     func enqueueRawBatch(_ meta: RawBatchMeta, frames: [[UInt8]]) async throws
     func setCursor(_ name: String, _ value: Int) async throws
     func cursor(_ name: String) async throws -> Int?
+}
+
+extension BackfillStoreWriting {
+    /// Test doubles and stores without origin-aware persistence keep their previous behavior.
+    func insertBLEObserved(_ streams: Streams, deviceId: String) async throws
+        -> (hr: Int, rr: Int, events: Int, battery: Int,
+            spo2: Int, skinTemp: Int, resp: Int, gravity: Int) {
+        try await insert(streams, deviceId: deviceId)
+    }
 }
 
 extension WhoopStore: BackfillStoreWriting {}
@@ -39,11 +51,13 @@ final class Backfiller {
     typealias Extractor = ([ParsedFrame], Int, Int, Int?, Int?) -> Streams
 
     private let store: BackfillStoreWriting
-    /// Device id offloaded chunks persist under. MUTABLE so a WHOOP↔WHOOP switch
-    /// (BLEManager.setActiveDeviceId) re-attributes the next finishChunk persist immediately, rather
-    /// than freezing the id captured at construction. Single-WHOOP never switches, so this stays
-    /// "my-whoop" exactly as a `let` would have.
+    /// Target for the next offload session. `sessionDeviceId` freezes the owner once a session starts,
+    /// so a WHOOP switch cannot move its buffered chunks or rejected-frame archive to another source.
     var deviceId: String
+    /// Source captured for the current offload session. Changing the active registry row mid-drain
+    /// must not move already-received historical chunks to the next device.
+    private var sessionDeviceId: String
+    private var sessionNonce: UInt64 = 0
     /// Confirms one HISTORY_END chunk to the strap. Carries both the trim cursor (= first u32
     /// of end_data, used for the `strap_trim` cursor) and the 8-byte `end_data` (= the raw
     /// HISTORY_END metadata.data[10:18]) that the high-freq-sync ack form requires verbatim.
@@ -129,7 +143,8 @@ final class Backfiller {
     /// the bytes are safe (written OR cap-reached — either way the chunk may be acked) and false on a
     /// genuine write failure, in which case `finishChunk` holds the cursor/ack so the strap re-sends.
     /// nil in non-production inits (tests/preview) → archiving is skipped and acks proceed as before.
-    private let rejectedSink: ((_ frames: [[UInt8]], _ trim: UInt32, _ family: DeviceFamily) -> Bool)?
+    private let rejectedSink: ((_ frames: [[UInt8]], _ trim: UInt32, _ family: DeviceFamily,
+                                _ deviceId: String) -> Bool)?
     /// Per-chunk outcome hook (#77 family): (didDecodeSensorRows, wasConsoleOnly). Lets BLEManager
     /// tally a session so a COMPLETED-but-empty offload (all console, no sensor records) can tell the
     /// user their strap isn't banking, without false-positiving a normal caught-up sync.
@@ -153,7 +168,8 @@ final class Backfiller {
          ackTrim: @escaping (_ trim: UInt32, _ endData: [UInt8]) -> Void,
          enableRawCapture: Bool = false,
          log: ((String) -> Void)? = nil,
-         rejectedSink: ((_ frames: [[UInt8]], _ trim: UInt32, _ family: DeviceFamily) -> Bool)? = nil,
+         rejectedSink: ((_ frames: [[UInt8]], _ trim: UInt32, _ family: DeviceFamily,
+                         _ deviceId: String) -> Bool)? = nil,
          onChunk: ((_ decoded: Bool, _ console: Bool) -> Void)? = nil,
          connectionActive: @escaping () -> Bool = { false },
          connectionLog: ((String) -> Void)? = nil,
@@ -162,6 +178,7 @@ final class Backfiller {
                                                                     sessionOldestUnix: $3, sessionNewestUnix: $4) }) {
         self.store = store
         self.deviceId = deviceId
+        self.sessionDeviceId = deviceId
         self.ackTrim = ackTrim
         self.enableRawCapture = enableRawCapture
         self.log = log
@@ -185,7 +202,9 @@ final class Backfiller {
     /// chunkOpen starts TRUE: the high-freq-sync biometric replay streams records immediately and
     /// sends one HISTORY_START then repeated HISTORY_ENDs, so we must accumulate from the outset.
     func begin(family: DeviceFamily) {
+        sessionNonce &+= 1
         self.family = family
+        sessionDeviceId = deviceId
         isBackfilling = true
         chunk.removeAll(keepingCapacity: true)
         chunkOpen = true
@@ -205,10 +224,18 @@ final class Backfiller {
         sessionNewestUnix = nil
     }
 
+    func invalidateSession() {
+        sessionNonce &+= 1
+        isBackfilling = false
+        chunk.removeAll(keepingCapacity: true)
+        chunkOpen = false
+    }
+
     /// Feed one raw BLE frame into the state machine. May trigger async store operations.
     func ingest(_ frame: [UInt8]) async {
         switch classifyHistoricalMeta(parseFrame(frame, family: family)) {
         case .start:
+            if !isBackfilling { sessionDeviceId = deviceId }
             isBackfilling = true
             chunk.removeAll(keepingCapacity: true)
             chunkOpen = true
@@ -308,6 +335,9 @@ final class Backfiller {
     }
 
     private func finishChunk(unix: UInt32, trim: UInt32, endFrame: [UInt8]) async {
+        // Capture before any suspension so a newly-started offload can't retarget this chunk mid-decode.
+        let destinationDeviceId = sessionDeviceId
+        let nonce = sessionNonce
         guard let endData = Backfiller.endData(from: endFrame, family: family) else { return }
 
         // #773: corrupt future-RTC detection. A HISTORY_END carries the strap's own clock; a genuine offload
@@ -350,6 +380,9 @@ final class Backfiller {
                 let rejected = rejectedHistoricalRecords(frames, family: fam)
                 return DecodedChunk(parsed: parsed, decoded: decoded, rejected: rejected)
             }.value
+            // Deletion or source invalidation may happen while detached decoding is suspended. Check
+            // before any store call so a late chunk cannot recreate rows after its owner was purged.
+            guard nonce == sessionNonce else { return }
             let parsed = d.parsed
             // Observability (PR #241): log which layout this strap emits on a HEALTHY sync too — the
             // unmapped-version path below only fires for layouts NOOP can't decode, so a normal log
@@ -459,13 +492,14 @@ final class Backfiller {
             // rare insert failure — which returns and re-sends the whole chunk next session — can't
             // leave duplicate lines in the append-only reject archive.
             let counts: (hr: Int, rr: Int, events: Int, battery: Int, spo2: Int, skinTemp: Int, resp: Int, gravity: Int)
-            do { counts = try await store.insert(decoded, deviceId: deviceId) } catch {
+            do { counts = try await store.insertBLEObserved(decoded, deviceId: destinationDeviceId) } catch {
                 // Diag (#601): the decoded rows couldn't be written — this is the "history stalls but live HR
                 // works" class. We return WITHOUT acking so the strap keeps this chunk and re-sends it next
                 // session (no data loss), but a silent return left a strap log with no trace of the stall.
                 log?("Backfill: failed to persist decoded rows (trim=\(trim)): \(error) — holding ack so the strap re-sends this chunk; history won't advance until the write succeeds.")
                 return
             }
+            guard nonce == sessionNonce else { return }
             // Success-side observability (#150): tally what actually persisted so the session can emit
             // "persisted N rows (M with motion) across K night(s)" — the win-rate signal a log never had.
             let tally = Backfiller.chunkTally(counts: counts, timestamps: decoded.gravity.map(\.ts) + decoded.hr.map(\.ts))
@@ -485,7 +519,7 @@ final class Backfiller {
             // chunk (no setCursor, no ack) so the strap re-sends it next session — no data loss
             // either way. (A full archive is reported as success by the sink; we still ack.)
             if !rejected.isEmpty, let rejectedSink {
-                guard rejectedSink(rejected, trim, family) else {
+                guard rejectedSink(rejected, trim, family, destinationDeviceId) else {
                     log?("Backfill: rejected-frame archive failed (trim=\(trim)) — holding ack so the strap re-sends.")
                     return
                 }
@@ -495,8 +529,8 @@ final class Backfiller {
             // chunk is still durably committed (decoded) so the trim is safe to advance + ack.
             if enableRawCapture {
                 let meta = RawBatchMeta(
-                    batchId: "hist-\(deviceId)-\(trim)",
-                    deviceId: deviceId,
+                    batchId: "hist-\(destinationDeviceId)-\(trim)",
+                    deviceId: destinationDeviceId,
                     clockRef: ref,
                     capturedAt: Int(Date().timeIntervalSince1970),
                     startTs: ref.wall,
@@ -510,6 +544,7 @@ final class Backfiller {
                     log?("Backfill: failed to enqueue raw batch (trim=\(trim)): \(error) — holding ack so the strap re-sends this chunk; raw capture must be durable before the trim advances.")
                     return
                 }
+                guard nonce == sessionNonce else { return }
             }
         }
 
@@ -542,6 +577,8 @@ final class Backfiller {
             return
         }
 
+        guard nonce == sessionNonce else { return }
+
         ackTrim(trim, endData)
         lastAckedTrim = trim   // #364: record the advanced cursor for the auto-continue spin-detector
     }
@@ -549,6 +586,7 @@ final class Backfiller {
     /// Called when a backfill watchdog timer fires (strap went silent mid-offload).
     /// Clears state without acking — the chunk was never durably committed.
     func timeoutFired() {
+        sessionNonce &+= 1
         isBackfilling = false
         chunk.removeAll(keepingCapacity: true)
         chunkOpen = false

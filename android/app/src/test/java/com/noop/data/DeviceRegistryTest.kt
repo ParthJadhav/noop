@@ -2,6 +2,7 @@ package com.noop.data
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -26,6 +27,7 @@ class DeviceRegistryTest {
     private class FakeRegistryDao : DeviceRegistryDao {
         val devices = LinkedHashMap<String, PairedDeviceRow>() // insertion order ≈ addedAt order
         val owners = LinkedHashMap<String, DayOwnershipRow>()
+        var transactionActive = false
 
         override suspend fun pairedDevices(): List<PairedDeviceRow> =
             devices.values.sortedBy { it.addedAt }
@@ -71,29 +73,39 @@ class DeviceRegistryTest {
         override suspend fun dayOwner(day: String): DayOwnershipRow? = owners[day]
 
         // deleteAllData: this fake models the registry tables only (pairedDevice/dayOwnership). The
-        // sample-table deletes are validated by the real Room-backed integration; here each delete just
-        // RECORDS the table name + deviceId it was asked to clear (into [deletedTables]) so a test can
-        // assert the fan-out reaches every device-scoped table for the right deviceId, and the
-        // dayOwnership delete additionally mutates the state the fake holds.
+        // each delete records the table name + deviceId it was asked to clear (into [deletedTables]) so
+        // tests can assert the fan-out reaches every device-scoped table for the right deviceId. The
+        // fake transactor also verifies every delete stays inside the transaction; dayOwnership mutates
+        // the state the fake holds.
         val deletedTables = mutableListOf<Pair<String, String>>() // (table, deviceId), in call order
-        override suspend fun deleteHrFor(deviceId: String) { deletedTables += "hrSample" to deviceId }
-        override suspend fun deleteRrFor(deviceId: String) { deletedTables += "rrInterval" to deviceId }
-        override suspend fun deleteSpo2For(deviceId: String) { deletedTables += "spo2Sample" to deviceId }
-        override suspend fun deleteSkinTempFor(deviceId: String) { deletedTables += "skinTempSample" to deviceId }
-        override suspend fun deleteRespFor(deviceId: String) { deletedTables += "respSample" to deviceId }
-        override suspend fun deleteGravityFor(deviceId: String) { deletedTables += "gravitySample" to deviceId }
-        override suspend fun deleteStepsFor(deviceId: String) { deletedTables += "stepSample" to deviceId }
-        override suspend fun deletePpgHrFor(deviceId: String) { deletedTables += "ppgHrSample" to deviceId }
-        override suspend fun deleteEventsFor(deviceId: String) { deletedTables += "event" to deviceId }
-        override suspend fun deleteBatteryFor(deviceId: String) { deletedTables += "battery" to deviceId }
-        override suspend fun deleteDailyMetricsFor(deviceId: String) { deletedTables += "dailyMetric" to deviceId }
-        override suspend fun deleteSleepSessionsFor(deviceId: String) { deletedTables += "sleepSession" to deviceId }
-        override suspend fun deleteJournalFor(deviceId: String) { deletedTables += "journal" to deviceId }
-        override suspend fun deleteWorkoutsFor(deviceId: String) { deletedTables += "workout" to deviceId }
-        override suspend fun deleteAppleDailyFor(deviceId: String) { deletedTables += "appleDaily" to deviceId }
-        override suspend fun deleteMetricSeriesFor(deviceId: String) { deletedTables += "metricSeries" to deviceId }
+        private fun recordDelete(table: String, deviceId: String) {
+            check(transactionActive) { "$table delete escaped the DeviceRegistry transaction" }
+            deletedTables += table to deviceId
+        }
+
+        override suspend fun deleteHrFor(deviceId: String) = recordDelete("hrSample", deviceId)
+        override suspend fun deleteRrFor(deviceId: String) = recordDelete("rrInterval", deviceId)
+        override suspend fun deleteSpo2For(deviceId: String) = recordDelete("spo2Sample", deviceId)
+        override suspend fun deleteSkinTempFor(deviceId: String) = recordDelete("skinTempSample", deviceId)
+        override suspend fun deleteRespFor(deviceId: String) = recordDelete("respSample", deviceId)
+        override suspend fun deleteGravityFor(deviceId: String) = recordDelete("gravitySample", deviceId)
+        override suspend fun deleteStepsFor(deviceId: String) = recordDelete("stepSample", deviceId)
+        override suspend fun deleteSleepStateSamplesFor(deviceId: String) = recordDelete("sleepStateSample", deviceId)
+        override suspend fun deletePpgHrFor(deviceId: String) = recordDelete("ppgHrSample", deviceId)
+        override suspend fun deleteEventsFor(deviceId: String) = recordDelete("event", deviceId)
+        override suspend fun deleteBatteryFor(deviceId: String) = recordDelete("battery", deviceId)
+        override suspend fun deleteDailyMetricsFor(deviceId: String) = recordDelete("dailyMetric", deviceId)
+        override suspend fun deleteSleepSessionsFor(deviceId: String) = recordDelete("sleepSession", deviceId)
+        override suspend fun deleteJournalFor(deviceId: String) = recordDelete("journal", deviceId)
+        override suspend fun deleteWorkoutsFor(deviceId: String) = recordDelete("workout", deviceId)
+        override suspend fun deleteAppleDailyFor(deviceId: String) = recordDelete("appleDaily", deviceId)
+        override suspend fun deleteMetricSeriesFor(deviceId: String) = recordDelete("metricSeries", deviceId)
+        override suspend fun deleteLabMarkersFor(deviceId: String) = recordDelete("labMarker", deviceId)
+        override suspend fun deleteDismissedWorkoutsFor(deviceId: String) = recordDelete("dismissedWorkout", deviceId)
+        override suspend fun deleteDismissedSleepFor(deviceId: String) = recordDelete("dismissedSleep", deviceId)
+        override suspend fun deleteLiveSessionsFor(deviceId: String) = recordDelete("liveSession", deviceId)
         override suspend fun deleteDayOwnershipFor(deviceId: String) {
-            deletedTables += "dayOwnership" to deviceId
+            recordDelete("dayOwnership", deviceId)
             owners.entries.removeIf { it.value.deviceId == deviceId }
         }
     }
@@ -103,7 +115,14 @@ class DeviceRegistryTest {
         DeviceRegistry(
             dao,
             object : DeviceRegistry.Transactor {
-                override suspend fun <R> run(block: suspend () -> R): R = block()
+                override suspend fun <R> run(block: suspend () -> R): R {
+                    dao.transactionActive = true
+                    return try {
+                        block()
+                    } finally {
+                        dao.transactionActive = false
+                    }
+                }
             },
         )
 
@@ -179,7 +198,7 @@ class DeviceRegistryTest {
         // I4: the pairedDevice registry row is NOT removed by a delete-data op.
         assertEquals(1, reg.all().size)
         assertEquals("my-whoop", reg.all().first().id)
-        // dayOwnership rows for the device are cleared (the one table the JVM fake models).
+        // dayOwnership rows for the device are cleared from the fake's in-memory state.
         assertNull(reg.dayOwner("2026-06-15"))
     }
 
@@ -193,19 +212,67 @@ class DeviceRegistryTest {
 
         reg.deleteDeviceData("apple-health")
 
-        // The same 17 device-scoped tables the Swift store clears, each targeted with "apple-health".
+        // Delete both imported rows and any IntelligenceEngine-derived rows for this source.
         val expectedTables = setOf(
             "hrSample", "rrInterval", "spo2Sample", "skinTempSample", "respSample", "gravitySample",
-            "stepSample", "ppgHrSample", "event", "battery", "dailyMetric", "sleepSession",
-            "journal", "workout", "appleDaily", "metricSeries", "dayOwnership",
+            "stepSample", "sleepStateSample", "ppgHrSample", "event", "battery", "dailyMetric", "sleepSession",
+            "journal", "workout", "appleDaily", "metricSeries", "labMarker", "dismissedWorkout",
+            "dismissedSleep", "liveSession", "dayOwnership",
         )
         assertEquals(expectedTables, dao.deletedTables.map { it.first }.toSet())
-        // Every delete was scoped to the requested device, not the seeded my-whoop.
-        assertEquals(setOf("apple-health"), dao.deletedTables.map { it.second }.toSet())
+        assertEquals(expectedTables.size * 2, dao.deletedTables.size)
+        assertFalse(dao.transactionActive)
+        // Deletes target the source and its computed sibling, never the seeded my-whoop.
+        assertEquals(setOf("apple-health", "apple-health-noop"), dao.deletedTables.map { it.second }.toSet())
         // I4: the pairedDevice registry row is left intact (apple-health is a source, not a device row).
         assertEquals(1, reg.all().size)
         assertEquals("my-whoop", reg.all().first().id)
         assertEquals("my-whoop", reg.activeDeviceId())
+    }
+
+    @Test
+    fun deleteDeviceDataAlsoPurgesItsComputedSiblingButPreservesOtherStrap() = runBlocking {
+        val dao = seededDao().apply {
+            devices["whoop-a"] = PairedDeviceRow(
+                id = "whoop-a", brand = "WHOOP", model = "WHOOP 4.0", nickname = null,
+                sourceKind = SourceKind.liveBLE.name, capabilities = "hr,hrv",
+                status = DeviceStatus.archived.name, addedAt = 200, lastSeenAt = 200,
+            )
+            devices["whoop-b"] = PairedDeviceRow(
+                id = "whoop-b", brand = "WHOOP", model = "WHOOP 5.0", nickname = null,
+                sourceKind = SourceKind.liveBLE.name, capabilities = "hr,hrv",
+                status = DeviceStatus.active.name, addedAt = 300, lastSeenAt = 300,
+            )
+        }
+        val reg = registryWith(dao)
+
+        reg.deleteDeviceData("whoop-a")
+
+        assertEquals(setOf("whoop-a", "whoop-a-noop"), dao.deletedTables.map { it.second }.toSet())
+        assertEquals(44, dao.deletedTables.size) // 22 device-scoped tables for each owner key
+        assertFalse(dao.deletedTables.any { it.second == "whoop-b" || it.second == "whoop-b-noop" })
+        assertEquals(setOf("my-whoop", "whoop-a", "whoop-b"), reg.all().map { it.id }.toSet())
+    }
+
+    @Test
+    fun deleteDeviceDataDoesNotTreatRegisteredSiblingIdAsComputedOwnership() = runBlocking {
+        val dao = seededDao().apply {
+            devices["whoop-a"] = PairedDeviceRow(
+                id = "whoop-a", brand = "WHOOP", model = "WHOOP 4.0", nickname = null,
+                sourceKind = SourceKind.liveBLE.name, capabilities = "hr,hrv",
+                status = DeviceStatus.archived.name, addedAt = 200, lastSeenAt = 200,
+            )
+            devices["whoop-a-noop"] = PairedDeviceRow(
+                id = "whoop-a-noop", brand = "WHOOP", model = "WHOOP 5.0", nickname = null,
+                sourceKind = SourceKind.liveBLE.name, capabilities = "hr,hrv",
+                status = DeviceStatus.paired.name, addedAt = 300, lastSeenAt = 300,
+            )
+        }
+
+        registryWith(dao).deleteDeviceData("whoop-a")
+
+        assertEquals(setOf("whoop-a"), dao.deletedTables.map { it.second }.toSet())
+        assertEquals(22, dao.deletedTables.size)
     }
 
     @Test

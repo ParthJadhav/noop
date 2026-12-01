@@ -1,6 +1,22 @@
 import Foundation
 import GRDB
 
+/// NOOP's app-level permission to write eligible values to Apple Health. This is deliberately
+/// independent from HealthKit's per-type sharing authorization; old system grants cannot enable it.
+public enum HealthExportConsent {
+    public static let key = "noop.appleHealth.writeConsent.explicit.v2"
+    public static func isEnabled(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: key)
+    }
+}
+
+/// HealthKit write policy for samples created before sync identifiers were introduced.
+public enum HealthExportLegacySamplePolicy {
+    public static func shouldWrite(legacySampleFound: Bool, queryFailed: Bool) -> Bool {
+        !legacySampleFound && !queryFailed
+    }
+}
+
 // MARK: - Offline cache of SERVER-computed metrics (Task 3.1 → M0.4)
 // This file is purely a local cache of values computed by the server — the phone does NO metric
 // computation here. DailyMetric and CachedSleepSession mirror the server's daily_metrics /
@@ -61,17 +77,43 @@ public struct DailyMetric: Equatable, Codable {
     // imported/cloud rows that never carry them stay nil and old call sites are unaffected.
     public let steps: Int?             // daily step total from the cumulative @57 counter
     public let activeKcalEst: Double?  // whole-day HR-only calorie estimate (kcal)
+    /// True only when the current value was computed from positively identified BLE inputs.
+    /// Nullable so rows predating the provenance migration remain fail-closed.
+    public let bleRestingHr: Bool?
+    public let bleSpo2Pct: Bool?
+    public let bleRespRateBpm: Bool?
+    public var healthExportableRestingHr: Int? { bleRestingHr == true ? restingHr : nil }
+    public var healthExportableSpo2Pct: Double? { bleSpo2Pct == true ? spo2Pct : nil }
+    public var healthExportableRespRateBpm: Double? { bleRespRateBpm == true ? respRateBpm : nil }
+    /// Attach only sensor provenance supported by the inputs actually consumed for this computed row.
+    public func withBLEInputProvenance(sourceKind: SourceKind?, hrInputsBLE: Bool,
+                                       rrInputsBLE: Bool) -> DailyMetric {
+        let bleOwner = sourceKind == .liveBLE || sourceKind == .historyBLE
+        return DailyMetric(day: day, totalSleepMin: totalSleepMin, efficiency: efficiency,
+            deepMin: deepMin, remMin: remMin, lightMin: lightMin, disturbances: disturbances,
+            restingHr: restingHr, avgHrv: avgHrv, recovery: recovery, strain: strain,
+            exerciseCount: exerciseCount, spo2Pct: spo2Pct, skinTempDevC: skinTempDevC,
+            respRateBpm: respRateBpm, steps: steps, activeKcalEst: activeKcalEst,
+            bleRestingHr: bleOwner && hrInputsBLE && restingHr != nil,
+            bleSpo2Pct: false,
+            // AnalyticsEngine derives nightly respiration from RR intervals via RSA. Raw resp
+            // channel samples are not inputs to this calculation and cannot establish provenance.
+            bleRespRateBpm: bleOwner && rrInputsBLE && respRateBpm != nil)
+    }
     public init(day: String, totalSleepMin: Double?, efficiency: Double?, deepMin: Double?,
                 remMin: Double?, lightMin: Double?, disturbances: Int?, restingHr: Int?,
                 avgHrv: Double?, recovery: Double?, strain: Double?, exerciseCount: Int?,
                 spo2Pct: Double? = nil, skinTempDevC: Double? = nil, respRateBpm: Double? = nil,
-                steps: Int? = nil, activeKcalEst: Double? = nil) {
+                steps: Int? = nil, activeKcalEst: Double? = nil,
+                bleRestingHr: Bool? = nil, bleSpo2Pct: Bool? = nil, bleRespRateBpm: Bool? = nil) {
         self.day = day; self.totalSleepMin = totalSleepMin; self.efficiency = efficiency
         self.deepMin = deepMin; self.remMin = remMin; self.lightMin = lightMin
         self.disturbances = disturbances; self.restingHr = restingHr; self.avgHrv = avgHrv
         self.recovery = recovery; self.strain = strain; self.exerciseCount = exerciseCount
         self.spo2Pct = spo2Pct; self.skinTempDevC = skinTempDevC; self.respRateBpm = respRateBpm
         self.steps = steps; self.activeKcalEst = activeKcalEst
+        self.bleRestingHr = bleRestingHr; self.bleSpo2Pct = bleSpo2Pct
+        self.bleRespRateBpm = bleRespRateBpm
     }
 
     /// The freshest STRICTLY-PRIOR day that carries at least one overnight vital (HRV / resting HR /
@@ -295,8 +337,9 @@ extension WhoopStore {
                     INSERT INTO dailyMetric
                         (deviceId, day, totalSleepMin, efficiency, deepMin, remMin, lightMin,
                          disturbances, restingHr, avgHrv, recovery, strain, exerciseCount,
-                         spo2Pct, skinTempDevC, respRateBpm, steps, activeKcalEst)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         spo2Pct, skinTempDevC, respRateBpm, steps, activeKcalEst,
+                         bleRestingHr, bleSpo2Pct, bleRespRateBpm)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(deviceId, day) DO UPDATE SET
                         totalSleepMin = excluded.totalSleepMin,
                         efficiency = excluded.efficiency,
@@ -313,12 +356,16 @@ extension WhoopStore {
                         skinTempDevC = excluded.skinTempDevC,
                         respRateBpm = excluded.respRateBpm,
                         steps = excluded.steps,
-                        activeKcalEst = excluded.activeKcalEst
+                        activeKcalEst = excluded.activeKcalEst,
+                        bleRestingHr = excluded.bleRestingHr,
+                        bleSpo2Pct = excluded.bleSpo2Pct,
+                        bleRespRateBpm = excluded.bleRespRateBpm
                     """, arguments: [deviceId, d.day, d.totalSleepMin, d.efficiency, d.deepMin,
                                      d.remMin, d.lightMin, d.disturbances, d.restingHr, d.avgHrv,
                                      d.recovery, d.strain, d.exerciseCount,
                                      d.spo2Pct, d.skinTempDevC, d.respRateBpm,
-                                     d.steps, d.activeKcalEst])
+                                     d.steps, d.activeKcalEst,
+                                     d.bleRestingHr, d.bleSpo2Pct, d.bleRespRateBpm])
                 n += db.changesCount
             }
             return n
@@ -368,7 +415,8 @@ extension WhoopStore {
             try Row.fetchAll(db, sql: """
                 SELECT day, totalSleepMin, efficiency, deepMin, remMin, lightMin, disturbances,
                        restingHr, avgHrv, recovery, strain, exerciseCount,
-                       spo2Pct, skinTempDevC, respRateBpm, steps, activeKcalEst FROM dailyMetric
+                       spo2Pct, skinTempDevC, respRateBpm, steps, activeKcalEst,
+                       bleRestingHr, bleSpo2Pct, bleRespRateBpm FROM dailyMetric
                 WHERE deviceId = ? AND day >= ? AND day <= ?
                 ORDER BY day ASC
                 """, arguments: [deviceId, from, to])
@@ -381,7 +429,9 @@ extension WhoopStore {
                                 strain: $0["strain"], exerciseCount: $0["exerciseCount"],
                                 spo2Pct: $0["spo2Pct"], skinTempDevC: $0["skinTempDevC"],
                                 respRateBpm: $0["respRateBpm"],
-                                steps: $0["steps"], activeKcalEst: $0["activeKcalEst"])
+                                steps: $0["steps"], activeKcalEst: $0["activeKcalEst"],
+                                bleRestingHr: $0["bleRestingHr"], bleSpo2Pct: $0["bleSpo2Pct"],
+                                bleRespRateBpm: $0["bleRespRateBpm"])
                 }
         }
     }

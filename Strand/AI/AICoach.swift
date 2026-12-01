@@ -155,6 +155,7 @@ final class AICoachEngine: ObservableObject {
     @Published var provider: AIProvider {
         didSet {
             guard provider != oldValue else { return }
+            clearConversationForScopeChange()
             UserDefaults.standard.set(provider.rawValue, forKey: Self.providerKey)
             // Reset the model list to the new provider's built-in options.
             availableModels = provider.modelOptions
@@ -173,12 +174,18 @@ final class AICoachEngine: ObservableObject {
     /// Explicit permission for the coach to read & transmit the user's biometric data. OFF by
     /// default, until this is true, NO metrics are included in any request (only the question).
     @Published var dataConsent: Bool {
-        didSet { UserDefaults.standard.set(dataConsent, forKey: Self.consentKey) }
+        didSet {
+            UserDefaults.standard.set(dataConsent, forKey: Self.consentKey)
+            if oldValue != dataConsent { clearConversationForScopeChange() }
+        }
     }
     /// Base URL for the Custom (OpenAI-compatible) provider, e.g. `http://localhost:11434/v1` for a
     /// local LLM server. Only used when `provider == .custom`. Persisted so it survives relaunch.
     @Published var customBaseURL: String {
-        didSet { UserDefaults.standard.set(customBaseURL, forKey: AIProvider.customBaseURLKey) }
+        didSet {
+            UserDefaults.standard.set(customBaseURL, forKey: AIProvider.customBaseURLKey)
+            if oldValue != customBaseURL { clearConversationForScopeChange() }
+        }
     }
     /// Whether the user has committed the Custom provider (tapped Connect with a base URL). Lets the
     /// keyless local path reach the chat without a stored key, while avoiding a flip mid-typing.
@@ -190,11 +197,31 @@ final class AICoachEngine: ObservableObject {
     /// `dataConsent` too, so it never adds anything without both consents. Summary-only: a few one-line
     /// sentences, NEVER raw readings, the anonymity / no-raw-egress posture is preserved.
     @Published var includeOnDeviceSignals: Bool {
-        didSet { UserDefaults.standard.set(includeOnDeviceSignals, forKey: Self.onDeviceSignalsKey) }
+        didSet {
+            UserDefaults.standard.set(includeOnDeviceSignals, forKey: Self.onDeviceSignalsKey)
+            if oldValue != includeOnDeviceSignals { clearConversationForScopeChange() }
+        }
     }
 
     private let repo: Repository
     private let session: URLSession
+    private var scopeGeneration = 0
+    private var activeRequestTask: Task<Void, Never>?
+    private var activeRequestID: UUID?
+
+    private func clearConversationForScopeChange() {
+        scopeGeneration += 1
+        activeRequestTask?.cancel()
+        activeRequestTask = nil
+        activeRequestID = nil
+        sending = false
+        messages.removeAll()
+        errorText = nil
+    }
+
+    private func isCurrentRequest(id: UUID, scope: Int) -> Bool {
+        !Task.isCancelled && activeRequestID == id && scopeGeneration == scope
+    }
 
     private static let providerKey = "ai.provider"
     private static let modelKey = "ai.model"
@@ -351,7 +378,7 @@ final class AICoachEngine: ObservableObject {
     func disconnect() {
         AIKeyStore.clear()
         customConnected = false
-        objectWillChange.send()
+        clearConversationForScopeChange()
     }
 
     /// Store the user's pasted key securely. Clears any prior error. If the Keychain write fails the
@@ -363,7 +390,9 @@ final class AICoachEngine: ObservableObject {
             objectWillChange.send()
             return
         }
-        errorText = nil
+        // A request may already have captured the previous credential. Invalidate its scope before
+        // any suspended context build can resume and hand that credential to the provider.
+        clearConversationForScopeChange()
         objectWillChange.send() // `hasKey` is computed; nudge SwiftUI to re-read it.
         // Pull the user's ACTUAL current models from the provider so the picker is never stale.
         Task { await refreshModels() }
@@ -372,7 +401,7 @@ final class AICoachEngine: ObservableObject {
     /// Forget the stored key.
     func clearKey() {
         AIKeyStore.clear()
-        objectWillChange.send()
+        clearConversationForScopeChange()
     }
 
     // MARK: Live model list
@@ -452,29 +481,58 @@ final class AICoachEngine: ObservableObject {
     /// system prompt + context + running history, parse the reply, append it. Never throws/crashes;
     /// failures land in `errorText`.
     func send(_ userText: String) async {
+        guard !sending else { return }
         let trimmed = userText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { errorText = AICoachError.emptyQuestion.errorDescription; return }
+        guard resolvedKey != nil else { errorText = AICoachError.noKey.errorDescription; return }
+
+        let requestID = UUID()
+        let requestScope = scopeGeneration
+        activeRequestID = requestID
+        sending = true
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.performSend(trimmed, requestID: requestID, requestScope: requestScope)
+        }
+        activeRequestTask = task
+        await task.value
+        if activeRequestID == requestID {
+            activeRequestID = nil
+            activeRequestTask = nil
+        }
+    }
+
+    private func performSend(_ trimmed: String, requestID: UUID, requestScope: Int) async {
+        guard isCurrentRequest(id: requestID, scope: requestScope) else { return }
         guard let key = resolvedKey else { errorText = AICoachError.noKey.errorDescription; return }
+
+        let requestProvider = provider
+        let requestEndpoint = customBaseURL
+        let requestConsent = dataConsent
 
         errorText = nil
         messages.append(ChatMessage(role: .user, text: trimmed))
-        sending = true
-        defer { sending = false }
+        defer { if activeRequestID == requestID { sending = false } }
 
         // Build the data context once and prepend it to the FIRST user turn we send. We send the
         // full running history so follow-ups stay coherent; the context only needs to ride the
         // earliest user message.
         // Include the user's data ONLY with explicit consent; otherwise send a note instead of numbers.
-        let context = dataConsent ? await buildFullContext() : noConsentNote
+        let context = requestConsent ? await buildFullContext() : noConsentNote
+        guard isCurrentRequest(id: requestID, scope: requestScope) else { return }
         let wire = wireMessages(context: context)
 
         do {
+            guard isCurrentRequest(id: requestID, scope: requestScope) else { return }
             let reply = try await callProvider(key: key, messages: wire)
+            guard isCurrentRequest(id: requestID, scope: requestScope) else { return }
             let clean = reply.trimmingCharacters(in: .whitespacesAndNewlines)
             messages.append(ChatMessage(role: .assistant, text: clean.isEmpty ? "(no reply)" : clean))
         } catch let e as AICoachError {
+            guard requestScope == scopeGeneration, requestProvider == provider, requestEndpoint == customBaseURL else { return }
             errorText = e.errorDescription
         } catch {
+            guard requestScope == scopeGeneration, requestProvider == provider, requestEndpoint == customBaseURL else { return }
             errorText = AICoachError.network(error.localizedDescription).errorDescription
         }
     }
@@ -482,13 +540,34 @@ final class AICoachEngine: ObservableObject {
     /// Proactively generate "Today's brief" the first time the Coach opens, readiness + a training
     /// prescription + one recovery tip, without the user typing. Requires a key + data consent.
     func startBriefIfNeeded() async {
-        guard isConfigured, dataConsent, messages.isEmpty, !sending else { return }
-        guard let key = resolvedKey else { return }
-        errorText = nil
+        guard !sending, isConfigured, dataConsent, messages.isEmpty, resolvedKey != nil else { return }
+        let requestID = UUID()
+        let requestScope = scopeGeneration
+        activeRequestID = requestID
         sending = true
-        defer { sending = false }
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.performStartBriefIfNeeded(requestID: requestID, requestScope: requestScope)
+        }
+        activeRequestTask = task
+        await task.value
+        if activeRequestID == requestID {
+            activeRequestID = nil
+            activeRequestTask = nil
+        }
+    }
+
+    private func performStartBriefIfNeeded(requestID: UUID, requestScope: Int) async {
+        guard isCurrentRequest(id: requestID, scope: requestScope) else { return }
+        guard isConfigured, dataConsent, messages.isEmpty else { return }
+        guard let key = resolvedKey else { return }
+        let requestProvider = provider
+        let requestEndpoint = customBaseURL
+        errorText = nil
+        defer { if activeRequestID == requestID { sending = false } }
 
         let context = await buildFullContext()
+        guard isCurrentRequest(id: requestID, scope: requestScope), dataConsent, isConfigured else { return }
         let instruction = """
         Based on the data above, give me TODAY'S coaching brief in three short parts: \
         (1) my readiness in one line, citing charge, HRV and rest; \
@@ -497,14 +576,18 @@ final class AICoachEngine: ObservableObject {
         """
         let wire: [(role: ChatMessage.Role, content: String)] = [(.user, context + "\n\n---\n\n" + instruction)]
         do {
+            guard isCurrentRequest(id: requestID, scope: requestScope) else { return }
             let reply = try await callProvider(key: key, messages: wire)
+            guard isCurrentRequest(id: requestID, scope: requestScope) else { return }
             let clean = reply.trimmingCharacters(in: .whitespacesAndNewlines)
             if !clean.isEmpty {
                 messages.append(ChatMessage(role: .assistant, text: "Today's brief\n\n" + clean))
             }
         } catch let e as AICoachError {
+            guard requestScope == scopeGeneration, requestProvider == provider, requestEndpoint == customBaseURL else { return }
             errorText = e.errorDescription
         } catch {
+            guard requestScope == scopeGeneration, requestProvider == provider, requestEndpoint == customBaseURL else { return }
             errorText = AICoachError.network(error.localizedDescription).errorDescription
         }
     }

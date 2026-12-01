@@ -66,7 +66,7 @@ data class StepRow(val ts: Long, val counter: Int, val activityClass: Int? = nul
  * The strap's OWN @81 high-nibble band sleep_state at [ts] (0 wake/1 still/2 asleep/3 up), decoded and
  * streamed but dropped at storage until #175. deviceId attached on insert. Swift `SleepStateSample`.
  */
-data class SleepStateRow(val ts: Long, val state: Int)
+data class SleepStateRow(val ts: Long, val state: Int, val origin: String? = null)
 data class RespRow(val ts: Long, val raw: Int)
 data class GravityRow(val ts: Long, val x: Double, val y: Double, val z: Double)
 /** HR derived from the v26 PPG waveform: [ts] window-centre sec, [bpm], [conf] in 0…1. (#156) */
@@ -166,37 +166,37 @@ class WhoopRepository(private val dao: WhoopDao) {
      * per stream (0 for rows that already existed). Empty sub-lists compile/run nothing.
      * Port of WhoopStore.insert(_:deviceId:).
      */
-    suspend fun insert(streams: StreamBatch, deviceId: String): InsertCounts {
+    suspend fun insert(streams: StreamBatch, deviceId: String, origin: String = DataOrigin.UNKNOWN): InsertCounts {
         if (streams.isEmpty) return InsertCounts()
 
         val hrIds = if (streams.hr.isEmpty()) emptyList() else
-            dao.insertHr(streams.hr.map { HrSample(deviceId, it.ts, it.bpm) })
+            dao.insertHr(streams.hr.map { HrSample(deviceId, it.ts, it.bpm, origin = origin) })
         val rrIds = if (streams.rr.isEmpty()) emptyList() else
-            dao.insertRr(streams.rr.map { RrInterval(deviceId, it.ts, it.rrMs) })
+            dao.insertRr(streams.rr.map { RrInterval(deviceId, it.ts, it.rrMs, origin = origin) })
         val evIds = if (streams.events.isEmpty()) emptyList() else
-            dao.insertEvents(streams.events.map { EventRow(deviceId, it.ts, it.kind, it.payloadJSON) })
+            dao.insertEvents(streams.events.map { EventRow(deviceId, it.ts, it.kind, it.payloadJSON, origin = origin) })
         val batIds = if (streams.battery.isEmpty()) emptyList() else
             dao.insertBattery(streams.battery.map { BatterySample(deviceId, it.ts, it.soc, it.mv, it.charging) })
         val spo2Ids = if (streams.spo2.isEmpty()) emptyList() else
-            dao.insertSpo2(streams.spo2.map { Spo2Sample(deviceId, it.ts, it.red, it.ir) })
+            dao.insertSpo2(streams.spo2.map { Spo2Sample(deviceId, it.ts, it.red, it.ir, origin = origin) })
         val skinIds = if (streams.skinTemp.isEmpty()) emptyList() else
             dao.insertSkinTemp(streams.skinTemp.map { SkinTempSample(deviceId, it.ts, it.raw) })
         // activityClass (#316, v13 column) is the @63 activity-class enum (0=still/1=walk/2=run) the decoder
         // already carries on each StepRow; it was dropped here before v13 (the insert listed only ts/counter).
         // it.activityClass is null when the @63 byte was 0xFF/invalid/absent → stored as SQL NULL.
         val stepIds = if (streams.steps.isEmpty()) emptyList() else
-            dao.insertSteps(streams.steps.map { StepSample(deviceId, it.ts, it.counter, it.activityClass) })
+            dao.insertSteps(streams.steps.map { StepSample(deviceId, it.ts, it.counter, it.activityClass, origin = origin) })
         // Band sleep_state (#175). Persist-only, same as steps — the strap's OWN @81 high-nibble state
         // (0 wake/1 still/2 asleep/3 up), decoded and streamed but dropped at storage until now. Idempotent
         // by (deviceId, ts); not counted into InsertCounts (no consumer reads a count). The raw 0-3 code is
         // stored verbatim — a strap that never reports it inserts nothing.
         if (streams.sleepState.isNotEmpty()) {
-            dao.insertSleepState(streams.sleepState.map { SleepStateSampleEntity(deviceId, it.ts, it.state) })
+            dao.insertSleepState(streams.sleepState.map { SleepStateSampleEntity(deviceId, it.ts, it.state, origin = origin) })
         }
         val respIds = if (streams.resp.isEmpty()) emptyList() else
-            dao.insertResp(streams.resp.map { RespSample(deviceId, it.ts, it.raw) })
+            dao.insertResp(streams.resp.map { RespSample(deviceId, it.ts, it.raw, origin = origin) })
         val gravIds = if (streams.gravity.isEmpty()) emptyList() else
-            dao.insertGravity(streams.gravity.map { GravitySample(deviceId, it.ts, it.x, it.y, it.z) })
+            dao.insertGravity(streams.gravity.map { GravitySample(deviceId, it.ts, it.x, it.y, it.z, origin = origin) })
         // v26 PPG-derived HR (#156). Idempotent by (deviceId, ts); counted into InsertCounts.hr so the
         // backfill "persisted N" summary reflects HR recovered from the optical waveform too.
         val ppgHrIds = if (streams.ppgHr.isEmpty()) emptyList() else
@@ -618,7 +618,7 @@ class WhoopRepository(private val dao: WhoopDao) {
      */
     suspend fun sleepStateSamples(deviceId: String, from: Long, to: Long, limit: Int = DEFAULT_LIMIT):
         List<SleepStateRow> =
-        dao.sleepStateSamples(deviceId, from, to, limit).map { SleepStateRow(it.ts, it.state) }
+        dao.sleepStateSamples(deviceId, from, to, limit).map { SleepStateRow(it.ts, it.state, it.origin) }
 
     /**
      * The latest (greatest-ts) non-null @63 activity class over [from, to], read across the active strap ∪

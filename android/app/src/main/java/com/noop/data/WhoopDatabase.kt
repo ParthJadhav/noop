@@ -1,19 +1,25 @@
 package com.noop.data
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import java.util.concurrent.locks.ReentrantLock
+import java.util.UUID
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import kotlin.concurrent.withLock
 
 /**
  * Local Room database, the Android port of the GRDB store in
  * Packages/WhoopStore (Database.swift schema). Holds phone-collected raw streams
  * AND the offline cache of server-computed derived metrics.
  *
- * The schema bundles every Swift migration (v1..v9) into a single fresh shape, since the
- * Android app starts from an empty store (no in-place migration from a prior Android version).
+ * The schema bundles the older Swift migrations into a fresh Android shape, then adds explicit
+ * in-place Room migrations for Android users as the schema evolves.
  * version 2 added the v8 journal/workout/appleDaily caches. **v3 (#78)** adds the stepSample table
  * + dailyMetric.steps/activeKcalEst via a REAL additive migration (MIGRATION_2_3), NOT a destructive
  * rebuild, so a user's already-offloaded raw streams survive (the strap trims acked history and won't
@@ -48,7 +54,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LabMarkerRow::class,
         LiveSessionRow::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = false,
 )
 abstract class WhoopDatabase : RoomDatabase() {
@@ -59,12 +65,43 @@ abstract class WhoopDatabase : RoomDatabase() {
 
         @Volatile
         private var instance: WhoopDatabase? = null
+        private val maintenanceLock = ReentrantLock(true)
+        private val maintenanceRequested = java.util.concurrent.atomic.AtomicBoolean(false)
 
         /** Process-wide singleton. Safe to call from any thread. */
-        fun get(context: Context): WhoopDatabase =
-            instance ?: synchronized(this) {
-                instance ?: build(context.applicationContext).also { instance = it }
+        fun get(context: Context): WhoopDatabase {
+            return withDatabaseAccess {
+                instance ?: synchronized(this) {
+                    instance ?: build(context.applicationContext).also { instance = it }
+                }
             }
+        }
+
+        /** Serializes normal get/build calls; an announced maintenance operation fails them promptly. */
+        internal fun <T> withDatabaseAccess(block: () -> T): T {
+            check(!maintenanceRequested.get()) { maintenanceUnavailableMessage() }
+            maintenanceLock.lock()
+            try {
+                assertDatabaseAvailable()
+                return block()
+            } finally { maintenanceLock.unlock() }
+        }
+
+        /** Serializes whole-file maintenance with singleton creation; callers must quiesce DB writers first. */
+        internal fun <T> withExclusiveMaintenance(block: () -> T): T {
+            check(maintenanceRequested.compareAndSet(false, true)) { "Database maintenance is already in progress." }
+            maintenanceLock.lock()
+            try { return block() } finally {
+                maintenanceRequested.set(false)
+                maintenanceLock.unlock()
+            }
+        }
+
+        internal fun isMaintenanceActive(): Boolean = maintenanceRequested.get()
+        internal fun assertDatabaseAvailable() {
+            check(!maintenanceRequested.get()) { maintenanceUnavailableMessage() }
+        }
+        private fun maintenanceUnavailableMessage() = "The NOOP database is temporarily unavailable during restore."
 
         /**
          * Close and forget the singleton so all file handles on [DB_NAME] are released.
@@ -72,9 +109,84 @@ abstract class WhoopDatabase : RoomDatabase() {
          * [DataBackup.importFrom] to swap the database file underneath the app.
          */
         fun close() {
-            synchronized(this) {
-                instance?.close()
-                instance = null
+            if (maintenanceRequested.get() && maintenanceLock.isHeldByCurrentThread) {
+                synchronized(this) {
+                    instance?.close()
+                    instance = null
+                }
+            } else {
+                withDatabaseAccess {
+                    synchronized(this) {
+                        instance?.close()
+                        instance = null
+                    }
+                }
+            }
+        }
+
+        /** Open a disposable copy through Room so restore candidates get the real migration and
+         * entity-schema validation before the live singleton is closed. The source is never opened
+         * or mutated; Room may migrate only the temporary copy. */
+        internal fun validateRestoreCandidate(context: Context, source: java.io.File): String? {
+            val appContext = context.applicationContext
+            val name = "restore-validation-${UUID.randomUUID()}.db"
+            val candidate = appContext.getDatabasePath(name)
+            try {
+                candidate.parentFile?.mkdirs()
+                source.copyTo(candidate, overwrite = true)
+                // Room 2.6 trusts a matching room_master_table identity hash on an unchanged
+                // user_version and skips generated schema validation. On this disposable copy,
+                // remove only Room's metadata table so Room's normal pre-packaged DB open path
+                // runs onValidateSchema, then writes a fresh identity hash. Entity/user data stays
+                // untouched, and the source backup is never opened writable.
+                SQLiteDatabase.openDatabase(candidate.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                    db.execSQL("DROP TABLE IF EXISTS room_master_table")
+                }
+                val probe = Room.databaseBuilder(appContext, WhoopDatabase::class.java, name)
+                    .openHelperFactory(CorruptionPreservingOpenHelperFactory())
+                    .addMigrations(
+                        MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
+                        MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
+                        MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
+                        MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
+                    )
+                    .build()
+                try {
+                    probe.openHelper.writableDatabase // forces migrations and Room schema validation
+                } finally {
+                    probe.close()
+                }
+                // The copy Room validated may have been migrated to this app's current schema.
+                // Ship those validated bytes forward, rather than the original archive entry whose
+                // old/missing Room identity hash would fail on the real open after rollback retires.
+                SQLiteDatabase.openDatabase(candidate.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+                    db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+                        if (!cursor.moveToFirst() || cursor.getInt(0) != 0 ||
+                            (cursor.getInt(1) >= 0 && cursor.getInt(1) != cursor.getInt(2))) {
+                            throw java.io.IOException("The validated restore copy could not checkpoint its WAL.")
+                        }
+                    }
+                }
+                val validatedStage = java.io.File(source.parentFile ?: candidate.parentFile, "${source.name}.validated")
+                candidate.copyTo(validatedStage, overwrite = true)
+                try {
+                    Files.move(
+                        validatedStage.toPath(), source.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
+                    )
+                } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+                    throw java.io.IOException("The validated restore copy could not be installed atomically.", e)
+                }
+                return null
+            } catch (e: Exception) {
+                return e.message ?: e.javaClass.simpleName
+            } finally {
+                listOf(
+                    candidate,
+                    java.io.File(candidate.path + "-wal"),
+                    java.io.File(candidate.path + "-shm"),
+                    java.io.File(source.parentFile ?: candidate.parentFile, "${source.name}.validated"),
+                ).forEach { it.delete() }
             }
         }
 
@@ -426,8 +538,37 @@ abstract class WhoopDatabase : RoomDatabase() {
             }
         }
 
-        private fun build(appContext: Context): WhoopDatabase =
-            Room.databaseBuilder(appContext, WhoopDatabase::class.java, DB_NAME)
+        /** v16 -> v17: additive, nullable lineage columns. Old rows stay null and fail closed. */
+        internal val PROVENANCE_MIGRATION_SQL: List<String> = listOf(
+            "ALTER TABLE `hrSample` ADD COLUMN `origin` TEXT",
+            "ALTER TABLE `rrInterval` ADD COLUMN `origin` TEXT",
+            "ALTER TABLE `spo2Sample` ADD COLUMN `origin` TEXT",
+            "ALTER TABLE `respSample` ADD COLUMN `origin` TEXT",
+            "ALTER TABLE `stepSample` ADD COLUMN `origin` TEXT",
+            "ALTER TABLE `gravitySample` ADD COLUMN `origin` TEXT",
+            "ALTER TABLE `event` ADD COLUMN `origin` TEXT",
+            "ALTER TABLE `sleepStateSample` ADD COLUMN `origin` TEXT",
+            "ALTER TABLE `dailyMetric` ADD COLUMN `restingHrOrigin` TEXT",
+            "ALTER TABLE `dailyMetric` ADD COLUMN `avgHrvOrigin` TEXT",
+            "ALTER TABLE `dailyMetric` ADD COLUMN `spo2PctOrigin` TEXT",
+            "ALTER TABLE `dailyMetric` ADD COLUMN `respRateBpmOrigin` TEXT",
+            "ALTER TABLE `dailyMetric` ADD COLUMN `stepsOrigin` TEXT",
+            "ALTER TABLE `dailyMetric` ADD COLUMN `activeKcalEstOrigin` TEXT",
+            "ALTER TABLE `sleepSession` ADD COLUMN `origin` TEXT",
+        )
+        internal val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (stmt in PROVENANCE_MIGRATION_SQL) db.execSQL(stmt)
+            }
+        }
+
+        private fun build(appContext: Context): WhoopDatabase {
+            // Reconcile a crash-interrupted whole-file restore before Room can open, migrate,
+            // or create this database. Recovery uses raw SQLite/file APIs and fails closed.
+            DataBackup.recoverInterruptedImportBeforeOpen(appContext.getDatabasePath(DB_NAME)) { pending ->
+                BackupSettingsBridge.apply(appContext, pending.readText(Charsets.UTF_8))
+            }
+            return Room.databaseBuilder(appContext, WhoopDatabase::class.java, DB_NAME)
                 // #1014: replace ONLY the corruption handling of the default open-helper. The
                 // platform default silently DELETES a corrupt database file (non-resendable strap
                 // history gone without a trace); this factory logs + preserves the file instead.
@@ -440,8 +581,9 @@ abstract class WhoopDatabase : RoomDatabase() {
                     MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5,
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
                     MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
-                    MIGRATION_14_15, MIGRATION_15_16,
+                    MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
                 )
                 .build()
+        }
     }
 }

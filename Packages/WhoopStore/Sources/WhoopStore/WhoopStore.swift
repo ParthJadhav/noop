@@ -122,10 +122,10 @@ public actor WhoopStore {
 
     // MARK: - Maintenance
 
-    /// Fully checkpoint the WAL into the main database file and truncate the -wal file.
-    /// Used before a file-level backup so the single `whoop.sqlite` carries all committed data
-    /// (the -wal/-shm siblings can then be ignored). Runs outside a transaction — `wal_checkpoint`
-    /// must. Best-effort: throws on a hard SQLite error so callers can fall back to a plain copy.
+    /// Attempt to checkpoint all WAL frames into the main database file and truncate the -wal file.
+    /// A reader may pin an older snapshot; in that case SQLite returns a busy flag and this throws.
+    /// Runs outside a transaction because `wal_checkpoint` must. File-level backups should use
+    /// SQLite's online-backup API for correctness, with this checkpoint only as WAL maintenance.
     public func checkpointWAL() async throws {
         try checkpointWALImpl()
     }
@@ -134,9 +134,16 @@ public actor WhoopStore {
     /// syncRead/syncWrite pattern). Runs on the actor's executor, off the main thread.
     private func checkpointWALImpl() throws {
         try dbWriter.writeWithoutTransaction { db in
-            try db.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
+            // The pragma returns a row even when SQLite could not finish because a reader pins an
+            // older WAL snapshot. Treat that busy flag as failure; executing the pragma alone is
+            // not proof that the main file contains every committed frame.
+            guard let busy = try Int.fetchOne(db, sql: "PRAGMA wal_checkpoint(TRUNCATE)"), busy == 0 else {
+                throw WALCheckpointIncomplete()
+            }
         }
     }
+
+    private struct WALCheckpointIncomplete: Error {}
 
     /// Permanently delete every recorded sample/derived row for one device across all `deviceId`-keyed
     /// tables (16+ `DELETE FROM <table> WHERE deviceId = ?` in one GRDB transaction). Wraps the

@@ -4,6 +4,13 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 
+/** Persisted acquisition lineage. Unrecognized or absent lineage is never exportable. */
+object DataOrigin {
+    const val LOCAL_SENSOR = "LOCAL_SENSOR"
+    const val IMPORTED = "IMPORTED"
+    const val UNKNOWN = "UNKNOWN"
+}
+
 /*
  * Room entities mirroring the verified GRDB schema in
  * Packages/WhoopStore/Sources/WhoopStore/Database.swift (+ MetricsCache.swift).
@@ -47,6 +54,8 @@ data class HrSample(
     val bpm: Int,
     // v5: per-row upload flag; unused locally, kept for schema parity. Defaults to 0.
     val synced: Int = 0,
+    /** Acquisition lineage. Null on pre-migration rows is intentionally ineligible for export. */
+    val origin: String? = null,
 )
 
 /**
@@ -89,6 +98,7 @@ data class RrInterval(
     val ts: Long,
     val rrMs: Int,
     val synced: Int = 0,
+    val origin: String? = null,
 )
 
 /**
@@ -103,6 +113,7 @@ data class EventRow(
     val kind: String,
     val payloadJSON: String,
     val synced: Int = 0,
+    val origin: String? = null,
 )
 
 /**
@@ -128,6 +139,7 @@ data class Spo2Sample(
     val red: Int,
     val ir: Int,
     val synced: Int = 0,
+    val origin: String? = null,
 )
 
 /** Skin-temperature raw-ADC sample (type-47). Swift `skinTempSample` (v3). PK (deviceId, ts). */
@@ -160,6 +172,7 @@ data class StepSample(
     // absent class stays absent, never a fabricated 0/"still".
     val activityClass: Int? = null,
     val synced: Int = 0,
+    val origin: String? = null,
 )
 
 /**
@@ -175,6 +188,7 @@ data class SleepStateSampleEntity(
     val deviceId: String,
     val ts: Long,
     val state: Int,   // 0 wake / 1 still / 2 asleep / 3 up (band's own high-nibble code)
+    val origin: String? = null,
 )
 
 /** Respiration raw-ADC sample (type-47). Swift `respSample` (v3). PK (deviceId, ts). */
@@ -184,6 +198,7 @@ data class RespSample(
     val ts: Long,
     val raw: Int,
     val synced: Int = 0,
+    val origin: String? = null,
 )
 
 /** Gravity vector sample (type-47, unit "g"). Swift `gravitySample` (v3). PK (deviceId, ts). */
@@ -195,6 +210,7 @@ data class GravitySample(
     val y: Double,
     val z: Double,
     val synced: Int = 0,
+    val origin: String? = null,
 )
 
 /**
@@ -230,6 +246,23 @@ data class DailyMetric(
     // by AnalyticsEngine (Keytel active + Harris–Benedict BMR). Null when the day has no scored HR
     // window. NOT cloud/clinical parity, a heart-rate estimate. (#78)
     val activeKcalEst: Double? = null,
+    // Per-field lineage for Health Connect writeback. Null means unknown/legacy and fails closed.
+    val restingHrOrigin: String? = null,
+    val avgHrvOrigin: String? = null,
+    val spo2PctOrigin: String? = null,
+    val respRateBpmOrigin: String? = null,
+    val stepsOrigin: String? = null,
+    val activeKcalEstOrigin: String? = null,
+)
+
+/** Stamps only populated exported fields at an import boundary; null values remain unknown/absent. */
+fun DailyMetric.withFieldOrigin(origin: String): DailyMetric = copy(
+    restingHrOrigin = if (restingHr != null) origin else null,
+    avgHrvOrigin = if (avgHrv != null) origin else null,
+    spo2PctOrigin = if (spo2Pct != null) origin else null,
+    respRateBpmOrigin = if (respRateBpm != null) origin else null,
+    stepsOrigin = if (steps != null) origin else null,
+    activeKcalEstOrigin = if (activeKcalEst != null) origin else null,
 )
 
 /**
@@ -272,6 +305,8 @@ data class SleepSession(
     // through the targeted DAO methods (not the @Upsert path, which never names them and so preserves them).
     val motionJSON: String? = null,
     val sleepStateJSON: String? = null,
+    /** Session source lineage. Legacy/unknown rows remain ineligible for Health Connect writeback. */
+    val origin: String? = null,
 ) {
     /** The bed (onset) time to DISPLAY / sort / re-stage by: the user's hand-set onset when edited,
      *  else the immutable detected [startTs]. Mirrors Swift `CachedSleepSession.effectiveStartTs`. */
@@ -300,6 +335,8 @@ data class SleepSession(
         const val NAP_MAX_HOURS: Double = 3.0
     }
 }
+
+fun SleepSession.withOrigin(origin: String): SleepSession = copy(origin = origin)
 
 /**
  * Generic long-format metric store. Swift `metricSeries` (v9).

@@ -30,12 +30,22 @@ public struct DeviceRegistryStore: Sendable {
     }
 
     public func add(_ d: PairedDevice) throws {
-        try dbQueue.write { db in try Self.upsert(db, d) }
+        try dbQueue.write { db in
+            if Self.isWhoopBLE(d), let peripheralId = d.peripheralId {
+                try Self.requireUniqueWhoopPeripheralId(db, peripheralId: peripheralId, excluding: d.id)
+            }
+            try Self.upsert(db, d)
+        }
     }
 
     /// I1: promoting one device demotes whatever was active, atomically (single write transaction).
     public func setActive(_ id: String) throws {
         try dbQueue.write { db in
+            let exists = try Int.fetchOne(db, sql: "SELECT 1 FROM pairedDevice WHERE id = ?", arguments: [id])
+            guard exists == 1 else {
+                throw NSError(domain: "WhoopStore.DeviceRegistry", code: 3,
+                              userInfo: [NSLocalizedDescriptionKey: "The selected device is not registered."])
+            }
             try db.execute(sql: "UPDATE pairedDevice SET status = 'paired' WHERE status = 'active'")
             try db.execute(sql: "UPDATE pairedDevice SET status = 'active', lastSeenAt = ? WHERE id = ?",
                            arguments: [Int(Date().timeIntervalSince1970), id])
@@ -58,6 +68,17 @@ public struct DeviceRegistryStore: Sendable {
     /// CBPeripheral.identifier.uuidString on iOS/Mac; passing nil un-adopts it.
     public func setPeripheralId(_ id: String, peripheralId: String?) throws {
         try dbQueue.write { db in
+            if let peripheralId {
+                let target = try Row.fetchOne(db,
+                    sql: "SELECT sourceKind, brand FROM pairedDevice WHERE id = ?", arguments: [id])
+                guard let target,
+                      (target["sourceKind"] as String) == SourceKind.liveBLE.rawValue,
+                      (target["brand"] as String).caseInsensitiveCompare("WHOOP") == .orderedSame else {
+                    throw NSError(domain: "WhoopStore.DeviceRegistry", code: 2,
+                                  userInfo: [NSLocalizedDescriptionKey: "Only a registered WHOOP can own a strap UUID."])
+                }
+                try Self.requireUniqueWhoopPeripheralId(db, peripheralId: peripheralId, excluding: id)
+            }
             try db.execute(sql: "UPDATE pairedDevice SET peripheralId = ? WHERE id = ?",
                            arguments: [peripheralId, id])
         }
@@ -67,31 +88,114 @@ public struct DeviceRegistryStore: Sendable {
     /// connected CBPeripheral back to its `PairedDevice` so multiple straps stay distinct.
     public func device(forPeripheralId peripheralId: String) throws -> PairedDevice? {
         try dbQueue.read { db in
-            try Row.fetchOne(db, sql: "SELECT * FROM pairedDevice WHERE peripheralId = ? LIMIT 1",
-                             arguments: [peripheralId]).map(Self.decode)
+            let matches = try Row.fetchAll(db, sql: "SELECT * FROM pairedDevice WHERE lower(peripheralId) = lower(?)",
+                                           arguments: [peripheralId]).map(Self.decode)
+            // A peripheral UUID is an ownership key only when exactly one WHOOP row owns it.
+            // Returning LIMIT 1 here made stale/duplicate registry rows silently steal samples.
+            let whoops = matches.filter {
+                $0.sourceKind == .liveBLE
+                    && $0.brand.caseInsensitiveCompare("WHOOP") == .orderedSame
+                    && $0.status != .archived
+            }
+            return whoops.count == 1 ? whoops[0] : nil
         }
     }
 
-    /// Every table whose rows are keyed by `deviceId` (the per-device sample/derived tables). This is
-    /// the authoritative list `deleteAllData` clears — kept in sync with the `deviceId`-keyed tables in
-    /// `Database.swift`. The `pairedDevice` registry row itself is NOT here (a delete-data operation
-    /// empties the device's recordings; archiving/removing the registry entry is a separate op).
-    static let deviceScopedTables = [
-        "hrSample", "rrInterval", "spo2Sample", "skinTempSample", "respSample", "gravitySample",
-        "stepSample", "ppgHrSample", "event", "battery", "dailyMetric", "sleepSession",
-        "journal", "workout", "appleDaily", "metricSeries", "dayOwnership",
-    ]
+    /// Resolve the BLE writer for a physical WHOOP. A physical mapping takes priority over a selected
+    /// WHOOP ID. An existing but archived or ambiguous mapping fails closed; it must not fall through to
+    /// a different active strap. Without a physical mapping, the selected WHOOP is accepted, then a sole
+    /// non-archived WHOOP is a safe legacy fallback. Apple Health and generic BLE rows are never writers.
+    public func whoopWriterDeviceId(peripheralId: String?, preferredDeviceId: String? = nil) throws -> String? {
+        let rows = try all()
+        let whoops = rows.filter {
+            $0.sourceKind == .liveBLE && $0.brand.caseInsensitiveCompare("WHOOP") == .orderedSame
+        }
+
+        if let peripheralId {
+            let physicalMatches = whoops.filter {
+                $0.peripheralId?.caseInsensitiveCompare(peripheralId) == .orderedSame
+            }
+            if !physicalMatches.isEmpty {
+                let usable = physicalMatches.filter { $0.status != .archived }
+                return usable.count == 1 ? usable[0].id : nil
+            }
+        }
+
+        if let preferredDeviceId,
+           let preferred = whoops.first(where: { $0.id == preferredDeviceId && $0.status != .archived }) {
+            if let peripheralId, let registeredPeripheralId = preferred.peripheralId,
+               registeredPeripheralId.caseInsensitiveCompare(peripheralId) != .orderedSame {
+                return nil
+            }
+            return preferred.id
+        }
+
+        let usable = whoops.filter { $0.status != .archived }
+        guard usable.count == 1 else { return nil }
+        if let peripheralId, let registeredPeripheralId = usable[0].peripheralId,
+           registeredPeripheralId.caseInsensitiveCompare(peripheralId) != .orderedSame {
+            return nil
+        }
+        return usable[0].id
+    }
+
+    public func activeWhoopDeviceId() throws -> String? {
+        try dbQueue.read { db in
+            let rows = try Row.fetchAll(db, sql: "SELECT * FROM pairedDevice WHERE status = 'active'")
+                .map(Self.decode)
+                .filter { $0.sourceKind == .liveBLE && $0.brand.caseInsensitiveCompare("WHOOP") == .orderedSame }
+            return rows.count == 1 ? rows[0].id : nil
+        }
+    }
 
     /// Permanently delete every recorded sample/derived row belonging to one device, across all
-    /// `deviceId`-keyed tables, in a single transaction (all-or-nothing). The `pairedDevice` registry
-    /// row is left intact — the caller archives/removes that separately. Tables are deleted defensively
-    /// with `DELETE FROM <table> WHERE deviceId = ?`; a missing table would throw, but every table here
-    /// is created unconditionally by the migrator, so the set is stable.
+    /// `deviceId`-keyed tables, in a single transaction (all-or-nothing). Discovering the tables from
+    /// their schema keeps new device-scoped tables from silently escaping this deletion path. The
+    /// `pairedDevice` registry row itself is keyed by `id`, not `deviceId`, so it remains intact; the
+    /// caller archives/removes that separately.
     public func deleteAllData(deviceId: String) throws {
         try dbQueue.write { db in
-            for table in Self.deviceScopedTables {
-                try db.execute(sql: "DELETE FROM \(table) WHERE deviceId = ?", arguments: [deviceId])
-            }
+            try db.execute(sql: """
+                CREATE TABLE IF NOT EXISTS noopMaintenanceMarker (
+                    key TEXT PRIMARY KEY NOT NULL,
+                    value TEXT NOT NULL
+                )
+                """)
+            try db.execute(sql: """
+                INSERT INTO noopMaintenanceMarker (key, value)
+                VALUES ('deviceDeletionCanonicalRebuild', '1')
+                ON CONFLICT(key) DO UPDATE SET value = CAST(noopMaintenanceMarker.value AS INTEGER) + 1
+                """)
+            try db.execute(sql: """
+                CREATE TABLE IF NOT EXISTS deviceDeletionArchiveTombstone (
+                    deviceId TEXT PRIMARY KEY NOT NULL
+                )
+                """)
+            try Self.deleteDeviceRows(db, deviceId: deviceId)
+
+            // IntelligenceEngine's per-source computed rows use `<source id>-noop`. Purge that
+            // sibling too, unless it is also a real registered device id; in that collision case its
+            // rows cannot be attributed safely and deleting them could erase another strap's history.
+            let computedId = deviceId + "-noop"
+            let registered = try Int.fetchOne(db, sql: "SELECT 1 FROM pairedDevice WHERE id = ? LIMIT 1",
+                                              arguments: [computedId]) == 1
+            if !registered { try Self.deleteDeviceRows(db, deviceId: computedId) }
+            // Insert after the generic row purges because the tombstone itself is keyed by deviceId.
+            try db.execute(sql: "INSERT OR IGNORE INTO deviceDeletionArchiveTombstone (deviceId) VALUES (?)",
+                           arguments: [deviceId])
+        }
+    }
+
+    private static func deleteDeviceRows(_ db: Database, deviceId: String) throws {
+        let tables = try String.fetchAll(db, sql: """
+            SELECT name FROM sqlite_master
+            WHERE type = 'table' AND name NOT LIKE 'sqlite_%'
+            ORDER BY name
+            """)
+        for table in tables {
+            guard try db.columns(in: table).contains(where: { $0.name == "deviceId" }) else { continue }
+            let quotedTable = "\"\(table.replacingOccurrences(of: "\"", with: "\"\""))\""
+            try db.execute(sql: "DELETE FROM \(quotedTable) WHERE deviceId = ?", arguments: [deviceId])
         }
     }
 
@@ -135,5 +239,26 @@ public struct DeviceRegistryStore: Sendable {
                             sourceKind: SourceKind(rawValue: row["sourceKind"]) ?? .liveBLE,
                             capabilities: Set(caps), status: DeviceStatus(rawValue: row["status"]) ?? .paired,
                             addedAt: row["addedAt"], lastSeenAt: row["lastSeenAt"])
+    }
+
+    private static func isWhoopBLE(_ device: PairedDevice) -> Bool {
+        device.sourceKind == .liveBLE && device.brand.caseInsensitiveCompare("WHOOP") == .orderedSame
+    }
+
+    /// A physical WHOOP UUID is a unique data-ownership key. Enforce that invariant in the same
+    /// transaction as inserts/adoption so a second registry row cannot make writes ambiguous.
+    private static func requireUniqueWhoopPeripheralId(_ db: Database,
+                                                        peripheralId: String,
+                                                        excluding id: String) throws {
+        let duplicate = try Row.fetchOne(db, sql: """
+            SELECT id FROM pairedDevice
+            WHERE lower(peripheralId) = lower(?) AND id != ?
+              AND sourceKind = 'liveBLE' AND lower(brand) = 'whoop'
+            LIMIT 1
+            """, arguments: [peripheralId, id])
+        guard duplicate == nil else {
+            throw NSError(domain: "WhoopStore.DeviceRegistry", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "This WHOOP strap is already registered."])
+        }
     }
 }

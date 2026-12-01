@@ -48,7 +48,7 @@ import java.util.concurrent.ConcurrentHashMap
 class FtmsSource(
     context: Context,
     /** Push the machine's live HR (bpm) into whatever the UI / recorder observe. Called on the main looper. */
-    private val liveSink: (hr: Int) -> Unit,
+    private val liveSink: (hr: Int, timestampMillis: Long) -> Unit,
     /** Push the machine's latest decoded reading into the in-exercise UI. Called on the main looper. */
     private val readingSink: (FitnessMachine.Reading) -> Unit = {},
     /** Fired with the machine's battery percent (0–100) when read off 0x2A19. */
@@ -303,6 +303,7 @@ class FtmsSource(
     private fun handleMachine(uuid: UUID, data: ByteArray) = guarded("machine-parse") {
         val kind = MACHINE_CHARS.firstOrNull { it.first == uuid }?.second ?: return@guarded
         val reading = FitnessMachine.decode(kind.uuid16, data) ?: return@guarded
+        val timestampMillis = System.currentTimeMillis()
         if (!loggedFirstReading) {
             loggedFirstReading = true
             log("FTMS: receiving ${reading.kind.displayName} data — first reading" +
@@ -312,7 +313,7 @@ class FtmsSource(
             guarded("reading-sink") {
                 _latest.value = reading
                 readingSink(reading)
-                reading.heartRate?.takeIf { it in 30..220 }?.let { liveSink(it) }
+                reading.heartRate?.takeIf { it in 30..220 }?.let { liveSink(it, timestampMillis) }
             }
         }
     }

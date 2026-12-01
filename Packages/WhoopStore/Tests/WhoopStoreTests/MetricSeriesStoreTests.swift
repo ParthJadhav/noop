@@ -109,6 +109,84 @@ final class MetricSeriesStoreTests: XCTestCase {
         XCTAssertEqual(keys, ["steps"])
     }
 
+    func testPurgeComputedOutputsPreservesImportedAndUserEditedRows() async throws {
+        let store = try await WhoopStore.inMemory()
+        let computed = "my-whoop-noop"
+        try await store.upsertDailyMetrics([
+            DailyMetric(day: "2026-06-01", totalSleepMin: 420, efficiency: 0.9, deepMin: nil,
+                        remMin: nil, lightMin: nil, disturbances: nil, restingHr: 50,
+                        avgHrv: 60, recovery: 80, strain: 30, exerciseCount: nil),
+        ], deviceId: computed)
+        try await store.upsertDailyMetrics([
+            DailyMetric(day: "2026-06-01", totalSleepMin: nil, efficiency: nil, deepMin: nil,
+                        remMin: nil, lightMin: nil, disturbances: nil, restingHr: 55,
+                        avgHrv: 45, recovery: nil, strain: nil, exerciseCount: nil),
+        ], deviceId: "my-whoop")
+        try await store.upsertMetricSeries([
+            MetricPoint(day: "2026-06-01", key: "sleep_performance", value: 80),
+            MetricPoint(day: "2026-06-01", key: "fitness_age", value: 42),
+            MetricPoint(day: "2026-06-01", key: "vo2max_est", value: 48),
+            MetricPoint(day: "2026-06-01", key: "vitality", value: 75),
+            MetricPoint(day: "2026-06-01", key: "body_age", value: 39),
+            MetricPoint(day: "2026-06-01", key: "steps_est", value: 8000),
+            MetricPoint(day: "2026-06-01", key: "hydration_ml", value: 500),
+        ], deviceId: computed)
+        try await store.upsertSleepSessions([
+            CachedSleepSession(startTs: 1_000, endTs: 5_000, efficiency: 0.9, restingHr: 50,
+                               avgHrv: 60, stagesJSON: nil),
+            CachedSleepSession(startTs: 7_000, endTs: 9_000, efficiency: 0.8, restingHr: 52,
+                               avgHrv: 55, stagesJSON: nil, userEdited: true),
+        ], deviceId: computed)
+        try await store.upsertWorkouts([
+            WorkoutRow(startTs: 1_000, endTs: 2_000, sport: "detected", source: "detected",
+                       durationS: 1_000, energyKcal: 100, avgHr: 120, maxHr: 140, strain: 20,
+                       distanceM: nil, zonesJSON: nil, notes: nil),
+            WorkoutRow(startTs: 3_000, endTs: 4_000, sport: "run", source: "manual",
+                       durationS: 1_000, energyKcal: 100, avgHr: 120, maxHr: 140, strain: 20,
+                       distanceM: nil, zonesJSON: nil, notes: nil),
+        ], deviceId: computed)
+
+        try await store.purgeComputedOutputsForRebuild(deviceId: computed)
+
+        let computedDays = try await store.dailyMetrics(deviceId: computed, from: "2026-01-01", to: "2026-12-31")
+        let importedDays = try await store.dailyMetrics(deviceId: "my-whoop", from: "2026-01-01", to: "2026-12-31")
+        let computedRest = try await store.metricSeries(deviceId: computed, key: "sleep_performance",
+                                                        from: "2026-01-01", to: "2026-12-31")
+        let remainingComputedKeys = try await store.metricKeys(deviceId: computed)
+        let customSeries = try await store.metricSeries(deviceId: computed, key: "hydration_ml",
+                                                        from: "2026-01-01", to: "2026-12-31")
+        XCTAssertTrue(computedDays.isEmpty)
+        XCTAssertEqual(importedDays.count, 1)
+        XCTAssertTrue(computedRest.isEmpty)
+        XCTAssertEqual(remainingComputedKeys, ["hydration_ml"])
+        XCTAssertEqual(customSeries.count, 1)
+        let sessions = try await store.sleepSessions(deviceId: computed, from: 0, to: 10_000, limit: 10)
+        XCTAssertEqual(sessions.map(\.startTs), [7_000], "user-edited sessions survive the rebuild purge")
+        let workouts = try await store.workouts(deviceId: computed, from: 0, to: 10_000, limit: 10)
+        XCTAssertEqual(workouts.map(\.source), ["manual"], "manual workouts survive the rebuild purge")
+    }
+
+    func testDeviceDeletionCommitsDurableRebuildMarkerAtomically() async throws {
+        let store = try await WhoopStore.inMemory()
+        try await store.deleteAllData(deviceId: "my-whoop")
+        let firstGeneration = try await store.deviceDeletionRebuildGeneration()
+        XCTAssertNotNil(firstGeneration)
+        let archiveOwnersAfterDelete = try await store.pendingDeviceDeletionArchiveOwners()
+        XCTAssertEqual(archiveOwnersAfterDelete, ["my-whoop"])
+        try await store.deleteAllData(deviceId: "my-whoop")
+        let secondGeneration = try await store.deviceDeletionRebuildGeneration()
+        XCTAssertGreaterThan(secondGeneration ?? 0, firstGeneration ?? 0)
+        try await store.completeDeviceDeletionRebuild(generation: firstGeneration!)
+        let stillPendingGeneration = try await store.deviceDeletionRebuildGeneration()
+        XCTAssertEqual(stillPendingGeneration, secondGeneration)
+        try await store.completeDeviceDeletionRebuild(generation: secondGeneration!)
+        let clearedGeneration = try await store.deviceDeletionRebuildGeneration()
+        XCTAssertNil(clearedGeneration)
+        try await store.completeDeviceDeletionArchivePurge(deviceId: "my-whoop")
+        let archiveOwnersAfterPurge = try await store.pendingDeviceDeletionArchiveOwners()
+        XCTAssertTrue(archiveOwnersAfterPurge.isEmpty)
+    }
+
     // MARK: - distinct metricKeys (sorted)
 
     func testMetricKeysDistinctAndSorted() async throws {

@@ -52,6 +52,19 @@ class BackupSettingsCodecTest {
         assertEquals(values.size, back.size)
     }
 
+    @Test fun unsupportedDisplayPreferenceValuesAreDropped() {
+        val invalid = mapOf(
+            "profile.sex" to "unknown",
+            "units.system" to "moon",
+            "units.temperature" to "kelvin",
+            "effort.scale" to "42",
+        )
+        assertNull(BackupSettingsCodec.encode(invalid))
+        assertTrue(BackupSettingsCodec.decode(
+            """{"profile.sex":"unknown","units.system":"moon","units.temperature":"kelvin","effort.scale":"42"}"""
+        ).isEmpty())
+    }
+
     @Test fun crossPlatformShapedJsonDecodes() {
         // What the Apple exporter writes (JSONSerialization, sorted keys, integral doubles possible).
         val appleJson = """{"profile.age":34.0,"profile.hrMax":191,"profile.sex":"male","profile.weightKg":80,"units.system":"metric"}"""

@@ -6,6 +6,7 @@ import com.noop.ble.SourceCoordinator
 import com.noop.ble.WhoopBleClient
 import com.noop.ble.WhoopModel
 import com.noop.data.DeviceRegistry
+import com.noop.data.DeviceStatus
 import com.noop.data.WhoopDatabase
 import com.noop.data.WhoopRepository
 import com.noop.ui.NoopPrefs
@@ -33,6 +34,10 @@ class NoopApplication : Application() {
         CrashCapture.install(this)
         // Load the runtime French dictionary (no-op unless the device language is French).
         com.noop.i18n.Fr.load(this)
+        // Previous versions promised to exclude imported values from Health Connect writeback, but
+        // their cache did not retain enough provenance to uphold that promise. Require fresh opt-in
+        // after the Data Sources disclosure explains the current scope.
+        NoopPrefs.reconcileHcWritebackConsent(this)
     }
 
     /** Process-wide Room-backed store. One instance shared by the UI and the background service. */
@@ -53,6 +58,35 @@ class NoopApplication : Application() {
         runCatching { runBlocking { deviceRegistry.activeDeviceId() } }
             .onFailure { Log.w("NoopApplication", "activeDeviceId resolve failed; using fallback", it) }
             .getOrNull() ?: WhoopBleClient.DEFAULT_DEVICE_ID
+    }
+
+    /** Fail-closed guard for restoring the persisted WHOOP address after boot or process death. The
+     *  legacy fallback is allowed only when there is no registry yet, or when the sole registry row is
+     *  the seeded `my-whoop` and it has not learned a peripheral id. Once the registry identifies a
+     *  different active source, or multiple straps make the legacy address ambiguous, never reconnect
+     *  that saved WHOOP under the active source's device id. */
+    suspend fun canRestoreSavedWhoop(address: String): Boolean = try {
+        val devices = deviceRegistry.all()
+        val active = devices.filter { it.status == DeviceStatus.active.name }
+        when {
+            devices.isEmpty() -> true // Pre-registry legacy install: the only historical source was WHOOP.
+            active.size != 1 -> false
+            else -> {
+                val device = active.single()
+                if (!SourceCoordinator.isWhoop(device)) {
+                    false
+                } else if (device.peripheralId != null) {
+                    device.peripheralId.equals(address, ignoreCase = true)
+                } else {
+                    device.id == WhoopBleClient.DEFAULT_DEVICE_ID && devices.size == 1
+                }
+            }
+        }
+    } catch (error: kotlinx.coroutines.CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.w("NoopApplication", "Saved WHOOP reconnect blocked because active source could not be verified", error)
+        false
     }
 
     /** Process-wide BLE client. Owns the GATT connection and outlives any single Activity/ViewModel. */
@@ -86,13 +120,16 @@ class NoopApplication : Application() {
             context = applicationContext,
             registry = deviceRegistry,
             repository = repository,
-            liveSink = { hr, rr -> ble.publishExternalLiveHr(hr, rr) },
+            liveSink = { event -> ble.publishExternalLiveHr(event.bpm, event.rr, event.deviceId, event.timestampMillis) },
             // #74: reconnect on the PERSISTED family, not the WhoopModel.WHOOP4 default - otherwise a
             // 5/MG WHOOP->WHOOP switch rescans the wrong service and misses the 5/MG direct-bond fast
             // path (status=133 on an OS-bonded strap). Mirrors macOS AppModel.scan() reading the persisted
             // "selectedWhoopModel". Same-strap switches now adopt in place (no reconnect) via the
             // coordinator, so this only fires for a genuinely different WHOOP.
-            startWhoop = { ble.connect(persistedWhoopModel()) },
+            startWhoop = {
+                NoopPrefs.setUserDisconnected(applicationContext, false)
+                ble.connect(persistedWhoopModel())
+            },
             stopWhoop = { ble.disconnect() },
             // Multi-WHOOP (MW-2/MW-3): pin the connection to the active WHOOP's persisted address and
             // re-attribute live samples to it on a WHOOP→WHOOP switch. Both inert on the single-WHOOP
@@ -104,6 +141,7 @@ class NoopApplication : Application() {
             straplog = { ble.externalLog(it) },
             // A generic strap's standard battery (0x180F) → the same live battery field the WHOOP uses.
             batterySink = { pct -> ble.publishExternalBattery(pct) },
+            canRunNonWhoop = { NoopPrefs.currentTermsAccepted(applicationContext) },
         )
     }
 

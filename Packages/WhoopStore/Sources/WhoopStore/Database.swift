@@ -446,6 +446,28 @@ extension WhoopStore {
                 t.primaryKey(["deviceId", "startTs"])
             }
         }
+        // v23: field-level HealthKit export provenance. NULL deliberately means unknown/legacy and
+        // is never exportable. Recomputed rows can opt in each field independently.
+        migrator.registerMigration("v23-health-export-provenance") { db in
+            try db.alter(table: "dailyMetric") { t in
+                t.add(column: "bleRestingHr", .boolean)
+                t.add(column: "bleSpo2Pct", .boolean)
+                t.add(column: "bleRespRateBpm", .boolean)
+            }
+        }
+        // v24: explicit per-sample origin evidence. Legacy rows receive no evidence, so a BLE-looking
+        // device id or imported raw rows cannot acquire BLE provenance retroactively.
+        migrator.registerMigration("v24-ble-sample-evidence") { db in
+            try db.create(table: "bleSampleEvidence") { t in
+                t.column("deviceId", .text).notNull()
+                t.column("ts", .integer).notNull()
+                t.column("stream", .text).notNull()
+                t.column("payloadKey", .text).notNull()
+                t.primaryKey(["deviceId", "ts", "stream", "payloadKey"])
+            }
+            try db.create(index: "bleSampleEvidence_window", on: "bleSampleEvidence",
+                           columns: ["deviceId", "stream", "ts"])
+        }
         return migrator
     }
 }

@@ -78,7 +78,7 @@ public enum BackupSettings {
         for (canonical, kind) in whitelist {
             guard let storageKey = appleDefaultsKey[canonical],
                   let raw = defaults.object(forKey: storageKey),
-                  let coerced = coerce(raw, to: kind) else { continue }
+                  let coerced = coerce(raw, key: canonical, to: kind) else { continue }
             out[canonical] = coerced
         }
         return out
@@ -91,7 +91,7 @@ public enum BackupSettings {
     public static func apply(_ values: [String: Any], to defaults: UserDefaults) {
         for (canonical, kind) in whitelist {
             guard let raw = values[canonical],
-                  let coerced = coerce(raw, to: kind),
+                  let coerced = coerce(raw, key: canonical, to: kind),
                   let storageKey = appleDefaultsKey[canonical] else { continue }
             defaults.set(coerced, forKey: storageKey)
         }
@@ -106,7 +106,7 @@ public enum BackupSettings {
     public static func encode(_ values: [String: Any]) -> Data? {
         var filtered: [String: Any] = [:]
         for (key, kind) in whitelist {
-            guard let raw = values[key], let coerced = coerce(raw, to: kind) else { continue }
+            guard let raw = values[key], let coerced = coerce(raw, key: key, to: kind) else { continue }
             filtered[key] = coerced
         }
         guard !filtered.isEmpty else { return nil }
@@ -120,7 +120,7 @@ public enum BackupSettings {
         guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [:] }
         var out: [String: Any] = [:]
         for (key, kind) in whitelist {
-            guard let raw = obj[key], let coerced = coerce(raw, to: kind) else { continue }
+            guard let raw = obj[key], let coerced = coerce(raw, key: key, to: kind) else { continue }
             out[key] = coerced
         }
         return out
@@ -131,10 +131,20 @@ public enum BackupSettings {
     /// Coerce a JSON-decoded (or caller-supplied) value to the whitelist's declared kind, or nil if
     /// it can't represent one. JSON booleans arrive as `NSNumber` too, so they are explicitly refused
     /// for numeric kinds — `true` must never become age 1.
-    private static func coerce(_ value: Any, to kind: Kind) -> Any? {
+    private static func coerce(_ value: Any, key: String, to kind: Kind) -> Any? {
         switch kind {
         case .string:
-            return value as? String
+            guard let string = value as? String else { return nil }
+            let allowed: Set<String>?
+            switch key {
+            case "profile.sex": allowed = ["male", "female", "nonbinary"]
+            case "units.system": allowed = ["metric", "imperial"]
+            case "units.temperature": allowed = ["", "celsius", "fahrenheit"]
+            case "effort.scale": allowed = ["hundred", "whoop"]
+            default: allowed = nil
+            }
+            if let allowed, !allowed.contains(string) { return nil }
+            return string
         case .int:
             guard let n = value as? NSNumber, !isBoolean(n) else { return nil }
             return n.intValue

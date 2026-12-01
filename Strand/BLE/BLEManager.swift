@@ -471,6 +471,19 @@ public final class BLEManager: NSObject, ObservableObject {
     public let state: LiveState
     private let router: FrameRouter
     private var collector: Collector?
+    /// Keep one collector per registry identity so buffered HR/frames keep the source they were
+    /// received under when the active WHOOP changes and later changes back.
+    private var collectorsByDeviceId: [String: Collector] = [:]
+    private var activeDevicePeripheralId: String?
+    private var whoopOwnerCache: [String: String] = [:]
+    private var whoopStore: WhoopStore?
+    private var isBootstrappingStore = false
+    private var lastUnresolvedWhoopOwnerLogAt: Date?
+    /// Standard HR/RR can arrive before the async SQLite bootstrap completes (notably on
+    /// CoreBluetooth state restoration). Keep a short bounded buffer so startup does not silently
+    /// discard the only continuous biometric stream while the store is opening.
+    private var pendingStandardHR: [(peripheralId: String?, hr: Int, rr: [Int], ts: Int)] = []
+    private static let pendingStandardHRLimit = 512
 
     // MARK: Upload / server sync — REMOVED for Strand (standalone, fully on-device).
 
@@ -613,8 +626,15 @@ public final class BLEManager: NSObject, ObservableObject {
     private var rawCaptureInFlight = false
     /// Ordered queue of frames awaiting drain through the serial Backfiller task.
     private var backfillFrameQueue: [[UInt8]] = []
+    private var backfillGeneration: UInt64 = 0
+    private var backfillPeripheralUUID: UUID?
     /// True while the drain task is running (prevents a second drain task from launching).
-    private var backfillDraining = false
+    /// Identifies the sole drain task allowed to consume queued historical frames. Invalidation may
+    /// happen while that task is suspended in a database write, so the worker token must survive a
+    /// source change until the old task resumes and relinquishes ownership.
+    private var backfillDrainWorkerID: UUID?
+    private var backfillDrainTask: Task<Void, Never>?
+    private var dataPurgedOwners: Set<String> = []
     /// Keep each main-actor drain slice small enough that SwiftUI can process input/paint between slices.
     private static let backfillDrainBatchSize = 12
 
@@ -629,6 +649,11 @@ public final class BLEManager: NSObject, ObservableObject {
 
     // MARK: CoreBluetooth
     private var central: CBCentralManager!
+    var isCentralManagerInitialized: Bool { central != nil }
+    /// True only after the current Terms version has been accepted. The production initializer leaves
+    /// the central unconstructed until this is true, preventing poweredOn and restoration callbacks from
+    /// starting WHOOP BLE before clickwrap acceptance.
+    private var bluetoothStartupAuthorized = false
     private var peripheral: CBPeripheral?
     /// Multi-WHOOP: when non-nil, the scan/discover path connects ONLY to the peripheral whose
     /// `identifier == preferredPeripheralUUID` and ignores every other discovered WHOOP. When nil
@@ -794,7 +819,26 @@ public final class BLEManager: NSObject, ObservableObject {
         self.collector = nil
         super.init()
         state.lastSyncedAt = UserDefaults.standard.object(forKey: "lastSyncedAt") as? Double
-        // Restore identifier + background-capable central (foundation for M3 state restoration).
+        // CoreBluetooth is constructed only after AppModel has both confirmed current-term acceptance
+        // and resolved the persisted active source. This prevents iOS restoration / poweredOn from
+        // reconnecting WHOOP while a generic source is active, and prevents all radio activity pre-consent.
+        // Strap-as-clock: an incoming EVENT packet kicks a rate-limited catch-up sync.
+        router.onSyncTrigger = { [weak self] in self?.requestSync(.strap) }
+    }
+
+    private static var currentTermsAccepted: Bool {
+        UserDefaults.standard.string(forKey: "noop.acceptedTermsVersion") == Terms.currentVersion
+    }
+
+    /// Construct CoreBluetooth only after the current clickwrap version is persisted.
+    @discardableResult
+    public func startCentralManagerAfterTermsAcceptance() -> Bool {
+        guard Self.currentTermsAccepted else { return false }
+        guard central == nil else {
+            bluetoothStartupAuthorized = true
+            return true
+        }
+        bluetoothStartupAuthorized = true
         #if os(iOS)
         // iOS background state preservation/restoration: the restore identifier is what makes
         // CoreBluetooth relaunch the app into the background and deliver willRestoreState after
@@ -805,16 +849,20 @@ public final class BLEManager: NSObject, ObservableObject {
         // Strand (macOS desktop): no state-restoration identifier (iOS background feature).
         central = CBCentralManager(delegate: self, queue: .main)
         #endif
-        // Strap-as-clock: an incoming EVENT packet kicks a rate-limited catch-up sync.
-        router.onSyncTrigger = { [weak self] in self?.requestSync(.strap) }
-        // #78 hole-4: a paused-for-bond-loop strap gets one bounded salvage attempt per app-foreground.
         installForegroundSalvageProbe()
+        return true
     }
 
     /// Build the WhoopStore + Collector + Backfiller asynchronously. Safe to call multiple
     /// times — bails out early if the collector is already initialised.
     func bootstrapStore() async {
-        guard collector == nil else { return }
+        // MainActor isolation does not make this method single-flight: every await below permits
+        // another poweredOn/restore/retry callback to enter. Claim before the first await so only
+        // one WhoopStore/Collector pair can be created at a time. Failures release the claim, so a
+        // later retry (for example after device unlock) can recover normally.
+        guard collector == nil, !isBootstrappingStore else { return }
+        isBootstrappingStore = true
+        defer { isBootstrappingStore = false }
         // Surface store-open failures instead of swallowing them with `try?` (#222): a silent failure
         // here left `backfiller` nil forever and the only visible symptom was the downstream
         // "store not ready" tick, with no clue why. On iOS a background reconnect that opens the
@@ -835,21 +883,61 @@ public final class BLEManager: NSObject, ObservableObject {
             log("Backfill: bootstrap FAILED opening store — \(ns.domain) code=\(ns.code): \(ns.localizedDescription)")
             return
         }
-        // Route deviceId through the device registry: use the active device's id (migration v15 seeds
-        // a single 'my-whoop' row as active, so this is still "my-whoop" today — zero behaviour change).
-        // Guarded + best-effort: if the registry is empty/unreadable, deviceId stays as it was, so no
-        // crash and no behaviour change. registryWriter is nonisolated/Sendable (the Pool manages
-        // its own concurrency).
-        if let activeId = try? DeviceRegistryStore(dbQueue: store.registryWriter).activeDeviceId(),
-           !activeId.isEmpty {
-            self.deviceId = activeId
+        whoopStore = store
+        // Resolve a WHOOP-only writer. The active registry row may be Apple Health, while a restored
+        // WHOOP peripheral is still delivering data; never install that pseudo-device as a BLE writer.
+        // Prefer a unique physical UUID mapping, then an explicitly active WHOOP, then a sole legacy
+        // WHOOP row. Ambiguous/unowned multi-WHOOP cases fail closed instead of guessing.
+        let registry = DeviceRegistryStore(dbQueue: store.registryWriter)
+        let physicalPeripheralId = (peripheral ?? restoredPeripheral)?.identifier.uuidString
+        do {
+            let activeWhoopId = try registry.activeWhoopDeviceId()
+            guard let whoopId = try registry.whoopWriterDeviceId(
+                peripheralId: physicalPeripheralId,
+                preferredDeviceId: activeWhoopId
+            ), !whoopId.isEmpty else {
+                whoopStore = store
+                log("Backfill: store opened, but no unambiguous WHOOP writer is available; BLE samples will not be persisted until the source is resolved")
+                return
+            }
+            self.deviceId = whoopId
+        } catch {
+            whoopStore = store
+            log("Backfill: store opened, but WHOOP writer resolution failed: \(error)")
+            return
         }
+        whoopStore = store
         try? await store.upsertDevice(id: deviceId, mac: nil, name: "WHOOP 4.0")
         // Research toggle — OFF by default. When disabled the app is decoded-only and never
         // persists raw frames. Flip "enableRawCapture" in UserDefaults to capture raw again.
         let enableRawCapture = UserDefaults.standard.bool(forKey: "enableRawCapture")
-        collector = Collector(store: store, deviceId: deviceId,
-                              enableRawCapture: enableRawCapture)
+        collector = collectorForDeviceId(deviceId, store: store)
+        if !pendingStandardHR.isEmpty {
+            let pending = pendingStandardHR
+            pendingStandardHR.removeAll(keepingCapacity: true)
+            var replayedOwners = Set<String>()
+            var replayedCount = 0
+            var unresolvedCount = 0
+            for sample in pending {
+                guard let owner = whoopOwner(peripheralId: sample.peripheralId), !owner.isEmpty else {
+                    unresolvedCount += 1
+                    continue
+                }
+                replayedCount += 1
+                replayedOwners.insert(owner)
+                let destination = collectorForDeviceId(owner, store: store)
+                destination.ingestStandardHR(hr: sample.hr, rr: sample.rr, at: sample.ts)
+            }
+            log("Backfill: replayed \(replayedCount) of \(pending.count) buffered standard HR/RR sample(s) to their WHOOP owner(s)")
+            if unresolvedCount > 0 {
+                log("Backfill: discarded \(unresolvedCount) buffered standard HR/RR sample(s) because no unambiguous WHOOP owner was resolved")
+            }
+            for destination in replayedOwners {
+                if let target = collectorsByDeviceId[destination] {
+                    Task { @MainActor in await target.flushStandardHR() }
+                }
+            }
+        }
         // The store can finish bootstrapping AFTER connect(model:) already ran (both wait on
         // poweredOn), so apply the family/clock configuration here too — whichever runs last wins.
         configureCollectorFamily()
@@ -859,8 +947,9 @@ public final class BLEManager: NSObject, ObservableObject {
                                 },
                                 enableRawCapture: enableRawCapture,
                                 log: { [weak self] s in self?.log(s) },
-                                rejectedSink: { [weak self] frames, trim, family in
-                                    self?.archiveRejectedFrames(frames, trim: trim, family: family) ?? true
+                                rejectedSink: { [weak self] frames, trim, family, deviceId in
+                                    self?.archiveRejectedFrames(frames, trim: trim, family: family,
+                                                                deviceId: deviceId) ?? true
                                 },
                                 onChunk: { [weak self] decoded, console in
                                     if decoded { self?.state.decodedChunksThisSession += 1 }
@@ -881,11 +970,28 @@ public final class BLEManager: NSObject, ObservableObject {
         // which already-acked banked history backfills after an update. Run ONCE per app version (no
         // manual decoder-version constant to forget to bump); idempotent if it re-runs (rows dedupe
         // by ts) and the archive is small, so the once-per-update cost is negligible. (#152)
-        // Note: the archive carries no deviceId, so replayed rows attribute to the current strap.
+        // Replay now routes each frame to the recorded device owner; legacy rows with no owner are
+        // skipped instead of being attributed to whichever strap connects first after an update.
+        do {
+            try await RawHistoryArchive.withExclusiveOperation {
+                let pendingOwners = try await store.pendingDeviceDeletionArchiveOwners()
+                for owner in pendingOwners { rejectedHistoryArchive.markPurged(deviceId: owner) }
+                for owner in pendingOwners {
+                    try rejectedHistoryArchive.remove(deviceId: owner)
+                    try await store.completeDeviceDeletionArchivePurge(deviceId: owner)
+                }
+            }
+        } catch {
+            // Leave the database tombstones pending. Replays below still filter those owners; the next
+            // launch retries the archive rewrite before any owner can be replayed.
+            log("Backfill: pending device archive purge deferred; tombstoned owners remain blocked from replay.")
+        }
         let replayKey = "rejectArchiveReplayedAppVersion"
         if UserDefaults.standard.string(forKey: replayKey) != AppChangelog.currentVersion {
             do {
-                let rows = try await rejectedHistoryArchive.replay(into: store, deviceId: deviceId)
+                let rows = try await rejectedHistoryArchive.replay(into: store, additionalExclusions: {
+                    Set(try await store.pendingDeviceDeletionArchiveOwners())
+                })
                 if rows > 0 { log("Backfill: retro-decoded \(rows) record(s) from the reject archive after an update.") }
                 // Advance the gate ONLY on success — a failed insert must retry next launch, because
                 // the archive holds the only surviving copy of these records. (#152)
@@ -915,7 +1021,58 @@ public final class BLEManager: NSObject, ObservableObject {
         }
     }
 
-    /// Designated initializer for testing and preview use: accepts a pre-built Collector.
+    /// Resolve a writer dedicated to one registry source. Reusing a prior writer also resumes any
+    /// buffered samples it still owns instead of transferring them to the newly active source.
+    private func collectorForDeviceId(_ id: String, store: WhoopStore,
+                                     preserveClockContext: Bool = false) -> Collector {
+        if let existing = collectorsByDeviceId[id] { return existing }
+        let created: Collector
+        if let collector {
+            created = collector.sibling(deviceId: id, preserveClockContext: preserveClockContext)
+        } else {
+            created = Collector(store: store, deviceId: id,
+                                enableRawCapture: UserDefaults.standard.bool(forKey: "enableRawCapture"))
+        }
+        collectorsByDeviceId[id] = created
+        return created
+    }
+
+    /// Resolve a BLE callback to one WHOOP registry identity. Apple Health and ambiguous UUID
+    /// matches are never eligible writers. The active WHOOP is a fallback only for legacy rows
+    /// that have not adopted a CoreBluetooth identifier yet.
+    private func whoopOwner(peripheralId: String?) -> String? {
+        guard let whoopStore else { return nil }
+        let registry = DeviceRegistryStore(dbQueue: whoopStore.registryWriter)
+        do {
+            if let peripheralId {
+                let cacheKey = peripheralId.lowercased()
+                if let cached = whoopOwnerCache[cacheKey],
+                   let currentMapping = try registry.device(forPeripheralId: peripheralId),
+                   currentMapping.id == cached,
+                   !dataPurgedOwners.contains(cached) {
+                    return cached
+                }
+                whoopOwnerCache.removeValue(forKey: cacheKey)
+                if let currentMapping = try registry.device(forPeripheralId: peripheralId) {
+                    guard !dataPurgedOwners.contains(currentMapping.id) else { return nil }
+                    whoopOwnerCache[cacheKey] = currentMapping.id
+                    return currentMapping.id
+                }
+            }
+            // Legacy rows without a physical mapping may use the explicitly selected WHOOP. Do not
+            // cache this fallback: it must be re-evaluated when the registry adopts or changes a strap.
+            let preferredId = activeDevicePeripheralId == nil ? nil : deviceId
+            guard let owner = try registry.whoopWriterDeviceId(peripheralId: peripheralId,
+                                                                preferredDeviceId: preferredId),
+                  !dataPurgedOwners.contains(owner) else { return nil }
+            return owner
+        } catch {
+            return nil
+        }
+    }
+
+    /// Designated initializer for testing and preview use: accepts a pre-built Collector. It keeps the
+    /// production consent gate and defers CoreBluetooth construction until AppModel authorizes startup.
     init(state: LiveState, deviceId: String = "my-whoop", collector: Collector?) {
         self.state = state
         self.deviceId = deviceId
@@ -925,17 +1082,8 @@ public final class BLEManager: NSObject, ObservableObject {
         state.lastSyncedAt = UserDefaults.standard.object(forKey: "lastSyncedAt") as? Double
         // Restore identifier + background-capable central (mirrors the production initializer
         // so a restored manager matches by identifier; only exercised by tests/previews).
-        #if os(iOS)
-        central = CBCentralManager(delegate: self, queue: .main,
-                                   options: [CBCentralManagerOptionRestoreIdentifierKey: BLEManager.restoreID])
-        #else
-        // Strand (macOS desktop): no state-restoration identifier (iOS background feature).
-        central = CBCentralManager(delegate: self, queue: .main)
-        #endif
         // Strap-as-clock: an incoming EVENT packet kicks a rate-limited catch-up sync.
         router.onSyncTrigger = { [weak self] in self?.requestSync(.strap) }
-        // #78 hole-4: a paused-for-bond-loop strap gets one bounded salvage attempt per app-foreground.
-        installForegroundSalvageProbe()
     }
 
     // MARK: Public API
@@ -948,6 +1096,7 @@ public final class BLEManager: NSObject, ObservableObject {
     /// silently un-pause the give-up and re-run the full refusal hammer, forever, one burst per event
     /// (#78 hole-2; Android's onBluetoothRadioOn always had the correct one-attempt-latched shape).
     public func connect(model: WhoopModel = .persisted) {
+        guard bluetoothStartupAuthorized, Self.currentTermsAccepted, central != nil else { return }
         // #747/#750: re-arm on the user's explicit retry: clear the give-up streak + pause so this fresh
         // attempt isn't immediately re-paused and the auto-reconnect works again if it bonds.
         if autoReconnectPausedForBondLoop {
@@ -965,10 +1114,12 @@ public final class BLEManager: NSObject, ObservableObject {
     /// path schedules nothing afterwards, so the hammer loop cannot restart. A genuine bond still fully
     /// resets via the didWriteValueFor path, so a strap freed since the give-up self-heals.
     func connectFromSystem(model: WhoopModel = .persisted) {
+        guard bluetoothStartupAuthorized, Self.currentTermsAccepted, central != nil else { return }
         connectCore(model: model)
     }
 
     private func connectCore(model: WhoopModel) {
+        guard bluetoothStartupAuthorized, Self.currentTermsAccepted, central != nil else { return }
         intentionalDisconnect = false
         // Connection test mode: stamp when this connect attempt began so didConnect can report the connect
         // latency. A plain Date() assignment, no behaviour change; only read behind the .connection gate.
@@ -1047,6 +1198,7 @@ public final class BLEManager: NSObject, ObservableObject {
     }
 
     public func disconnect() {
+        invalidateBackfillSession()
         intentionalDisconnect = true
         cancelScanFallback()
         // A user-initiated teardown is a clean slate: clear any #80 marginal-radio fallback so the next
@@ -1060,10 +1212,10 @@ public final class BLEManager: NSObject, ObservableObject {
         readoptingTo = nil   // #52: a clean teardown abandons any in-flight pin handoff
         standardHRFallback = false
         state.standardHRMode = nil
-        if let p = peripheral {
+        if let p = peripheral, let central {
             central.cancelPeripheralConnection(p)
         }
-        central.stopScan()
+        central?.stopScan()
     }
 
     /// #78: fully RELEASE a strap when the user removes it from the Devices screen. Archiving the registry
@@ -1076,6 +1228,7 @@ public final class BLEManager: NSObject, ObservableObject {
     public func forgetDevice(_ peripheralId: String?) {
         let target = peripheralId.flatMap { UUID(uuidString: $0) }
         let isCurrent = target == nil || peripheral?.identifier == target
+        if isCurrent || target == backfillPeripheralUUID { invalidateBackfillSession() }
         intentionalDisconnect = true            // defuses the disconnect→3s-reconnect loop's guard
         cancelScanFallback()
         readoptingTo = nil                       // abandon any in-flight #52 pin handoff
@@ -1085,7 +1238,7 @@ public final class BLEManager: NSObject, ObservableObject {
         if target == nil || restoredPeripheral?.identifier == target { restoredPeripheral = nil }
         if target == nil || lockedPeripheralUUID == target { setStrapLock(nil, reason: "strap removed") }
         // Drop the live BLE link so the strap is free to enter pairing mode.
-        if isCurrent, let p = peripheral {
+        if isCurrent, let p = peripheral, let central {
             central.cancelPeripheralConnection(p)
             peripheral = nil
             resetCharacteristics()
@@ -1100,7 +1253,7 @@ public final class BLEManager: NSObject, ObservableObject {
         bondGiveUp.reset()
         autoReconnectPausedForBondLoop = false
         bondLoopPausedAt = nil
-        central.stopScan()
+        central?.stopScan()
         log("Device removed — released the strap: stopped auto-reconnect, dropped the link, cleared targeting. Put it in pairing mode (blue LEDs) to re-pair if you want it back. (#78)")
     }
 
@@ -1237,6 +1390,20 @@ public final class BLEManager: NSObject, ObservableObject {
         return p.identifier == preferred
     }
 
+    /// Drop callbacks/connections from a strap that no longer matches the persisted or active-device pin.
+    /// CoreBluetooth restoration can return a peripheral from an older session, so every restored path
+    /// must re-check the current pin before it can update shared connection state or persist samples.
+    @discardableResult
+    private func rejectUnpinnedPeripheral(_ candidate: CBPeripheral, context: String) -> Bool {
+        guard !isPreferredPeripheral(candidate) else { return false }
+        log("Ignoring \(context) from non-active strap \(candidate.identifier); pinned strap is \(effectivePinUUID?.uuidString ?? "none")")
+        central.cancelPeripheralConnection(candidate)
+        if restoredPeripheral?.identifier == candidate.identifier { restoredPeripheral = nil }
+        // Leave active-link teardown to didDisconnectPeripheral. It clears the full per-connection state
+        // and schedules the normal reconnect, while this guard prevents any late data from being consumed.
+        return true
+    }
+
     /// #52: a strap reached a GENUINE encrypted bond. Remember its identifier as the live working strap
     /// (the candidate the registry pin should follow if a stale pin keeps refusing), and clear the
     /// pin-refusal streak — any healthy bond proves the current path is fine, so a later transient
@@ -1287,20 +1454,51 @@ public final class BLEManager: NSObject, ObservableObject {
         }
     }
 
-    /// Re-point which device id live WHOOP samples store under, when the active WHOOP changes (a
-    /// WHOOP↔WHOOP switch via the registry). Only the `SourceCoordinator` calls this, and only when a
-    /// DIFFERENT registered WHOOP becomes active — the single-WHOOP path leaves the seeded "my-whoop" id
-    /// in place (bootstrapStore set it; this is never called), so that path is byte-for-byte unchanged.
-    /// Sets the manager's `deviceId` AND re-points the in-flight Collector/Backfiller so the very next
-    /// flush / standard-HR persist / historical finishChunk attributes new samples to the new id —
-    /// without waiting for a relaunch or a full strap-switch store rebuild. The Collector reads
-    /// `deviceId` at persist time (live + 0x2A37 standard-HR paths) and the Backfiller at finishChunk,
-    /// so updating their mutable `deviceId` here is sufficient. Additive: nothing on the single-WHOOP
-    /// path invokes it, so with one WHOOP the id stays "my-whoop" throughout.
-    public func setActiveDeviceId(_ id: String) {
+    /// Bind live WHOOP writes to the active registry id, including a return to "my-whoop". Collectors are
+    /// retained per id so their buffered frames and standard HR/RR keep their original owner. The active
+    /// Backfiller target changes for the next session; its current session captures its owner at begin.
+    public func setActiveDeviceId(_ id: String, peripheralId: String? = nil) {
         guard !id.isEmpty else { return }
+        // A source binding is an explicit activation signal even when its ID is already selected.
+        dataPurgedOwners.remove(id)
+        rejectedHistoryArchive.allow(deviceId: id)
+        let physicalChanged = activeDevicePeripheralId != peripheralId
+        let needsBootstrap = collector == nil && whoopStore != nil
+        guard id != deviceId || physicalChanged || needsBootstrap else { return }
+        invalidateBackfillSession()
+        let previousId = deviceId
+        if let collector {
+            collectorsByDeviceId[previousId] = collector
+            // Drain what can be persisted now; any failed or pre-clock data stays on this source's
+            // collector in the cache and can be retried if that WHOOP becomes active again.
+            Task { @MainActor in
+                await collector.flush()
+                await collector.flushStandardHR()
+            }
+        }
         deviceId = id
-        collector?.deviceId = id
+        activeDevicePeripheralId = peripheralId
+        whoopOwnerCache.removeAll(keepingCapacity: true)
+        if needsBootstrap {
+            Task { @MainActor in await self.bootstrapStore() }
+            return
+        }
+        let samePhysicalPeripheral = peripheralId.flatMap { UUID(uuidString: $0) }
+            .map { $0 == peripheral?.identifier } ?? false
+        if let whoopStore {
+            let active = collectorForDeviceId(id, store: whoopStore,
+                                              preserveClockContext: samePhysicalPeripheral)
+            collector = active
+            if !samePhysicalPeripheral {
+                // Never decode new-strap frames with the previous strap's clock offset. Existing
+                // per-source collectors retain their own captured context and pending data.
+                clockRef = nil
+                clockRequested = false
+            } else if active.clockRef != nil {
+                clockRef = active.clockRef
+            }
+            configureCollectorFamily()
+        }
         backfiller?.deviceId = id
     }
 
@@ -1310,6 +1508,7 @@ public final class BLEManager: NSObject, ObservableObject {
     /// The wizard MUST call `stopWhoopScan()` before any normal connect resumes — this mode owns the
     /// central while active. No-op-to-the-connect-path: it never touches `peripheral`/bond state.
     public func scanForWhoops() {
+        guard bluetoothStartupAuthorized, Self.currentTermsAccepted, let central else { return }
         guard central.state == .poweredOn else {
             log("Add-a-WHOOP scan: Bluetooth not powered on (state=\(central.state.rawValue))")
             return
@@ -1331,7 +1530,7 @@ public final class BLEManager: NSObject, ObservableObject {
     public func stopWhoopScan() {
         guard isPresentingScan else { return }
         isPresentingScan = false
-        central.stopScan()
+        central?.stopScan()
         log("Add-a-WHOOP scan: stopped")
     }
 
@@ -1510,6 +1709,11 @@ public final class BLEManager: NSObject, ObservableObject {
     /// The `trim` argument (= end_data first u32) is already persisted as the strap_trim cursor by
     /// the Backfiller; it is passed here only for logging.
     func ackHistoricalChunk(trim: UInt32, endData: [UInt8]) {
+        guard let expectedPeripheral = backfillPeripheralUUID,
+              expectedPeripheral == peripheral?.identifier else {
+            log("Backfill: suppressed stale trim ACK for a peripheral that is no longer connected")
+            return
+        }
         send(.historicalDataResult, payload: [0x01] + endData, writeType: .withResponse)
         // Progress signal for the "Syncing strap history…" UI (#77). Same main-queue delegate path as
         // the other state mutations (e.g. lastSyncedAt in exitBackfilling). NOT historicalAckLogCounter
@@ -1535,14 +1739,41 @@ public final class BLEManager: NSObject, ObservableObject {
             // first-open failure self-heals: on iOS the data-protected store is unreadable while the
             // phone is locked, so a background-reconnect bootstrap can fail and, with no retry, stay
             // dead forever (#222). Each periodic tick now retries; the first one that runs after the
-            // device is unlocked rebuilds the store and backfill proceeds. bootstrapStore() guards on
-            // `collector == nil`, so this is a no-op once the store is up.
+            // device is unlocked rebuilds the store and backfill proceeds. bootstrapStore() is
+            // single-flight and becomes a no-op once the store is up or another open is in progress.
             log("Backfill: store not ready — re-attempting bootstrap, will retry next tick")
             Task { @MainActor in await self.bootstrapStore() }
             return false
         }
+        guard let connected = peripheral, let whoopStore else {
+            log("Backfill: deferred because the connected peripheral or store is unavailable")
+            return false
+        }
+        let physicalId = connected.identifier.uuidString
+        let registry = DeviceRegistryStore(dbQueue: whoopStore.registryWriter)
+        let owner: String?
+        do {
+            let activeWhoopId = try registry.activeWhoopDeviceId()
+            owner = try registry.whoopWriterDeviceId(peripheralId: physicalId,
+                                                      preferredDeviceId: activeWhoopId)
+        } catch {
+            log("Backfill: owner resolution failed; historical data was not requested: \(error)")
+            return false
+        }
+        guard let owner, !owner.isEmpty else {
+            log("Backfill: no unambiguous WHOOP owner for \(physicalId); historical data was not requested")
+            return false
+        }
+        guard !dataPurgedOwners.contains(owner) else {
+            log("Backfill: source data was purged; history request is paused until explicit reactivation")
+            return false
+        }
         // Capture the family at begin() (not init): selectedModel is reliably set by connect() before any
         // backfill starts, whereas bootstrapStore() can build the Backfiller before the family is known.
+        backfillGeneration &+= 1
+        backfiller.deviceId = owner
+        whoopOwnerCache[physicalId.lowercased()] = owner
+        backfillPeripheralUUID = connected.identifier
         backfiller.begin(family: selectedModel.deviceFamily)
         backfilling = true
         state.backfilling = true
@@ -1569,19 +1800,28 @@ public final class BLEManager: NSObject, ObservableObject {
     /// data / END chunk assembly is never reordered while the UI still gets time to paint.
     private func routeBackfillFrame(_ frame: [UInt8]) {
         backfillFrameQueue.append(frame)
-        guard !backfillDraining else { return }
-        backfillDraining = true
-        Task { @MainActor in await drainBackfillFrames() }
+        startBackfillDrainIfNeeded()
     }
 
-    private func drainBackfillFrames() async {
+    private func startBackfillDrainIfNeeded() {
+        guard backfillDrainWorkerID == nil else { return }
+        let workerID = UUID()
+        backfillDrainWorkerID = workerID
+        backfillDrainTask = Task { @MainActor in await drainBackfillFrames(workerID: workerID) }
+    }
+
+    private func drainBackfillFrames(workerID: UUID) async {
+        let generation = backfillGeneration
         while !backfillFrameQueue.isEmpty {
+            guard workerID == backfillDrainWorkerID, generation == backfillGeneration else { break }
             let count = min(Self.backfillDrainBatchSize, backfillFrameQueue.count)
             let batch = Array(backfillFrameQueue.prefix(count))
             backfillFrameQueue.removeFirst(count)
 
             for f in batch {
+                guard workerID == backfillDrainWorkerID, generation == backfillGeneration else { break }
                 await backfiller?.ingest(f)
+                guard workerID == backfillDrainWorkerID, generation == backfillGeneration else { break }
                 afterBackfillIngest()
                 if !backfilling {
                     backfillFrameQueue.removeAll(keepingCapacity: true)
@@ -1593,7 +1833,39 @@ public final class BLEManager: NSObject, ObservableObject {
                 await Task.yield()
             }
         }
-        backfillDraining = false
+        guard workerID == backfillDrainWorkerID else { return }
+        backfillDrainWorkerID = nil
+        backfillDrainTask = nil
+        if !backfillFrameQueue.isEmpty, backfilling { startBackfillDrainIfNeeded() }
+    }
+
+    private func invalidateBackfillSession() {
+        backfillGeneration &+= 1
+        backfillTimeout?.cancel()
+        backfillTimeout = nil
+        backfiller?.invalidateSession()
+        backfilling = false
+        state.backfilling = false
+        backfillPeripheralUUID = nil
+        backfillFrameQueue.removeAll(keepingCapacity: true)
+    }
+
+    /// Close the write path for an owner, invalidate the current backfill, and drain writes already
+    /// submitted before the UI starts deleting rows. The owner remains blocked until explicit activation.
+    public func prepareForDataDeletion(deviceId: String) async {
+        dataPurgedOwners.insert(deviceId)
+        invalidateBackfillSession()
+        let pendingDrain = backfillDrainTask
+        await pendingDrain?.value
+        let ownerCollector = collectorsByDeviceId[deviceId]
+            ?? (self.deviceId == deviceId ? collector : nil)
+        await ownerCollector?.flush()
+        await ownerCollector?.flushStandardHR()
+    }
+
+    public func cancelDataDeletionGate(deviceId: String) {
+        dataPurgedOwners.remove(deviceId)
+        rejectedHistoryArchive.allow(deviceId: deviceId)
     }
 
     /// Called after every Backfiller.ingest completes. If the Backfiller has consumed all
@@ -1867,11 +2139,12 @@ public final class BLEManager: NSObject, ObservableObject {
     /// Durably archive undecodable record frames (append-only JSONL, fsynced) BEFORE the Backfiller
     /// acks the trim — the user's only remaining copy of an unmapped firmware's records once the
     /// strap frees them, and the corpus a later layout mapping re-ingests. Updates the session
-    /// counters that drive the honest sync status. Returns false ONLY on a genuine write failure,
+    /// counters that drive the honest sync status. Returns false when preservation fails or a purge gate blocks,
     /// which makes the Backfiller hold the cursor/ack so the strap re-sends the chunk (no data loss
     /// either way). Frames carry sensor payloads, not identifiers — no serials/MACs are archived.
-    private func archiveRejectedFrames(_ frames: [[UInt8]], trim: UInt32, family: DeviceFamily) -> Bool {
-        switch rejectedHistoryArchive.archive(frames, trim: trim, family: family) {
+    private func archiveRejectedFrames(_ frames: [[UInt8]], trim: UInt32, family: DeviceFamily,
+                                       deviceId: String) -> Bool {
+        switch rejectedHistoryArchive.archive(frames, trim: trim, family: family, deviceId: deviceId) {
         case .written(let count):
             state.rejectedFramesThisSession += count
             return true
@@ -1882,6 +2155,12 @@ public final class BLEManager: NSObject, ObservableObject {
             state.rejectedFramesUnarchived += count
             log("Backfill: rejected-frame archive is FULL — \(count) frame(s) NOT preserved (acking anyway so the offload can finish)")
             return true
+        case .ownerPurged(let count):
+            // The user deleted this source's data during an in-flight session. Do not recreate its
+            // archive; account for the intentionally discarded records and let the offload finish.
+            state.rejectedFramesUnarchived += count
+            log("Backfill: \(count) rejected frame(s) could not be preserved because this source was purged; holding the trim ACK")
+            return false
         case .failed:
             log("Backfill: rejected-frame archive FAILED — holding ack so the strap re-sends")
             return false
@@ -2211,7 +2490,7 @@ public final class BLEManager: NSObject, ObservableObject {
             (selectedModel.deviceFamily == .whoop5 && whoop5EmptyOffload.historyEmpty) ? 600 : 120
         if Date().timeIntervalSince(lastDataAt) > bounceFuse {
             log("No data for >\(Int(bounceFuse))s — bouncing link to resume streaming")
-            if let p = peripheral { central.cancelPeripheralConnection(p) }
+            if let p = peripheral, let central { central.cancelPeripheralConnection(p) }
             return
         }
         guard !backfilling else { return }            // never poke the strap mid-offload
@@ -2350,6 +2629,7 @@ public final class BLEManager: NSObject, ObservableObject {
     /// `scanFallbackDelaySeconds` of no discovery — recovers reconnect when the persisted preference is
     /// stale after an update/restore. Discovery/connect cancels the pending rotation. (PR#195)
     private func startScan(for model: WhoopModel, allowFallback: Bool) {
+        guard bluetoothStartupAuthorized, Self.currentTermsAccepted, let central else { return }
         cancelScanFallback()
         selectedModel = model
         reassembler = Reassembler(family: model.deviceFamily)
@@ -2592,7 +2872,7 @@ public final class BLEManager: NSObject, ObservableObject {
     }
 
     /// Parse a standard BLE Heart Rate Measurement (0x2A37) via the pure StandardHeartRate parser.
-    private func parseStandardHR(_ data: [UInt8]) {
+    private func parseStandardHR(_ data: [UInt8], peripheralId: String) {
         guard let m = StandardHeartRate.parse(data) else {
             log("HR notify parse failed: \(hex(data))")
             return
@@ -2613,7 +2893,21 @@ public final class BLEManager: NSObject, ObservableObject {
         // change so a steady resting HR doesn't re-render the whole Live console every second.
         if m.hr >= 30 && m.hr <= 220, state.heartRate != m.hr { state.heartRate = m.hr }
         // Record it continuously — independent of the realtime stream or the open screen.
-        collector?.ingestStandardHR(hr: m.hr, rr: m.rr, at: Int(Date().timeIntervalSince1970))
+        let sample = (hr: m.hr, rr: m.rr, ts: Int(Date().timeIntervalSince1970))
+        if let whoopStore {
+            if let owner = whoopOwner(peripheralId: peripheralId) {
+                collectorForDeviceId(owner, store: whoopStore).ingestStandardHR(hr: sample.hr, rr: sample.rr, at: sample.ts)
+            } else if lastUnresolvedWhoopOwnerLogAt.map({ now.timeIntervalSince($0) >= 30 }) ?? true {
+                lastUnresolvedWhoopOwnerLogAt = now
+                log("HR notify: sample not persisted because the connected peripheral has no unambiguous WHOOP owner")
+            }
+        } else {
+            if pendingStandardHR.count == Self.pendingStandardHRLimit {
+                pendingStandardHR.removeFirst()
+            }
+            pendingStandardHR.append((peripheralId: peripheralId,
+                                      hr: sample.hr, rr: sample.rr, ts: sample.ts))
+        }
     }
 }
 
@@ -2621,10 +2915,15 @@ public final class BLEManager: NSObject, ObservableObject {
 extension BLEManager: @preconcurrency CBCentralManagerDelegate {
     public func centralManagerDidUpdateState(_ central: CBCentralManager) {
         log("Central state: \(central.state.rawValue) (5 = poweredOn)")
+        guard bluetoothStartupAuthorized, Self.currentTermsAccepted else { return }
         guard central.state == .poweredOn else { return }
         // Bootstrap the async store once on first poweredOn (idempotent if already set).
         Task { @MainActor in await bootstrapStore() }
         if let p = restoredPeripheral {
+            guard !rejectUnpinnedPeripheral(p, context: "restored power-on callback") else {
+                connectFromSystem()
+                return
+            }
             log("poweredOn with restored peripheral — reconnecting \(p.identifier)")
             if p.state != .connected {
                 central.connect(p, options: nil)
@@ -2643,6 +2942,7 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
                                didDiscover peripheral: CBPeripheral,
                                advertisementData: [String: Any],
                                rssi RSSI: NSNumber) {
+        guard bluetoothStartupAuthorized, Self.currentTermsAccepted else { return }
         let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? "unknown"
         // Multi-WHOOP present-scan (Add-a-WHOOP wizard): collect the strap, do NOT auto-connect, and
         // return before touching the connect flow. Only reachable when the wizard explicitly turned on
@@ -2676,6 +2976,11 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
     }
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard !rejectUnpinnedPeripheral(peripheral, context: "didConnect") else { return }
+        if backfilling, backfillPeripheralUUID != peripheral.identifier {
+            log("Backfill: invalidating the previous peripheral's offload before attaching the new strap")
+            invalidateBackfillSession()
+        }
         cancelScanFallback()
         failedConnectAttempts = 0   // a successful connect clears the reconnect backoff (#414)
         restoredPeripheral = nil
@@ -2740,6 +3045,12 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
     public func centralManager(_ central: CBCentralManager,
                                didDisconnectPeripheral peripheral: CBPeripheral,
                                error: Error?) {
+        // A late disconnect from a foreign strap must not reset the currently selected strap's state.
+        if !isPreferredPeripheral(peripheral), self.peripheral?.identifier != peripheral.identifier {
+            log("Ignoring didDisconnect from non-active strap \(peripheral.identifier)")
+            return
+        }
+        invalidateBackfillSession()
         Task { @MainActor in await collector?.flush() }
         // #80 marginal-radio detection: judge this drop BEFORE the state resets below clobber the
         // arm timestamp. A drop that is unintentional, error-bearing, and lands shortly after we armed
@@ -2831,7 +3142,6 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         backfillTimeout?.cancel()
         backfillTimeout = nil
         backfillFrameQueue.removeAll()
-        backfillDraining = false
         uploadTimer?.cancel()
         uploadTimer = nil
         backfillTimer?.cancel()
@@ -2883,6 +3193,7 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
     public func centralManager(_ central: CBCentralManager,
                                didFailToConnect peripheral: CBPeripheral,
                                error: Error?) {
+        guard !rejectUnpinnedPeripheral(peripheral, context: "didFailToConnect") else { return }
         log("Failed to connect\(error.map { " — \($0.localizedDescription)" } ?? "")")
         // The strap wiped its bond (a firmware update, or the official WHOOP app re-bonding it). macOS keeps
         // re-presenting the now-stale pairing key, so every reconnect loops on this same error with no
@@ -2933,9 +3244,27 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
     /// notifications are re-routed without user interaction.
     public func centralManager(_ central: CBCentralManager,
                                willRestoreState dict: [String: Any]) {
+        guard bluetoothStartupAuthorized, Self.currentTermsAccepted else {
+            if let peripherals = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] {
+                peripherals.forEach { central.cancelPeripheralConnection($0) }
+            }
+            return
+        }
         guard let peripherals = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral],
-              let p = peripherals.first else {
+              !peripherals.isEmpty else {
             log("Restore: no peripherals in state dict")
+            return
+        }
+        let p = effectivePinUUID.flatMap { pinned in
+            peripherals.first(where: { $0.identifier == pinned })
+        } ?? (effectivePinUUID == nil ? peripherals.first : nil)
+        for other in peripherals where other.identifier != p?.identifier {
+            log("Restore: cancelling foreign peripheral \(other.identifier); active pin is \(effectivePinUUID?.uuidString ?? "none")")
+            central.cancelPeripheralConnection(other)
+        }
+        guard let p else {
+            log("Restore: none of the restored peripherals matches the active pin \(effectivePinUUID?.uuidString ?? "none")")
+            restoredPeripheral = nil
             return
         }
         self.peripheral = p
@@ -2977,6 +3306,7 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
 // MARK: - CBPeripheralDelegate
 extension BLEManager: @preconcurrency CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard !rejectUnpinnedPeripheral(peripheral, context: "didDiscoverServices") else { return }
         if let error {
             log("Service discovery failed: \(error.localizedDescription)")
             return
@@ -3009,6 +3339,7 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral,
                            didDiscoverCharacteristicsFor service: CBService,
                            error: Error?) {
+        guard !rejectUnpinnedPeripheral(peripheral, context: "didDiscoverCharacteristics") else { return }
         if let error {
             log("Characteristic discovery failed for \(service.uuid): \(error.localizedDescription)")
             return
@@ -3079,6 +3410,7 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral,
                            didWriteValueFor characteristic: CBCharacteristic,
                            error: Error?) {
+        guard !rejectUnpinnedPeripheral(peripheral, context: "didWriteValue") else { return }
         if let error = error {
             log("Confirmed write failed: \(error.localizedDescription)")
             // #78 hole-1: classify by ATT code first (locale-proof), English string fallback second.
@@ -3372,6 +3704,11 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral,
                            didUpdateValueFor characteristic: CBCharacteristic,
                            error: Error?) {
+        guard !rejectUnpinnedPeripheral(peripheral, context: "notification") else { return }
+        if backfilling, backfillPeripheralUUID != peripheral.identifier {
+            log("Backfill: ignoring notification from peripheral outside the active history session")
+            return
+        }
         if let error {
             log("Notify update failed for \(characteristic.uuid): \(error.localizedDescription)")
             return
@@ -3382,7 +3719,7 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
 
         switch characteristic.uuid {
         case BLEManager.heartRateChar:
-            parseStandardHR(bytes)
+            parseStandardHR(bytes, peripheralId: peripheral.identifier.uuidString)
             // EXPERIMENTAL WHOOP 5.0/MG: there is no confirmed-write bond for a 5/MG strap, so once
             // live HR actually streams over the standard profile we treat the link as established —
             // otherwise the UI sits on "Connecting…" forever even though data is flowing (issue #8).
@@ -3490,7 +3827,9 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
                 }
                 if !backfilling {
                     // Live path (unchanged): synchronous ingest preserves delegate arrival order.
-                    collector?.ingest(frame)
+                    if let owner = whoopOwner(peripheralId: peripheral.identifier.uuidString), let whoopStore {
+                        collectorForDeviceId(owner, store: whoopStore).ingest(frame)
+                    }
                 }
             }
         default:
@@ -3533,6 +3872,7 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral,
                            didUpdateNotificationStateFor characteristic: CBCharacteristic,
                            error: Error?) {
+        guard !rejectUnpinnedPeripheral(peripheral, context: "notification-state callback") else { return }
         if let error = error {
             log("Notify enable failed for \(characteristic.uuid): \(error.localizedDescription)")
         } else {

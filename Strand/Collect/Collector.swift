@@ -11,7 +11,24 @@ protocol StoreWriting: AnyObject {
     func insert(_ streams: Streams, deviceId: String) async throws
         -> (hr: Int, rr: Int, events: Int, battery: Int,
             spo2: Int, skinTemp: Int, resp: Int, gravity: Int)
+    func insertBLEObserved(_ streams: Streams, deviceId: String) async throws
+        -> (hr: Int, rr: Int, events: Int, battery: Int,
+            spo2: Int, skinTemp: Int, resp: Int, gravity: Int)
     func enqueueRawBatch(_ meta: RawBatchMeta, frames: [[UInt8]]) async throws
+}
+extension StoreWriting {
+    func insertBLEObserved(_ streams: Streams, deviceId: String) async throws
+        -> (hr: Int, rr: Int, events: Int, battery: Int,
+            spo2: Int, skinTemp: Int, resp: Int, gravity: Int) {
+        try await insert(streams, deviceId: deviceId)
+    }
+}
+extension WhoopStore {
+    func insertBLEObserved(_ streams: Streams, deviceId: String) async throws
+        -> (hr: Int, rr: Int, events: Int, battery: Int,
+            spo2: Int, skinTemp: Int, resp: Int, gravity: Int) {
+        try await insert(streams, deviceId: deviceId, bleObserved: true)
+    }
 }
 extension WhoopStore: StoreWriting {}
 
@@ -42,10 +59,9 @@ final class Collector {
     /// Concrete store for prune + stats (the StoreWriting seam covers the hot insert/enqueue path;
     /// prune/stats are infrequent so a direct reference is clearer than widening the protocol).
     private let concreteStore: WhoopStore?
-    /// Device id new samples persist under. MUTABLE so a WHOOP↔WHOOP switch (BLEManager.setActiveDeviceId)
-    /// re-attributes the next flush/standard-HR persist immediately, rather than freezing the id captured
-    /// at construction. Single-WHOOP never switches, so this stays "my-whoop" exactly as a `let` would have.
-    var deviceId: String
+    /// Source identity for this collector's buffered and future samples. A WHOOP switch creates or resumes
+    /// another collector instead of changing this id, so pending frames cannot migrate between owners.
+    let deviceId: String
     private let policy: CollectorPolicy
     /// Research toggle. When false (DEFAULT) no raw frames are persisted at all — the app is
     /// decoded-only. Injected for tests; backed by UserDefaults in the production init site.
@@ -81,6 +97,17 @@ final class Collector {
         self.now = now; self.monotonic = monotonic
         self.batchStartedAt = monotonic()
         self.concreteStore = store as? WhoopStore
+    }
+
+    /// Start an empty writer for another registry identity while this instance keeps its own
+    /// source id and any buffered samples. The clock context is reusable only when the same physical
+    /// peripheral remains active; a different strap must establish its own clock correlation.
+    func sibling(deviceId: String, preserveClockContext: Bool = false) -> Collector {
+        let next = Collector(store: store, deviceId: deviceId, policy: policy,
+                             enableRawCapture: enableRawCapture, now: now, monotonic: monotonic)
+        next.family = family
+        if preserveClockContext { next.clockRef = clockRef }
+        return next
     }
 
     /// Light storage summary for the UI. nil if there's no concrete store or the read throws.
@@ -143,7 +170,7 @@ final class Collector {
         let parsed = frames.map { parseFrame($0, family: family) }
         let streams = extractStreams(parsed, deviceClockRef: ref.device, wallClockRef: ref.wall)
         do {
-            try await store.insert(streams, deviceId: deviceId)   // DECODED FIRST (durable)
+            try await store.insertBLEObserved(streams, deviceId: deviceId)   // DECODED FIRST (durable)
         } catch {
             // Re-buffer at the front so these frames are retried on the next cadence.
             buffer.insert(contentsOf: frames, at: 0)
@@ -184,7 +211,7 @@ final class Collector {
         stdHR.removeAll(keepingCapacity: true)
         stdRR.removeAll(keepingCapacity: true)
         do {
-            try await store.insert(Streams(hr: hr, rr: rr), deviceId: deviceId)
+            try await store.insertBLEObserved(Streams(hr: hr, rr: rr), deviceId: deviceId)
         } catch {
             stdHR.insert(contentsOf: hr, at: 0)
             stdRR.insert(contentsOf: rr, at: 0)

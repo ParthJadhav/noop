@@ -1,5 +1,6 @@
 package com.noop.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -260,7 +261,11 @@ fun DevicesScreen(
             confirmLabel = tr("Delete data"),
             destructive = true,
             onConfirm = {
-                scope.launch { viewModel.deletePairedDeviceData(device.id); reload() }
+                scope.launch {
+                    val removed = runCatching { viewModel.deletePairedDeviceData(device.id) }.getOrDefault(false)
+                    if (removed) reload()
+                    else Toast.makeText(context, tr("Could not delete this device's data."), Toast.LENGTH_LONG).show()
+                }
                 deleteDataTarget = null
             },
             onDismiss = { deleteDataTarget = null },

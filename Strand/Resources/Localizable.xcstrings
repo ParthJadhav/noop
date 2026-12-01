@@ -126346,6 +126346,66 @@
         }
       }
     },
+    "Read health data from Apple Health. NOOP can also share eligible values computed from Bluetooth strap data.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Lisez vos données de santé dans Apple Santé. NOOP peut aussi partager les valeurs admissibles calculées à partir des données Bluetooth du bracelet." } }
+      }
+    },
+    "Let NOOP write eligible strap-derived values to Apple Health": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Autoriser NOOP à écrire dans Apple Santé les valeurs admissibles calculées depuis le bracelet" } }
+      }
+    },
+    "Imported summaries and older values without recorded sensor provenance are never shared. Previously written samples remain in Apple Health until you remove them there.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Les résumés importés et les anciennes valeurs sans provenance de capteur enregistrée ne sont jamais partagés. Les échantillons déjà écrits restent dans Apple Santé jusqu'à leur suppression dans l'app Santé." } }
+      }
+    },
+    "Only values computed from recorded Bluetooth sensor inputs qualify. Imported summaries and older values without provenance are excluded. Previously written samples remain in Apple Health until you remove them there.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Seules les valeurs calculées à partir de données de capteurs Bluetooth enregistrées sont admissibles. Les résumés importés et les anciennes valeurs sans provenance sont exclus. Les échantillons déjà écrits restent dans Apple Santé jusqu'à leur suppression dans l'app Santé." } }
+      }
+    },
+    "This NOOP choice is separate from Apple's Health permissions. Imported summaries and older values without recorded sensor provenance are never shared. Previously written samples remain in Apple Health until you remove them there.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ce choix dans NOOP est distinct des autorisations Apple Santé. Les résumés importés et les anciennes valeurs sans provenance de capteur enregistrée ne sont jamais partagés. Les échantillons déjà écrits restent dans Apple Santé jusqu'à leur suppression dans l'app Santé." } }
+      }
+    },
+    "This NOOP choice is separate from Apple's Health permissions. Only values computed from recorded Bluetooth sensor inputs qualify. Imported summaries and older values without provenance are excluded. Previously written samples remain in Apple Health until you remove them there.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ce choix dans NOOP est distinct des autorisations Apple Santé. Seules les valeurs calculées à partir de données de capteurs Bluetooth enregistrées sont admissibles. Les résumés importés et les anciennes valeurs sans provenance sont exclus. Les échantillons déjà écrits restent dans Apple Santé jusqu'à leur suppression dans l'app Santé." } }
+      }
+    },
+    "Read health data from Apple Health. NOOP currently writes resting heart rate and respiration only when their Bluetooth inputs have recorded provenance.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Lisez vos données de santé dans Apple Santé. NOOP écrit actuellement uniquement la fréquence cardiaque au repos et la respiration lorsque leurs données Bluetooth ont une provenance enregistrée." } }
+      }
+    },
+    "Let NOOP write resting heart rate and respiration to Apple Health": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Autoriser NOOP à écrire la fréquence cardiaque au repos et la respiration dans Apple Santé" } }
+      }
+    },
+    "This NOOP choice is separate from Apple's Health permissions. Blood oxygen is not written because its optical provenance is not yet verified. NOOP's HRV is RMSSD, not Apple's SDNN, so HRV is not written. Imported summaries and older values without provenance are excluded. Previously written samples remain until you remove them in Apple Health.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ce choix dans NOOP est distinct des autorisations Apple Santé. L'oxygène sanguin n'est pas écrit car la provenance optique n'est pas encore vérifiée. La VFC de NOOP est la RMSSD, et non la SDNN d'Apple; elle n'est donc pas écrite. Les résumés importés et les anciennes valeurs sans provenance sont exclus. Les échantillons déjà écrits restent jusqu'à leur suppression dans Apple Santé." } }
+      }
+    },
+    "This NOOP choice is separate from Apple's Health permissions. Only resting heart rate and respiration computed from verified Bluetooth inputs are written. Blood oxygen remains off until optical provenance is verified. NOOP's HRV is RMSSD, not Apple's SDNN, so HRV is not written. Imported summaries and older values without provenance are excluded. Previously written samples remain until you remove them in Apple Health.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ce choix dans NOOP est distinct des autorisations Apple Santé. Seules la fréquence cardiaque au repos et la respiration calculées à partir de données Bluetooth vérifiées sont écrites. L'oxygène sanguin reste désactivé jusqu'à la vérification de sa provenance optique. La VFC de NOOP est la RMSSD, et non la SDNN d'Apple; elle n'est donc pas écrite. Les résumés importés et les anciennes valeurs sans provenance sont exclus. Les échantillons déjà écrits restent jusqu'à leur suppression dans Apple Santé." } }
+      }
+    },
+    "This NOOP choice is separate from Apple's Health permissions. Blood oxygen is not written because its optical provenance is not yet verified. NOOP's HRV is RMSSD, not Apple's SDNN, so HRV is not written. Imported summaries and older values without provenance are excluded. Older NOOP samples are kept; NOOP skips writing that type and day until you remove the old sample in Apple Health.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ce choix dans NOOP est distinct des autorisations Apple Santé. L'oxygène sanguin n'est pas écrit car sa provenance optique n'est pas vérifiée. La VFC de NOOP est la RMSSD, pas la SDNN d'Apple, donc elle n'est pas écrite. Les résumés importés et les anciennes valeurs sans provenance sont exclus. Les anciens échantillons NOOP sont conservés; NOOP ignore ce type et ce jour jusqu'à la suppression de l'ancien échantillon dans Apple Santé." } }
+      }
+    },
+    "This NOOP choice is separate from Apple's Health permissions. Only resting heart rate and respiration computed from verified Bluetooth inputs are written. Blood oxygen remains off until optical provenance is verified. NOOP's HRV is RMSSD, not Apple's SDNN, so HRV is not written. Imported summaries and older values without provenance are excluded. Older NOOP samples are kept; NOOP skips writing that type and day until you remove the old sample in Apple Health.": {
+      "localizations": {
+        "fr": { "stringUnit": { "state": "translated", "value": "Ce choix dans NOOP est distinct des autorisations Apple Santé. Seules la fréquence cardiaque au repos et la respiration calculées à partir de données Bluetooth vérifiées sont écrites. L'oxygène sanguin reste désactivé jusqu'à la vérification de sa provenance optique. La VFC de NOOP est la RMSSD, pas la SDNN d'Apple, donc elle n'est pas écrite. Les résumés importés et les anciennes valeurs sans provenance sont exclus. Les anciens échantillons NOOP sont conservés; NOOP ignore ce type et ce jour jusqu'à la suppression de l'ancien échantillon dans Apple Santé." } }
+      }
+    },
     "plus": {
       "extractionState": "manual",
       "localizations": {

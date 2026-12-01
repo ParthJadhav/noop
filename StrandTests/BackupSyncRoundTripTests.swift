@@ -4,9 +4,9 @@ import SQLite3
 
 /// Real file-I/O tests for the Backup & Sync restore path - not string logic (must-fix #5).
 ///
-/// These exercise the SAME hardened core the picker import uses, via the injectable
-/// `DataBackup.restore(from:toDatabaseAt:)` seam (a throwaway DB path, never the user's live store):
-///  - a `.noopbak` ZIP backup round-trips: `writeBackupForTesting` then `restore` returns the same rows;
+/// These exercise the SAME hardened staging + activation path the picker import uses, via injected
+/// throwaway DB paths and settings domains (never the user's live store):
+///  - a `.noopbak` ZIP backup round-trips through `writeBackupForTesting`, staging, and activation;
 ///  - a foreign-but-valid SQLite (Room / no `grdb_migrations`) is REJECTED and the live DB is intact;
 ///  - a corrupt (non-SQLite) file is REJECTED and the live DB is intact;
 ///  - a folder prune actually deletes the oldest files past keep-N (pure selection, applied to real files).
@@ -38,6 +38,29 @@ final class BackupSyncRoundTripTests: XCTestCase {
 
     // MARK: - Round trip: backupNow → restore returns the same rows
 
+    func testOnlineBackupSnapshotIncludesCommittedWalPages() throws {
+        let liveDB = tmp.appendingPathComponent("live-wal.sqlite")
+        var db: OpaquePointer?
+        guard sqlite3_open(liveDB.path, &db) == SQLITE_OK, let db else {
+            throw TestError("open failed: \(liveDB.path)")
+        }
+        defer { sqlite3_close(db) }
+        try exec(db, "PRAGMA journal_mode=WAL")
+        try exec(db, "PRAGMA wal_autocheckpoint=0")
+        try exec(db, "CREATE TABLE grdb_migrations (identifier TEXT NOT NULL PRIMARY KEY)")
+        try exec(db, "INSERT INTO grdb_migrations VALUES ('v1')")
+        try exec(db, "CREATE TABLE device (id TEXT NOT NULL PRIMARY KEY)")
+        try exec(db, "INSERT INTO device VALUES ('committed-in-wal')")
+
+        let walURL = URL(fileURLWithPath: liveDB.path + "-wal")
+        XCTAssertGreaterThan((try FileManager.default.attributesOfItem(atPath: walURL.path)[.size] as? NSNumber)?.intValue ?? 0,
+                             0, "Fixture must retain committed rows in its WAL")
+
+        let snapshot = tmp.appendingPathComponent("snapshot.sqlite")
+        try DataBackup.writeSQLiteSnapshotForTesting(source: liveDB, destination: snapshot)
+        XCTAssertEqual(try deviceRows(in: snapshot), ["committed-in-wal"])
+    }
+
     func testBackupThenRestoreReturnsTheSameRows() throws {
         // A valid GRDB-origin source DB (carries `grdb_migrations`) with one data table + known rows.
         let sourceDB = tmp.appendingPathComponent("source.sqlite")
@@ -48,20 +71,65 @@ final class BackupSyncRoundTripTests: XCTestCase {
         try DataBackup.writeBackupForTesting(databaseAt: sourceDB, to: backup)
         XCTAssertTrue(isZip(backup), "Backup should be a ZIP container (.noopbak)")
 
-        // Restore into a DIFFERENT, throwaway live-DB path (so the user's real store is never touched).
+        // Restore into a throwaway live-DB path (so the user's real store is never touched). Staging
+        // must leave the current database alone until the next-launch activation seam runs.
         let liveDB = tmp.appendingPathComponent("live.sqlite")
+        try makeNoopDatabase(at: liveDB, deviceRows: ["previous"])
         let result = DataBackup.restore(from: backup, toDatabaseAt: liveDB.path)
 
         guard case .imported = result else {
             return XCTFail("Restore should succeed for a valid NOOP backup, got \(result)")
         }
+        XCTAssertEqual(try deviceRows(in: liveDB), ["previous"], "Staging must not replace the open store")
+        DataBackup.applyPendingRestoreIfNeeded(databaseAt: liveDB.path)
         XCTAssertEqual(try deviceRows(in: liveDB), ["my-whoop", "watch"],
-                       "Restored DB should hold exactly the backed-up rows")
+                       "Activated DB should hold exactly the backed-up rows")
+    }
+
+    func testRetryRefreshesRollbackAfterPreSwapFailureAndInterveningCommit() throws {
+        let sourceDB = tmp.appendingPathComponent("source.sqlite")
+        try makeNoopDatabase(at: sourceDB, deviceRows: ["restored"])
+        let backup = tmp.appendingPathComponent("restore.noopbak")
+        try DataBackup.writeBackupForTesting(databaseAt: sourceDB, to: backup)
+
+        let liveDB = tmp.appendingPathComponent("live.sqlite")
+        try makeNoopDatabase(at: liveDB, deviceRows: ["before"])
+        guard case .imported = DataBackup.restore(from: backup, toDatabaseAt: liveDB.path) else {
+            return XCTFail("Valid restore should stage")
+        }
+
+        let simulatedPreSwapFailure: () throws -> Void = {
+            throw NSError(domain: "BackupSyncRoundTripTests", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "injected failure before rename"])
+        }
+        DataBackup.applyPendingRestoreIfNeeded(databaseAt: liveDB.path,
+                                               beforeSwapForTesting: simulatedPreSwapFailure)
+        XCTAssertEqual(try deviceRows(in: liveDB), ["before"], "A pre-swap failure leaves the live store intact")
+
+        var db: OpaquePointer?
+        guard sqlite3_open(liveDB.path, &db) == SQLITE_OK, let db else {
+            throw TestError("Could not reopen live DB after the failed activation")
+        }
+        try exec(db, "INSERT INTO device (id) VALUES ('committed-after-failure')")
+        sqlite3_close(db)
+
+        // Fail the next attempt at the same point so its newly refreshed rollback can be inspected.
+        // The old implementation re-used the previous (valid but stale) snapshot here.
+        DataBackup.applyPendingRestoreIfNeeded(databaseAt: liveDB.path,
+                                               beforeSwapForTesting: simulatedPreSwapFailure)
+        XCTAssertEqual(try deviceRows(in: liveDB), ["before", "committed-after-failure"])
+
+        let manifestURL = tmp.appendingPathComponent("whoop-pending-restore.json")
+        let manifest = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+        let rollbackName = try XCTUnwrap(manifest["rollbackFilename"] as? String)
+        let rollbackURL = tmp.appendingPathComponent(rollbackName)
+        XCTAssertEqual(try deviceRows(in: rollbackURL), ["before", "committed-after-failure"],
+                       "Each retry must atomically refresh rollback from the latest committed DB")
     }
 
     // MARK: - Settings round trip (#1000: restore brings back weight/height/settings)
 
-    func testBackupWithSettingsRestoresSettingsAfterDbSwap() throws {
+    func testBackupWithSettingsRestoresSettingsAfterActivation() throws {
         let sourceDB = tmp.appendingPathComponent("source.sqlite")
         try makeNoopDatabase(at: sourceDB, deviceRows: ["my-whoop"])
 
@@ -79,11 +147,13 @@ final class BackupSyncRoundTripTests: XCTestCase {
         // Restore into a throwaway DB path AND a suite-scoped defaults (never the runner's real domain).
         let defaults = try freshDefaults()
         let liveDB = tmp.appendingPathComponent("live.sqlite")
-        let result = DataBackup.restore(from: backup, toDatabaseAt: liveDB.path, settingsDefaults: defaults)
+        let result = DataBackup.restore(from: backup, toDatabaseAt: liveDB.path)
 
         guard case .imported = result else {
             return XCTFail("Restore should succeed, got \(result)")
         }
+        XCTAssertNil(defaults.object(forKey: "profile.age"), "Settings apply only during activation")
+        DataBackup.applyPendingRestoreIfNeeded(databaseAt: liveDB.path, settingsDefaults: defaults)
         XCTAssertEqual(try deviceRows(in: liveDB), ["my-whoop"], "DB half still round-trips")
         XCTAssertEqual(defaults.object(forKey: "profile.age") as? Int, 34)
         XCTAssertEqual(defaults.string(forKey: "profile.sex"), "female")
@@ -103,11 +173,12 @@ final class BackupSyncRoundTripTests: XCTestCase {
 
         let defaults = try freshDefaults()
         let liveDB = tmp.appendingPathComponent("live.sqlite")
-        let result = DataBackup.restore(from: backup, toDatabaseAt: liveDB.path, settingsDefaults: defaults)
+        let result = DataBackup.restore(from: backup, toDatabaseAt: liveDB.path)
 
         guard case .imported = result else {
             return XCTFail("A legacy single-entry ZIP must restore exactly as today, got \(result)")
         }
+        DataBackup.applyPendingRestoreIfNeeded(databaseAt: liveDB.path, settingsDefaults: defaults)
         XCTAssertEqual(try deviceRows(in: liveDB), ["legacy-strap"])
         XCTAssertNil(defaults.object(forKey: "profile.age"), "No settings entry → defaults untouched")
         XCTAssertNil(defaults.object(forKey: "units.system"))
@@ -126,7 +197,7 @@ final class BackupSyncRoundTripTests: XCTestCase {
         let liveDB = tmp.appendingPathComponent("live.sqlite")
         try makeNoopDatabase(at: liveDB, deviceRows: ["original"])
 
-        let result = DataBackup.restore(from: backup, toDatabaseAt: liveDB.path, settingsDefaults: defaults)
+        let result = DataBackup.restore(from: backup, toDatabaseAt: liveDB.path)
         guard case .failure = result else {
             return XCTFail("Foreign backup must still be rejected, got \(result)")
         }

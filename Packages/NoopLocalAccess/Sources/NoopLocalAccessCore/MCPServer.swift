@@ -245,9 +245,9 @@ public func toolsList() -> JSONValue {
             tool(
                 name: "metric_series",
                 title: "Metric Series",
-                description: "Return one bounded metric series from WHOOP, NOOP computed, Apple Health, nutrition, or mood sources.",
+                description: "Return one bounded metric series from WHOOP, NOOP computed, Apple Health, nutrition, mood, or hydration sources.",
                 properties: [
-                    "key": stringProperty("Metric key, such as recovery, hrv, rhr, resp_rate, spo2, strain, sleep_total_min, steps, or active_kcal."),
+                    "key": stringProperty("Metric key, such as recovery, hrv (RMSSD, ms), hrv_sdnn (HealthKit SDNN, ms), rhr, resp_rate, spo2, strain, sleep_total_min, steps, active_kcal, hydration, or calories_in."),
                     "source": stringProperty("Source id. Defaults to my-whoop and resolves my-whoop + my-whoop-noop + compatible Apple Health fill-ins."),
                     "days": integerProperty("Trailing days if from_day/to_day are not provided, default 90, max 4000."),
                     "from_day": stringProperty("Inclusive YYYY-MM-DD start day."),
@@ -273,7 +273,7 @@ public func toolsList() -> JSONValue {
             tool(
                 name: "workout_summary",
                 title: "Workout Summary",
-                description: "Return bounded workout rows and aggregate effort/calorie/duration summaries from local NOOP data.",
+                description: "Return bounded workout source rows and per-source effort/calorie/duration summaries. Global totals are null when multiple sources are present because cross-source duplicates cannot be identified safely.",
                 properties: [
                     "days": integerProperty("Trailing days to include, default 90, max 4000."),
                 ]

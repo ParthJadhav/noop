@@ -79,30 +79,48 @@ class DeviceRegistry(
      * `DeviceRegistryStore.deleteAllData(deviceId:)`. The `pairedDevice` registry row is left intact: a
      * delete-data op empties recordings; archiving/removing the registry entry is a separate op (I4).
      *
-     * The table set is the device-keyed tables of [WhoopDatabase]: hrSample, rrInterval, spo2Sample,
-     * skinTempSample, respSample, gravitySample, stepSample, ppgHrSample, event, battery, dailyMetric,
-     * sleepSession, journal, workout, appleDaily, metricSeries, dayOwnership.
+     * The table set is every Room entity keyed by `deviceId`: hrSample, rrInterval, spo2Sample,
+     * skinTempSample, respSample, gravitySample, stepSample, sleepStateSample, ppgHrSample, event,
+     * battery, dailyMetric, sleepSession, journal, workout, appleDaily, metricSeries, labMarker,
+     * dismissedWorkout, dismissedSleep, liveSession, and dayOwnership. The `pairedDevice` registry row
+     * remains intact.
      */
     suspend fun deleteDeviceData(id: String) {
         transactor.run {
-            dao.deleteHrFor(id)
-            dao.deleteRrFor(id)
-            dao.deleteSpo2For(id)
-            dao.deleteSkinTempFor(id)
-            dao.deleteRespFor(id)
-            dao.deleteGravityFor(id)
-            dao.deleteStepsFor(id)
-            dao.deletePpgHrFor(id)
-            dao.deleteEventsFor(id)
-            dao.deleteBatteryFor(id)
-            dao.deleteDailyMetricsFor(id)
-            dao.deleteSleepSessionsFor(id)
-            dao.deleteJournalFor(id)
-            dao.deleteWorkoutsFor(id)
-            dao.deleteAppleDailyFor(id)
-            dao.deleteMetricSeriesFor(id)
-            dao.deleteDayOwnershipFor(id)
+            deleteRowsFor(id)
+            // IntelligenceEngine persists computed rows under "<source id>-noop". They belong to
+            // this source even though their deviceId differs. Do not infer ownership if that key is
+            // also an actual registered device id: in that case deleting it could erase that strap's
+            // raw history, so fail closed and leave the ambiguous rows intact.
+            val computedId = "$id-noop"
+            if (dao.pairedDevices().none { it.id == computedId }) deleteRowsFor(computedId)
         }
+    }
+
+    /** Delete every deviceId-keyed table for one exact owner. Caller holds the transaction. */
+    private suspend fun deleteRowsFor(deviceId: String) {
+        dao.deleteHrFor(deviceId)
+        dao.deleteRrFor(deviceId)
+        dao.deleteSpo2For(deviceId)
+        dao.deleteSkinTempFor(deviceId)
+        dao.deleteRespFor(deviceId)
+        dao.deleteGravityFor(deviceId)
+        dao.deleteStepsFor(deviceId)
+        dao.deleteSleepStateSamplesFor(deviceId)
+        dao.deletePpgHrFor(deviceId)
+        dao.deleteEventsFor(deviceId)
+        dao.deleteBatteryFor(deviceId)
+        dao.deleteDailyMetricsFor(deviceId)
+        dao.deleteSleepSessionsFor(deviceId)
+        dao.deleteJournalFor(deviceId)
+        dao.deleteWorkoutsFor(deviceId)
+        dao.deleteAppleDailyFor(deviceId)
+        dao.deleteMetricSeriesFor(deviceId)
+        dao.deleteLabMarkersFor(deviceId)
+        dao.deleteDismissedWorkoutsFor(deviceId)
+        dao.deleteDismissedSleepFor(deviceId)
+        dao.deleteLiveSessionsFor(deviceId)
+        dao.deleteDayOwnershipFor(deviceId)
     }
 
     /** Set the owner override for a day (insert-or-replace). */

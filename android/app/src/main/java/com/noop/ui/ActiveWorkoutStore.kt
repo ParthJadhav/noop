@@ -2,7 +2,9 @@ package com.noop.ui
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.noop.data.DataOrigin
 import com.noop.data.HrSample
+import com.noop.ble.HrMeasurementEvent
 
 /**
  * Durable persistence for an in-flight MANUALLY-STARTED workout that is NOT GPS-tracked (#529).
@@ -52,11 +54,37 @@ class ActiveWorkoutStore(private val prefs: SharedPreferences) {
  *
  * Serialization is a deliberately small, forward-tolerant line format — NOT a schema-versioned blob —
  * because the snapshot is ephemeral (it only ever survives one process death) and is rewritten in full
- * on every sample. A header line carries start/sport/derived stats; subsequent lines are `ts,bpm` HR
- * samples. Anything malformed decodes to null (treated as "no in-flight session"), so a corrupt or
+ * on every sample. V3 sample lines are `ts,bpm,origin,base64url(deviceId)`. V1/v2 remain readable, but
+ * their points have unknown origin because they did not preserve the actual owner per measurement.
+ * Anything malformed decodes to null, so a corrupt or
  * partial write can never crash the rehydrate or revive a bogus card.
  */
 object ActiveWorkoutPersistence {
+
+    /** Only explicitly tagged local BLE points may be copied into the exportable raw-HR table. */
+    fun exportableSamples(samples: List<HrSample>, sessionDeviceId: String): List<HrSample> =
+        samples.filter { it.origin == DataOrigin.LOCAL_SENSOR && it.deviceId == sessionDeviceId }
+
+    /** Append only a plausible, timestamped event from the device that owns this session. */
+    fun appendSensorEvent(
+        samples: List<HrSample>, event: HrMeasurementEvent, sessionDeviceId: String,
+        sessionStartMs: Long, nowMs: Long = System.currentTimeMillis(),
+    ): List<HrSample> {
+        if (event.deviceId != sessionDeviceId || event.bpm !in 30..220 ||
+            event.timestampMillis < sessionStartMs || event.timestampMillis > nowMs
+        ) return samples
+        return samples + HrSample(
+            deviceId = event.deviceId, ts = event.timestampMillis / 1000L, bpm = event.bpm,
+            origin = DataOrigin.LOCAL_SENSOR,
+        )
+    }
+
+    fun isFreshEventForActiveDevice(
+        event: HrMeasurementEvent, activeDeviceId: String, nowMs: Long,
+        maxAgeMs: Long = 10_000L,
+    ): Boolean = event.deviceId == activeDeviceId && event.bpm in 30..220 &&
+        event.timestampMillis > 0L && event.timestampMillis <= nowMs &&
+        nowMs - event.timestampMillis <= maxAgeMs
 
     /** The minimal durable shape of an in-flight non-GPS workout. Distinct from
      *  [AppViewModel.ActiveWorkout] (which also carries GPS-only fields) — this only persists the
@@ -74,10 +102,10 @@ object ActiveWorkoutPersistence {
     /** Encode a snapshot to the compact line format. */
     fun encode(s: Snapshot): String {
         val sb = StringBuilder()
-        // Header: version | startMs | avgHr | peakHr | liveStrain | sportName | deviceId
+        // Header: v3 | startMs | avgHr | peakHr | liveStrain | sportName | deviceId
         // sportName/deviceId go LAST so a name containing the delimiter can't shift the numeric fields
         // (deviceId is a stable token; sportName is the only free-ish text and is the final field).
-        sb.append("v1").append(FIELD)
+        sb.append("v3").append(FIELD)
             .append(s.startMs).append(FIELD)
             .append(s.avgHr).append(FIELD)
             .append(s.peakHr).append(FIELD)
@@ -85,7 +113,9 @@ object ActiveWorkoutPersistence {
             .append(sanitize(s.sportName)).append(FIELD)
             .append(sanitize(s.deviceId))
         for (hr in s.samples) {
-            sb.append(LINE).append(hr.ts).append(',').append(hr.bpm)
+            sb.append(LINE).append(hr.ts).append(',').append(hr.bpm).append(',')
+                .append(hr.origin ?: DataOrigin.UNKNOWN).append(',')
+                .append(java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(hr.deviceId.toByteArray(Charsets.UTF_8)))
         }
         return sb.toString()
     }
@@ -96,8 +126,9 @@ object ActiveWorkoutPersistence {
         if (raw.isNullOrBlank()) return null
         val lines = raw.split(LINE)
         val header = lines.firstOrNull()?.split(FIELD) ?: return null
-        // version | startMs | avgHr | peakHr | liveStrain | sportName | deviceId
-        if (header.size < 7 || header[0] != "v1") return null
+        // v1/v2 | startMs | avgHr | peakHr | liveStrain | sportName | deviceId
+        if (header.size < 7 || header[0] !in setOf("v1", "v2", "v3")) return null
+        val version = header[0]
         val startMs = header[1].toLongOrNull() ?: return null
         if (startMs <= 0L) return null
         val avgHr = header[2].toIntOrNull() ?: return null
@@ -109,13 +140,21 @@ object ActiveWorkoutPersistence {
         val samples = ArrayList<HrSample>(lines.size - 1)
         for (i in 1 until lines.size) {
             val parts = lines[i].split(',')
-            if (parts.size != 2) continue   // tolerate a torn final line — skip it, don't fail
+            if ((version == "v1" && parts.size != 2) || (version == "v2" && parts.size != 3) ||
+                (version == "v3" && parts.size != 4)
+            ) continue
             val ts = parts[0].toLongOrNull() ?: continue
             val bpm = parts[1].toIntOrNull() ?: continue
             // Bound-check untrusted persisted values: a plausible epoch-seconds ts and a real bpm only.
             if (ts <= 0L) continue
             if (bpm !in 1..300) continue
-            samples.add(HrSample(deviceId = deviceId, ts = ts, bpm = bpm))
+            val origin = if (version != "v3") null else parts[2].takeIf {
+                it == DataOrigin.LOCAL_SENSOR || it == DataOrigin.IMPORTED || it == DataOrigin.UNKNOWN
+            } ?: DataOrigin.UNKNOWN
+            val pointDeviceId = if (version == "v3") runCatching {
+                String(java.util.Base64.getUrlDecoder().decode(parts[3]), Charsets.UTF_8)
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: continue else deviceId
+            samples.add(HrSample(deviceId = pointDeviceId, ts = ts, bpm = bpm, origin = origin))
         }
         return Snapshot(
             startMs = startMs,

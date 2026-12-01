@@ -11,14 +11,20 @@ import com.noop.data.LabMarkerRow
 import com.noop.data.WhoopRepository
 import com.noop.ui.NoopPrefs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToInt
 
 /**
@@ -68,6 +74,7 @@ class AiCoach(private val repo: WhoopRepository) {
         consent: Boolean = false,
         customBaseUrl: String = "",
         includeSignals: Boolean = false,
+        isRequestCurrent: () -> Boolean = { true },
     ): String = withContext(Dispatchers.IO) {
         // Local (Custom) servers usually need no key; the cloud providers always do. The guarded read
         // returns the stored key ONLY if it belongs to THIS provider (or is a legacy cloud key), so a
@@ -107,6 +114,10 @@ class AiCoach(private val repo: WhoopRepository) {
         } else {
             injectContext(history, NO_CONSENT_NOTE)
         }
+
+        // A consent/provider/endpoint change while local context was being built invalidates this
+        // request before any transcript can reach the network.
+        if (!isRequestCurrent()) throw java.util.concurrent.CancellationException("Coach request scope changed")
 
         // Resolve the system prompt fresh (user override or the built-in default) so an edit in the
         // Coach settings takes effect on this very send.
@@ -367,7 +378,7 @@ class AiCoach(private val repo: WhoopRepository) {
     //   local server that needs no auth, the Authorization header is then omitted.
     // ---------------------------------------------------------------------------------------
 
-    private fun callOpenAiCompatible(
+    private suspend fun callOpenAiCompatible(
         provider: AiProvider,
         url: String,
         model: String,
@@ -501,7 +512,7 @@ class AiCoach(private val repo: WhoopRepository) {
     // Anthropic, POST /v1/messages
     // ---------------------------------------------------------------------------------------
 
-    private fun callAnthropic(
+    private suspend fun callAnthropic(
         provider: AiProvider,
         model: String,
         key: String,
@@ -548,33 +559,45 @@ class AiCoach(private val repo: WhoopRepository) {
     // ---------------------------------------------------------------------------------------
 
     /** Execute a request, mapping low-level network failures to a friendly [Exception]. */
-    private fun execute(request: Request): Pair<Int, String> {
-        try {
-            http.newCall(request).execute().use { resp ->
-                val text = resp.body?.string().orEmpty()
-                return resp.code to text
+    private suspend fun execute(request: Request): Pair<Int, String> = suspendCancellableCoroutine { continuation ->
+        val call = http.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: java.io.IOException) {
+                if (continuation.isCancelled) return
+                val friendly = when (e) {
+                    is java.net.UnknownHostException -> Exception("No internet connection. The coach needs a connection to reach the provider.")
+                    is java.net.SocketTimeoutException -> Exception("The request timed out. Please check your connection and try again.")
+                    is javax.net.ssl.SSLException -> Exception("A secure connection to the provider could not be established.")
+                    else -> {
+                        // The platform reports blocked cleartext as a generic IOException.
+                        val msg = e.message.orEmpty()
+                        if (msg.contains("Cleartext", ignoreCase = true) &&
+                            msg.contains("not permitted", ignoreCase = true)
+                        ) {
+                            Exception(
+                                "Plain http:// to a LAN address is blocked, update to the build that allows " +
+                                    "local-network servers, or use https://."
+                            )
+                        } else {
+                            Exception("Network error reaching the provider: ${e.message ?: "unknown"}.")
+                        }
+                    }
+                }
+                continuation.resumeWithException(friendly)
             }
-        } catch (e: java.net.UnknownHostException) {
-            throw Exception("No internet connection. The coach needs a connection to reach the provider.")
-        } catch (e: java.net.SocketTimeoutException) {
-            throw Exception("The request timed out. Please check your connection and try again.")
-        } catch (e: javax.net.ssl.SSLException) {
-            throw Exception("A secure connection to the provider could not be established.")
-        } catch (e: java.io.IOException) {
-            // The platform reports a blocked plain-HTTP request as a generic IOException whose
-            // message is "Cleartext HTTP traffic to <host> not permitted" (no dedicated exception
-            // class exists). Detect it and explain, instead of the opaque generic line. This should
-            // be unreachable now that cleartext is permitted app-wide and guardCustomUrl restricts
-            // http:// to private hosts, but stays as a clear fallback if a policy re-blocks it.
-            val msg = e.message.orEmpty()
-            if (msg.contains("Cleartext", ignoreCase = true) && msg.contains("not permitted", ignoreCase = true)) {
-                throw Exception(
-                    "Plain http:// to a LAN address is blocked, update to the build that allows " +
-                        "local-network servers, or use https://."
-                )
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    response.use { resp ->
+                        val result = resp.code to resp.body?.string().orEmpty()
+                        if (!continuation.isCancelled) continuation.resume(result)
+                    }
+                } catch (e: Exception) {
+                    if (!continuation.isCancelled) continuation.resumeWithException(e)
+                }
             }
-            throw Exception("Network error reaching the provider: ${e.message ?: "unknown"}.")
-        }
+        })
     }
 
     /** Map a non-2xx response to a clear, user-facing message (key, rate-limit, server). */

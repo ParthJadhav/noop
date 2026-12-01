@@ -1,6 +1,7 @@
 package com.noop.analytics
 
 import com.noop.data.DailyMetric
+import com.noop.data.DataOrigin
 import com.noop.data.MetricSeriesRow
 import com.noop.data.SleepSession
 import com.noop.data.WhoopRepository
@@ -36,6 +37,22 @@ import kotlinx.coroutines.withContext
  * caller (AppViewModel) lets the flow refresh the UI. All `ts` are unix SECONDS (Long).
  */
 object IntelligenceEngine {
+
+    private data class ExportLineage(
+        val restingHr: String? = null,
+        val avgHrv: String? = null,
+        val respiratoryRate: String? = null,
+        val steps: String? = null,
+        val activeEnergy: String? = null,
+        val sleep: String? = null,
+    )
+
+    /** Calculations inherit local-sensor lineage only from a complete set of verified sensor inputs. */
+    private fun <T> sensorLineage(rows: List<T>, origin: (T) -> String?): String? =
+        DataOrigin.LOCAL_SENSOR.takeIf { rows.isNotEmpty() && rows.all { origin(it) == DataOrigin.LOCAL_SENSOR } }
+
+    private fun <T> allLocalOrAbsent(rows: List<T>, origin: (T) -> String?): Boolean =
+        rows.isEmpty() || rows.all { origin(it) == DataOrigin.LOCAL_SENSOR }
 
     /**
      * Serialises [analyzeRecent] against itself. The pass is launched from four independent coroutines: the
@@ -362,6 +379,8 @@ object IntelligenceEngine {
         // the cheap recovery composite. The raw hr/rr/... lists are freed after each analyzeDay,
         // keeping memory bounded over a full multi-night offload history.
         val scoredNights = ArrayList<DayResult>()
+        // Source proof is small and keyed by day; raw sample arrays are still released after pass 1.
+        val exportLineageByDay = HashMap<String, ExportLineage>()
 
         // In-memory nightly values harvested in pass 1, used to seed the pass-2 baseline.
         // Keyed by day so the union with imported history de-dupes cleanly per UTC day.
@@ -452,7 +471,8 @@ object IntelligenceEngine {
             // only when its off-wrist coverage reaches maxOffWristSleepFraction, so a real night with a
             // short off-wrist tail survives. Pairing needs WRIST_ON too (to bound each interval); a span
             // still open at the window end closes at `to`. Empty when the strap emitted no wrist events.
-            val wristOff = AnalyticsEngine.offWristIntervals(repo.events(owner, from, to, STREAM_LIMIT), to)
+            val eventRows = repo.events(owner, from, to, STREAM_LIMIT)
+            val wristOff = AnalyticsEngine.offWristIntervals(eventRows, to)
 
             // Calendar-day window for the ADDITIVE daily totals (steps + calories). The night window
             // above is anchored to the current time-of-day and ends at dayStart+12h, so for a PAST
@@ -484,7 +504,8 @@ object IntelligenceEngine {
             // or an unbanded window → the guard falls back to the HR bar and no per-session state is persisted.
             // Fall back to the prior pass's persisted per-session state when the raw stream is absent (an older
             // DB banded before the v15 stream landed), so a legacy install keeps the H7 confirm. Mirrors Swift.
-            var bandSleepState = repo.sleepStateSamples(owner, from, to).map { it.ts to it.state }
+            val bandSleepRows = repo.sleepStateSamples(owner, from, to)
+            var bandSleepState = bandSleepRows.map { it.ts to it.state }
             if (bandSleepState.isEmpty()) {
                 bandSleepState = bandSleepStateSamples(repo, computedId, from, to)
             }
@@ -563,6 +584,21 @@ object IntelligenceEngine {
                     .map { it.bpm }
                 diag(rhrFloorMeanLogLine(day, rhrFloor, inBedBpms))
             }
+            exportLineageByDay[day] = ExportLineage(
+                restingHr = if (sensorLineage(hr) { it.origin } == DataOrigin.LOCAL_SENSOR &&
+                    sensorLineage(dayHr) { it.origin } == DataOrigin.LOCAL_SENSOR) DataOrigin.LOCAL_SENSOR else null,
+                avgHrv = sensorLineage(rr) { it.origin },
+                respiratoryRate = sensorLineage(rr) { it.origin },
+                steps = sensorLineage(daySteps) { it.origin },
+                activeEnergy = sensorLineage(dayHr) { it.origin },
+                sleep = if (
+                    sensorLineage(hr) { it.origin } == DataOrigin.LOCAL_SENSOR &&
+                    sensorLineage(grav) { it.origin } == DataOrigin.LOCAL_SENSOR &&
+                    allLocalOrAbsent(rr) { it.origin } && allLocalOrAbsent(resp) { it.origin } &&
+                    allLocalOrAbsent(eventRows) { it.origin } && allLocalOrAbsent(bandSleepRows) { it.origin } &&
+                    bandSleepState.size == bandSleepRows.size
+                ) DataOrigin.LOCAL_SENSOR else null,
+            )
             scoredNights.add(res)
         }
 
@@ -762,7 +798,20 @@ object IntelligenceEngine {
                 )
             }
             // Stamp the computed source id + the re-scored recovery & skin-temp deviation onto the row.
-            dailies.add(daily.copy(deviceId = computedId, recovery = recovery, skinTempDevC = skinTempDevC))
+            // A calculated value is sensor-origin only when every source sample it depends on carries
+            // explicit local BLE lineage. Empty/mixed/legacy inputs remain unknown and fail closed.
+            val lineage = exportLineageByDay[daily.day] ?: ExportLineage()
+            val markedDaily = daily.copy(
+                deviceId = computedId,
+                recovery = recovery,
+                skinTempDevC = skinTempDevC,
+                restingHrOrigin = lineage.restingHr,
+                avgHrvOrigin = lineage.avgHrv,
+                respRateBpmOrigin = lineage.respiratoryRate,
+                stepsOrigin = lineage.steps,
+                activeKcalEstOrigin = lineage.activeEnergy,
+            )
+            dailies.add(markedDaily)
             // Map the rich DetectedSleep sessions → Room SleepSession cache rows.
             for (s in res.sleepSessions) {
                 sleepRows.add(
@@ -774,6 +823,7 @@ object IntelligenceEngine {
                         restingHr = s.restingHR,
                         avgHrv = s.avgHRV,
                         stagesJSON = AnalyticsEngine.encodeStages(s.stages),
+                        origin = lineage.sleep,
                     ),
                 )
             }

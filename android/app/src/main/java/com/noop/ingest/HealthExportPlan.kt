@@ -58,6 +58,20 @@ object HealthExportPlan {
     )
     data class HrPlan(val chunks: List<HrChunk>, val newFrontierSec: Long)
 
+    /** Stable compact token for isolating non-legacy active sensor owners in Health Connect. */
+    fun ownerNamespace(ownerId: String): String = java.security.MessageDigest
+        .getInstance("SHA-256")
+        .digest(ownerId.toByteArray(Charsets.UTF_8))
+        .take(12)
+        .joinToString("") { "%02x".format(it) }
+
+    /** Keep the legacy default owner's historical IDs byte-for-byte so old records are upserted. */
+    fun clientRecordId(ownerId: String, recordKey: String): String = if (ownerId == "my-whoop") {
+        "noop-$recordKey"
+    } else {
+        "noop-${ownerNamespace(ownerId)}-$recordKey"
+    }
+
     /**
      * Build chunked HR series from samples newer than [frontierSec]. Inside any [windows] interval
      * every sample is kept; outside, at most one sample per [decimateSec]. Each chunk spans at most
@@ -68,6 +82,7 @@ object HealthExportPlan {
         samples: List<HrPoint>,
         windows: List<Window>,
         frontierSec: Long,
+        ownerId: String = "my-whoop",
         decimateSec: Long = 30,
         chunkSec: Long = 3600,
         maxSamplesPerChunk: Int = 1000,
@@ -91,7 +106,7 @@ object HealthExportPlan {
         var cur = ArrayList<HrPoint>()
         fun flush() {
             if (cur.isEmpty()) return
-            chunks.add(HrChunk("noop-hr-${cur.first().tsSec}", cur.first().tsSec, cur.last().tsSec, ArrayList(cur)))
+            chunks.add(HrChunk(clientRecordId(ownerId, "hr-${cur.first().tsSec}"), cur.first().tsSec, cur.last().tsSec, ArrayList(cur)))
             cur = ArrayList()
         }
         for (p in kept) {
@@ -118,12 +133,12 @@ object HealthExportPlan {
     )
 
     /** Finalized sessions (endTs <= [nowSec]) only; never the currently-open night. */
-    fun sleepSessions(sessions: List<SleepInput>, nowSec: Long): List<SleepPlan> {
+    fun sleepSessions(sessions: List<SleepInput>, nowSec: Long, ownerId: String = "my-whoop"): List<SleepPlan> {
         val out = ArrayList<SleepPlan>()
         for (s in sessions) {
             if (s.endTs <= s.startTs) continue
             if (s.endTs > nowSec) continue
-            out.add(SleepPlan("noop-sleep-${s.startTs}", s.startTs, s.endTs, parseStages(s.stagesJSON)))
+            out.add(SleepPlan(clientRecordId(ownerId, "sleep-${s.startTs}"), s.startTs, s.endTs, parseStages(s.stagesJSON)))
         }
         return out
     }

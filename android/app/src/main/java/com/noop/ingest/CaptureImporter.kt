@@ -275,7 +275,12 @@ object CaptureImporter {
         // capture the current decoder can't map yet (e.g. a future record layout) is still preserved
         // for a later release, exactly as the live offload archives undecodable history before acking.
         for ((family, rej) in decoded.rejects) {
-            runCatching { archive.append(rej, trim = 0, family = family) }
+            runCatching {
+                archive.append(
+                    rej, trim = 0, family = family, deviceId = deviceId,
+                    origin = com.noop.data.DataOrigin.IMPORTED,
+                )
+            }
         }
 
         if (decoded.batches.isEmpty()) {
@@ -292,7 +297,7 @@ object CaptureImporter {
 
         var totals = InsertCounts()
         for ((_, batch) in decoded.batches) {
-            totals = totals.plus(repo.insert(batch, deviceId))
+            totals = totals.plus(repo.insert(batch, deviceId, com.noop.data.DataOrigin.IMPORTED))
         }
         return summarize(decoded, totals, parsed)
     }

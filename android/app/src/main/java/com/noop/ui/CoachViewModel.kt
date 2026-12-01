@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 
 /**
  * View model for the AI Coach screen.
@@ -28,6 +29,20 @@ import kotlinx.coroutines.launch
  * the device. Errors never crash, they surface in [error].
  */
 class CoachViewModel(app: Application) : AndroidViewModel(app) {
+    @Volatile private var scopeGeneration = 0L
+    private var activeSendJob: Job? = null
+    private var scopedSignalsConsent =
+        AiKeyStore.readConsent(app.applicationContext) && NoopPrefs.coachSignals(app.applicationContext)
+
+    /** Clear prior conversation whenever the destination or data permission changes. */
+    private fun clearConversationForScopeChange() {
+        scopeGeneration += 1
+        activeSendJob?.cancel()
+        activeSendJob = null
+        _sending.value = false
+        _messages.value = emptyList()
+        _error.value = null
+    }
 
     // The networked coach, over the local store. No key is held here; the engine reads it from
     // the encrypted store at call time.
@@ -89,14 +104,25 @@ class CoachViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Update (and persist) the Custom provider's base URL as the user types. */
     fun setCustomBaseUrl(ctx: Context, url: String) {
+        if (url != _customBaseUrl.value) clearConversationForScopeChange()
         _customBaseUrl.value = url
         AiKeyStore.saveCustomBaseUrl(ctx, url)
     }
 
     /** Grant or revoke data access; persisted. */
     fun setConsent(ctx: Context, value: Boolean) {
+        if (_consent.value != value) clearConversationForScopeChange()
         _consent.value = value
         AiKeyStore.saveConsent(ctx, value)
+    }
+
+    /** Persist the second Coach consent and invalidate any send using the previous scope. */
+    fun setSignalsConsent(ctx: Context, value: Boolean) {
+        val previous = NoopPrefs.coachSignals(ctx)
+        if (previous == value) return
+        NoopPrefs.setCoachSignals(ctx, value)
+        scopedSignalsConsent = _consent.value && value
+        clearConversationForScopeChange()
     }
 
     // MARK: - Editable system prompt
@@ -156,6 +182,7 @@ class CoachViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun selectProvider(ctx: Context, p: AiProvider) {
         if (p == _provider.value) return
+        clearConversationForScopeChange()
         _provider.value = p
         AiKeyStore.saveProvider(ctx, p)
         val resolved = AiKeyStore.readModel(ctx, p)
@@ -228,7 +255,9 @@ class CoachViewModel(app: Application) : AndroidViewModel(app) {
     /** Save the user's API key (encrypted at rest). Blank input clears the key instead. */
     fun saveKey(ctx: Context, key: String) {
         AiKeyStore.save(ctx, key)
-        _error.value = null
+        // Invalidate a request that captured the previous credential before local context
+        // collection can resume and pass it to the provider.
+        clearConversationForScopeChange()
         _keyVersion.value += 1
         // Pull the user's ACTUAL current models from the provider so the picker is never stale.
         refreshModels(ctx)
@@ -237,8 +266,7 @@ class CoachViewModel(app: Application) : AndroidViewModel(app) {
     /** Clear the stored key and reset the transcript back to the setup screen. */
     fun clearKey(ctx: Context) {
         AiKeyStore.clear(ctx)
-        _messages.value = emptyList()
-        _error.value = null
+        clearConversationForScopeChange()
         _keyVersion.value += 1
     }
 
@@ -250,8 +278,7 @@ class CoachViewModel(app: Application) : AndroidViewModel(app) {
         AiKeyStore.clear(ctx)
         _customConnected.value = false
         AiKeyStore.saveCustomConnected(ctx, false)
-        _messages.value = emptyList()
-        _error.value = null
+        clearConversationForScopeChange()
         _keyVersion.value += 1
     }
 
@@ -266,28 +293,49 @@ class CoachViewModel(app: Application) : AndroidViewModel(app) {
         if (question.isEmpty() || _sending.value) return
 
         val appCtx = ctx.applicationContext
+        val requestProvider = _provider.value
+        val requestModel = _model.value
+        val requestEndpoint = _customBaseUrl.value
+        val requestConsent = _consent.value
+        val requestSignalsConsent = requestConsent && NoopPrefs.coachSignals(appCtx)
+        if (requestSignalsConsent != scopedSignalsConsent) {
+            clearConversationForScopeChange()
+            scopedSignalsConsent = requestSignalsConsent
+        }
+        val requestScope = scopeGeneration
         _error.value = null
         _messages.value = _messages.value + ChatMsg(role = "user", text = question)
+        val requestHistory = _messages.value
         _sending.value = true
 
-        viewModelScope.launch {
+        activeSendJob = viewModelScope.launch {
             try {
                 val reply = aiCoach.chat(
                     ctx = appCtx,
-                    history = _messages.value,
-                    provider = _provider.value,
-                    model = _model.value,
-                    consent = _consent.value,
-                    customBaseUrl = _customBaseUrl.value,
+                    history = requestHistory,
+                    provider = requestProvider,
+                    model = requestModel,
+                    consent = requestConsent,
+                    customBaseUrl = requestEndpoint,
                     // v5: only include the on-device-signals summary when BOTH the data consent is on AND
                     // the second opt-in is set (summary-only, no raw egress, see AiCoach.buildSignalsContext).
-                    includeSignals = _consent.value && NoopPrefs.coachSignals(appCtx),
+                    includeSignals = requestSignalsConsent,
+                    isRequestCurrent = {
+                        requestScope == scopeGeneration && requestSignalsConsent ==
+                            (_consent.value && NoopPrefs.coachSignals(appCtx))
+                    },
                 )
-                _messages.value = _messages.value + ChatMsg(role = "assistant", text = reply)
+                if (requestScope == scopeGeneration && requestSignalsConsent ==
+                    (_consent.value && NoopPrefs.coachSignals(appCtx))) {
+                    _messages.value = _messages.value + ChatMsg(role = "assistant", text = reply)
+                }
             } catch (e: Exception) {
-                _error.value = e.message ?: "Something went wrong. Please try again."
+                if (requestScope == scopeGeneration && requestSignalsConsent ==
+                    (_consent.value && NoopPrefs.coachSignals(appCtx))) {
+                    _error.value = e.message ?: "Something went wrong. Please try again."
+                }
             } finally {
-                _sending.value = false
+                if (requestScope == scopeGeneration) _sending.value = false
             }
         }
     }

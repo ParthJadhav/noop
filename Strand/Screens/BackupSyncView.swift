@@ -186,8 +186,8 @@ struct BackupSyncView: View {
                 busy = false
                 switch result {
                 case .imported:
-                    alertTitle = String(localized: "Restored")
-                    alertMessage = String(localized: "Fully quit and reopen NOOP to load it.")
+                    alertTitle = String(localized: "Restore ready")
+                    alertMessage = String(localized: "Fully quit and reopen NOOP to activate this backup. The current session continues using its existing data until then.")
                 case .failure(let m):
                     alertTitle = String(localized: "Restore problem"); alertMessage = m
                 case .cancelled, .exported:
