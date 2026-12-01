@@ -18,7 +18,6 @@ on:
       - 'StrandiOSShared/**'
       - 'StrandiOSWidgets/**'
       - 'Packages/**'
-      - '.github/workflows/app-build.yml'
   push:
     branches: [main]
     paths:
@@ -27,7 +26,6 @@ on:
       - 'StrandiOSShared/**'
       - 'StrandiOSWidgets/**'
       - 'Packages/**'
-      - '.github/workflows/app-build.yml'
   workflow_dispatch:
 
 concurrency:
