@@ -1042,6 +1042,7 @@
 "Device actions for %@": "Actions sur l'appareil pour %@",
 "Device metrics": "Métriques de l'appareil",
 "Device name": "Nom de l'appareil",
+"Device local time": "Heure locale du téléphone",
 "Device, iOS build, Data Protection and sideload status, for bug reports.": "Appareil, version d'iOS, statut de Data Protection et de sideload, pour les rapports de bug.",
 "Devices": "Appareils",
 "Diagnostics": "Diagnostic",

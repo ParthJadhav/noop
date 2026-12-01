@@ -343,7 +343,7 @@ Ordre des sections :
 1. **Navigation de nuit** (`NightNavHeader`) : ‹ date · coucher–réveil › (`clockLabelFor`). Heures **en fuseau appareil à l'instant de la donnée** (§4.2.1).
 2. **Héros Sommeil** (`RestHero`/`Hero`, `SleepHeroVessel`) : score Rest, durée dormie, **source** (`restHeroSource`), mot (`sleepScoreWord`).
 3. **Carte « Ce soir »** (nouvelle, **À implémenter**) : coucher/réveil recommandés, alarme, [Planifier] → `sleep_planner`.
-4. **Heures du sommeil** (`SleepWindowRow`, `SleepTime`) : coucher, réveil, durée au lit ; ligne de provenance « Détectée par NOOP · Asia/Dubai UTC+4 » (**À implémenter**, voir 4.2.1).
+4. **Heures du sommeil** (`SleepWindowRow`, `SleepTime`) : coucher et réveil formatés depuis les instants Unix dans le fuseau courant du téléphone; afficher sous eux « Heure locale du téléphone · {zone} · {offset au coucher → offset au réveil} ». La source réelle reste dans son badge séparé. La ligne ne prétend pas connaître le fuseau utilisé par une source importée.
 5. **Stades** : hypnogramme (`HypnogramWithAxis`), répartition (`StageBreakdownRows`), mouvement (`MotionStrip`), stades vs habituel (`StagesVsTypical`).
 6. **Besoin vs dormi** (`HoursVsNeededCard`) + **dette** (`SleepDebtLedgerCard`) + **régularité** (`SleepConsistencyCard`).
 7. **Siestes** (`NapsCard`), **marquer le sommeil** (`SleepMarkCard`, `SleepUndoBanner`).
@@ -356,11 +356,11 @@ Déjà conforme : `selectNight`, `mainSleepBlock`, `mainSleepGroup` (jamais les 
 
 **Ne jamais forcer UTC+4** ni aucun fuseau. Règle : toute heure affichée = instant source (Unix s) formaté avec le **fuseau courant de l'appareil** (`ZoneId.systemDefault()`), et **à l'instant concerné** (règles DST de cet instant, pas l'offset de « maintenant »).
 
-Constat code : `uiTzOffsetSec()` (`SleepScreen.kt`) lit `TimeZone.getDefault().getOffset(System.currentTimeMillis())`, c.-à-d. l'offset **de maintenant**, appliqué à des instants passés (décalage possible au passage d'heure d'été, ou après un voyage si la donnée a été enregistrée dans un autre fuseau). `clockTimeLabel`/`clockLabelFor` utilisent `SimpleDateFormat` au fuseau par défaut (OK pour l'instant source). `localDayString` = jour local alors que `AnalyticsEngine.dayString` = **UTC** : risque de clé de jour différente la nuit.
+Constat code : `uiTzOffsetSec()` (`SleepScreen.kt`) lit `TimeZone.getDefault().getOffset(System.currentTimeMillis())`, c.-à-d. l'offset **de maintenant**, appliqué aux sélecteurs historiques (décalage possible au passage d'heure d'été). `clockTimeLabel`/`clockLabelFor` formatent des instants dans le fuseau courant de l'appareil. Une source importée ne stocke pas nécessairement son fuseau d'origine; ne pas le deviner. `localDayString` = jour local alors que `AnalyticsEngine.dayString` = **UTC** : risque de clé de jour différente la nuit.
 
-Le décalage observé par l'utilisateur **peut venir de la fenêtre détectée** (début/fin de la session), pas du formatage. **À implémenter (diagnostic, avant tout correctif)** : recueillir pour la nuit incriminée la ligne `SleepSession` (champs `startTs`, `startTsAdjusted`/`effectiveStartTs`, `endTs`, `origin`/source, `userEdited`) et les échantillons FC bruts autour du début/fin ; comparer au fuseau de l'appareil au moment de la capture. Écran de debug (Test Centre, **À valider**) ou export de diagnostic existant. **Aucune décision de design ne dépend du résultat** : on applique la règle « fuseau appareil à l'instant source » + ligne de provenance « Détectée par NOOP · {fuseau} ».
+Le décalage observé par l'utilisateur reste **non diagnostiqué** : il peut venir de la fenêtre de session ou de sa source, pas du formatage. L'écran affiche maintenant le fuseau courant du téléphone et l'offset réel à chaque borne, mais cela ne confirme ni les bornes de cette nuit ni le fuseau d'origine d'un import. Pour trancher le cas signalé, recueillir la ligne `SleepSession` (`startTs`, `startTsAdjusted`/`effectiveStartTs`, `endTs`, `origin`/source, `userEdited`) et les échantillons FC bruts autour du début/fin, avec le fuseau système du téléphone. Le dépôt ne fournit pas actuellement cet enregistrement propre à l'appareil; ne pas ajouter de décalage fixe ni attribuer la session à NOOP sans preuve.
 
-Ligne de provenance sous les heures : « 22:50 → 06:48 · fuseau {Asia/Dubai, UTC+4} · détecté par NOOP » (`caption`, `textTertiary`) ; si `userEdited` : « coucher modifié à la main ». Si l'offset de l'appareil a changé depuis l'enregistrement (**À valider** détection) : mention « Fuseau actuel de l'appareil ».
+Ligne d'affichage sous les heures : « Heure locale du téléphone · {zoneId} · {offset début → offset fin} » (`caption`, `textTertiary`). Les heures et offsets viennent des instants de début/fin et des règles du fuseau courant; cette ligne n'affirme pas que l'import a utilisé ce fuseau. La source reste dans le badge existant; si `userEdited`, conserver aussi l'indication de modification manuelle.
 
 #### Fiche Sommeil (états, tailles)
 
@@ -718,7 +718,7 @@ Chaque libellé précise « ce n'est pas la même chose que… » en une ligne a
 | **Récupération (Charge)** | squelette | « 94 % » + mot (`readinessWord`) | « 0 % » | « — » + `NeedsStrap` « Pas de données aujourd'hui. Sangle portée et connectée cette nuit ? » | `Calibrating` « Environ N nuits avant des scores personnels » | `CarriedLastNight` : « Dernière récupération · {date} » (stale → « Dernière session notée ») | idem | `provenanceBadgeLabel` : « Sur l'appareil / Whoop / Apple Santé / Health Connect » |
 | **Effort (Strain)** | squelette | « 7,4 » (échelle `EffortScale`) | « 0,0 » **valeur affichée** | « — » seulement si pas de FC du jour | « Effort après quelques jours de FC » (**À valider** s'il existe une calibration d'effort) | « Effort en cours / figé à la clôture » | idem | « NOOP · FC de la sangle » |
 | **FC 24 h** | §5.3 | courbe | n/a | « Aucune FC… » | uniquement vraie calibration | « Données jusqu'à {HH:mm} » | « Impossible de lire… » | « Sangle {nom} » / « Importé » |
-| **Heures du sommeil** | squelette | « 22:50 → 06:48 » + fuseau | n/a | « — » | n/a | « Modifié à la main » | idem | « Détecté par NOOP · {fuseau} » |
+| **Heures du sommeil** | squelette | « 22:50 → 06:48 » + fuseau courant et offsets aux bornes | n/a | « — » | n/a | « Modifié à la main » | idem | provenance issue de la session si disponible; ne jamais la déduire des horaires |
 | **Sync** | « Vérification… » | §4.1 B | n/a | « Jamais synchronisée » | n/a | « Données jusqu'à… » | « Synchronisation échouée » | « Sangle {nom} » |
 | **Alarme** | — | §6.4 | — | « Désactivée » | — | — | — | « Commande envoyée / non confirmée » |
 | **Pas** | squelette | « 6 420 » | « 0 » | « — » | n/a | n/a | idem | `stepsEstimateCaption` (estimation/capteur) |
@@ -787,7 +787,7 @@ Extraire du code existant, **un composant = un fichier**, pas de logique dans `T
 | `common/ScoreDisplayState.kt` | état unifié | `ScoreState` |
 | `common/StateViews.kt` | `LoadingSkeleton`, `EmptyCause`, `ErrorRetry` | `StressLoading`, `StressEmpty`, `SparsePlaceholder`, `EmptyTrends` |
 | `common/ConfirmDestructiveDialog.kt` | dialogue sensible | `DevicesScreen.ConfirmDialog` |
-| `common/LocalTimeFormat.kt` | `formatClock(ts)`, `formatClockRange(start,end)`, `zoneLabel(ts)` | `clockTimeLabel`, `clockLabelFor`, `uiTzOffsetSec` |
+| `ui/sleep/DeviceSleepTime.kt` | `deviceSleepTime(start,end,zone)`, `deviceSleepDateLabel(ts,zone)` | heures locales de sommeil avec offset à chaque borne; `uiTzOffsetSec` reste un helper distinct pour la sélection de nuit |
 | `settings/SettingsHome.kt` + `SettingsProfile.kt`, `SettingsAppearance.kt`, `SettingsData.kt`, `SettingsHealth.kt`, `SettingsAdvanced.kt`, `SettingsAbout.kt` | scission de `SettingsScreen` (blocs existants, sans changer leur logique) | `SettingsScreen.kt` |
 | `sleep/SleepPlannerScreen.kt`, `sleep/TonightCard.kt` | planificateur + carte Ce soir | nouveau |
 | `alarm/AlarmStatusText.kt` | fonction pure `alarmStatus(...) → (tone, text)` (§6.4) | `StrapAlarmCard` |

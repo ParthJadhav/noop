@@ -87,6 +87,8 @@ import com.noop.analytics.SleepEditGuard
 import com.noop.analytics.SleepStageTotals
 import com.noop.data.DailyMetric
 import com.noop.data.SleepSession
+import com.noop.ui.sleep.deviceSleepDateLabel
+import com.noop.ui.sleep.deviceSleepTime
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -1384,29 +1386,44 @@ private fun stageColorFor(name: String): Color = when (name.trim().lowercase()) 
  */
 @Composable
 private fun SleepWindowRow(session: SleepSession) {
-    val asleep = clockTimeLabel(session.effectiveStartTs)
-    val woke = clockTimeLabel(session.endTs)
+    val deviceTime = deviceSleepTime(session.effectiveStartTs, session.endTs)
+    val asleep = deviceTime.onsetLabel
+    val woke = deviceTime.wakeLabel
+    val offsetLabel = if (deviceTime.onsetOffset == deviceTime.wakeOffset) {
+        deviceTime.onsetOffset
+    } else {
+        "${deviceTime.onsetOffset} → ${deviceTime.wakeOffset}"
+    }
+    val zoneCaption = "${deviceTime.zoneId} · $offsetLabel"
     // A frosted Rest-tinted card (was a flat surfaceRaised block) so the window row sits in the
     // same colour world as the rest of the screen. Bevel treatment — content unchanged.
     NoopCard(
         modifier = Modifier.semantics(mergeDescendants = true) {
-            contentDescription = "${tr("Fell asleep at")} $asleep, ${tr("woke at")} $woke"
+            contentDescription = "${tr("Fell asleep at")} $asleep, ${tr("woke at")} $woke. ${tr("Device local time")}, $zoneCaption"
         },
         padding = Metrics.space14,
         tint = Palette.restColor,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SleepTime(icon = Icons.Filled.Bedtime, label = tr("Asleep"), value = asleep)
-            Spacer(Modifier.width(Metrics.space12))
-            Box(
-                modifier = Modifier
-                    .height(30.dp)
-                    .width(Metrics.divider)
-                    .background(Palette.hairline),
+        Column(verticalArrangement = Arrangement.spacedBy(Metrics.space8)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SleepTime(icon = Icons.Filled.Bedtime, label = tr("Asleep"), value = asleep)
+                Spacer(Modifier.width(Metrics.space12))
+                Box(
+                    modifier = Modifier
+                        .height(30.dp)
+                        .width(Metrics.divider)
+                        .background(Palette.hairline),
+                )
+                Spacer(Modifier.width(Metrics.space12))
+                SleepTime(icon = Icons.Filled.WbSunny, label = tr("Woke"), value = woke)
+                Spacer(Modifier.weight(1f))
+            }
+            Text(
+                "${tr("Device local time")} · $zoneCaption",
+                style = NoopType.caption,
+                color = Palette.textTertiary,
+                maxLines = 2,
             )
-            Spacer(Modifier.width(Metrics.space12))
-            SleepTime(icon = Icons.Filled.WbSunny, label = tr("Woke"), value = woke)
-            Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -3132,11 +3149,8 @@ private fun sessionClockLabel(session: SleepSession): String =
 
 /** Same date · onset–wake line from explicit unix-second bounds (the #736 group-aligned bedtime). */
 private fun clockLabelFor(onsetTs: Long, wakeTs: Long): String {
-    val timeFmt = SimpleDateFormat("HH:mm", Locale.US)
-    val dateFmt = SimpleDateFormat("EEE d MMM", Locale.US)
-    val onset = Date(onsetTs * 1000L)
-    val wake = Date(wakeTs * 1000L)
-    return "${dateFmt.format(onset)} · ${timeFmt.format(onset)} - ${timeFmt.format(wake)}"
+    val deviceTime = deviceSleepTime(onsetTs, wakeTs)
+    return "${deviceSleepDateLabel(onsetTs)} · ${deviceTime.onsetLabel} - ${deviceTime.wakeLabel}"
 }
 
 /** Unix seconds → "YYYY-MM-DD" in the DEVICE timezone (vs AnalyticsEngine.dayString = UTC). */
@@ -3145,7 +3159,7 @@ private fun localDayString(ts: Long): String =
 
 /** Unix seconds → a local wall-clock "HH:mm" (same 24h formatting the nav-header span uses). */
 private fun clockTimeLabel(ts: Long): String =
-    SimpleDateFormat("HH:mm", Locale.US).format(Date(ts * 1000L))
+    deviceSleepTime(ts, ts).onsetLabel
 
 /** One persisted per-epoch stage segment (wall-clock unix seconds). */
 internal data class PersistedSegment(val start: Long, val end: Long, val stage: String)
