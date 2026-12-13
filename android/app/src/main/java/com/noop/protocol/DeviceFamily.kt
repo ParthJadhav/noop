@@ -12,9 +12,8 @@ enum class HeaderCRCKind {
 /**
  * Which WHOOP hardware generation a connection / capture belongs to.
  *
- * This module is platform-pure: it never imports Android Bluetooth types. The BLE layer is
- * responsible for turning the UUID *strings* exposed here into `UUID`/`ParcelUuid` values. Keeping
- * platform UUID types out of this module lets the protocol code run on a plain JVM (and in tests).
+ * This module is platform-pure: it never imports Android Bluetooth types, so the protocol code runs
+ * on a plain JVM (and in tests). The GATT UUIDs live in the BLE layer.
  */
 enum class DeviceFamily {
     /** Whoop 4.0 — 0x07 CRC8 header check. */
@@ -28,41 +27,6 @@ enum class DeviceFamily {
         get() = when (this) {
             WHOOP4 -> HeaderCRCKind.CRC8
             WHOOP5 -> HeaderCRCKind.CRC16_MODBUS
-        }
-
-    /** Primary GATT service UUID *string* for this family (lowercase, as advertised). */
-    val serviceUuidString: String
-        get() = when (this) {
-            WHOOP4 -> "61080001-8d6d-82b8-614a-1c8cb0f8dcc6"
-            WHOOP5 -> "fd4b0001-cce1-4033-93ce-002d5875f58a"
-        }
-
-    /** Characteristic UUID *strings* this family uses, in stable ascending order. */
-    val characteristicUuidStrings: List<String>
-        get() = when (this) {
-            WHOOP4 -> listOf(
-                "61080002-8d6d-82b8-614a-1c8cb0f8dcc6",
-                "61080003-8d6d-82b8-614a-1c8cb0f8dcc6",
-                "61080004-8d6d-82b8-614a-1c8cb0f8dcc6",
-                "61080005-8d6d-82b8-614a-1c8cb0f8dcc6",
-            )
-            WHOOP5 -> listOf(
-                "fd4b0002-cce1-4033-93ce-002d5875f58a",
-                "fd4b0003-cce1-4033-93ce-002d5875f58a",
-                "fd4b0004-cce1-4033-93ce-002d5875f58a",
-                "fd4b0005-cce1-4033-93ce-002d5875f58a",
-                "fd4b0007-cce1-4033-93ce-002d5875f58a",
-            )
-        }
-
-    /**
-     * The command/write characteristic UUID *string* for this family (the …0002 endpoint that
-     * CLIENT_HELLO and command frames are written to). A single confirmed write here is the bond.
-     */
-    val commandCharacteristicUuidString: String
-        get() = when (this) {
-            WHOOP4 -> "61080002-8d6d-82b8-614a-1c8cb0f8dcc6"
-            WHOOP5 -> "fd4b0002-cce1-4033-93ce-002d5875f58a"
         }
 
     /**
