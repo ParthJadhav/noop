@@ -612,7 +612,7 @@ private func prettyDay(_ key: String) -> String {
         }
         .padding(NoopMetrics.screenPadding)
     }
-    .background(StrandPalette.surfaceBase)
+    .background(SkinBackdrop())
     .preferredColorScheme(.dark)
 }
 #endif

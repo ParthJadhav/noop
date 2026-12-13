@@ -58,10 +58,7 @@ struct LabBookView: View {
             // each carrying its own sparkline-bearing cards. The LazyVStack path builds the off-screen
             // categories on demand — byte-identical layout — so a logbook with many categories doesn't
             // render every section + sparkline up-front.
-            lazy: true,
-            // Liquid finish: the day-of-sky backdrop, so Lab Book sits in the same liquid atmosphere as
-            // Today and the other analysis screens.
-            topBackground: liquidScaffoldSky()
+            lazy: true
         ) {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionGap) {
                 headerCard
@@ -617,7 +614,7 @@ private struct MarkerDetailView: View {
         // collapse to the top and overlap (the "Add a reading" layout bug).
         .frame(width: 520, height: 720)
         #endif
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
     }
 
     // MARK: - Trend (descriptive arithmetic, never interpretation)
@@ -997,7 +994,7 @@ private struct LabBookDisclaimerView: View {
         #else
         .frame(width: 480, height: 560)
         #endif
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
     }
 
     private func bullet(_ text: String) -> some View {

@@ -98,7 +98,7 @@ struct NOOPWidgetView: View {
     private var home: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("NOOP").font(.system(size: 13, weight: .bold))
+                Text("NOOP").font(StrandFont.rounded(13, weight: .bold))
                     .foregroundStyle(StrandPalette.textSecondary)
                 Spacer()
                 Circle().fill(snap.bonded ? StrandPalette.statusPositive : StrandPalette.statusCritical)
@@ -107,23 +107,23 @@ struct NOOPWidgetView: View {
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(snap.recovery.map(String.init) ?? "–")
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .font(StrandFont.rounded(40, weight: .bold))
                     .foregroundStyle(recoveryColor)
-                Text("%").font(.headline).foregroundStyle(StrandPalette.textTertiary)
+                Text("%").font(StrandFont.headline).foregroundStyle(StrandPalette.textTertiary)
             }
-            Text("Charge").font(.caption).foregroundStyle(StrandPalette.textTertiary)
+            Text("Charge").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
             Spacer(minLength: 0)
             HStack {
-                Label("\(snap.bpm.map(String.init) ?? "–")", systemImage: "waveform.path.ecg")
+                Text("\(snap.bpm.map(String.init) ?? "–") bpm")
                 // Medium has room for one more stat (#446); small stays a clean Charge + HR + battery.
                 if family == .systemMedium {
                     Spacer()
-                    Label("\(snap.effort.map(String.init) ?? "–")", systemImage: "bolt.fill")
+                    Text("Effort \(snap.effort.map(String.init) ?? "–")")
                 }
                 Spacer()
-                Label("\(snap.batteryPct.map { "\($0)%" } ?? "–")", systemImage: "battery.50")
+                Text("Strap \(snap.batteryPct.map { "\($0)%" } ?? "–")")
             }
-            .font(.caption2).foregroundStyle(StrandPalette.textSecondary)
+            .font(StrandFont.footnote).foregroundStyle(StrandPalette.textSecondary)
         }
         .padding(12)
     }
@@ -133,7 +133,7 @@ struct NOOPWidgetView: View {
     private var large: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("NOOP").font(.system(size: 13, weight: .bold))
+                Text("NOOP").font(StrandFont.rounded(13, weight: .bold))
                     .foregroundStyle(StrandPalette.textSecondary)
                 Spacer()
                 Circle().fill(snap.bonded ? StrandPalette.statusPositive : StrandPalette.statusCritical)
@@ -141,10 +141,10 @@ struct NOOPWidgetView: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(snap.recovery.map(String.init) ?? "–")
-                    .font(.system(size: 48, weight: .bold, design: .rounded))
+                    .font(StrandFont.rounded(48, weight: .bold))
                     .foregroundStyle(recoveryColor)
-                Text("%").font(.title3).foregroundStyle(StrandPalette.textTertiary)
-                Text("Charge").font(.subheadline).foregroundStyle(StrandPalette.textTertiary)
+                Text("%").font(StrandFont.title2).foregroundStyle(StrandPalette.textTertiary)
+                Text("Charge").font(StrandFont.body).foregroundStyle(StrandPalette.textTertiary)
                     .padding(.leading, 2)
             }
             Divider()
@@ -171,13 +171,13 @@ struct NOOPWidgetView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value ?? "–")
-                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                    .font(StrandFont.rounded(20, weight: .semibold))
                     .foregroundStyle(value == nil ? StrandPalette.textTertiary : tint)
                 if let unit, value != nil {
-                    Text(unit).font(.caption2).foregroundStyle(StrandPalette.textTertiary)
+                    Text(unit).font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
                 }
             }
-            Text(label).font(.caption2).foregroundStyle(StrandPalette.textTertiary)
+            Text(label).font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -190,7 +190,7 @@ struct NOOPWidget: Widget {
         StaticConfiguration(kind: kind, provider: NOOPProvider()) { entry in
             if #available(iOS 17.0, *) {
                 NOOPWidgetView(entry: entry)
-                    .containerBackground(StrandPalette.surfaceBase, for: .widget)
+                    .containerBackground(SkinSheet.now.lit, for: .widget)
             } else {
                 NOOPWidgetView(entry: entry)
                     .padding()

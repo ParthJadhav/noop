@@ -103,10 +103,7 @@ struct CoupledView: View {
     }
 
     private var scaffold: some View {
-        ScreenScaffold(title: "Day", subtitle: subtitleText,
-                       // The day-of-sky liquid backdrop, matching Today / Health / Sleep / Trends: a fixed,
-                       // full-bleed time-of-day sky behind the scroll content (does not scroll).
-                       topBackground: liquidScaffoldSky()) {
+        ScreenScaffold(title: "Day", subtitle: subtitleText) {
             ViewThatFits(in: .horizontal) {
                 // Regular width (macOS / iPad): hero left, strain + sleep stacked right in a 2-column grid.
                 HStack(alignment: .top, spacing: NoopMetrics.gap) {
@@ -190,14 +187,12 @@ struct CoupledView: View {
                             format: { "\(Int($0.rounded()))%" },
                             font: StrandFont.number(48),
                             color: .white)
-                    .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
             } else {
                 Text("—")
                     .font(StrandFont.number(48))
                     .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
             }
             Text("RECOVERY")
                 .font(StrandFont.overline)
@@ -283,7 +278,6 @@ struct CoupledView: View {
                                 Text("—").font(StrandFont.number(34)).foregroundStyle(.white)
                             }
                         }
-                        .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
                         .lineLimit(1).minimumScaleFactor(0.5)
                         .allowsHitTesting(false)
                     }
@@ -382,7 +376,6 @@ struct CoupledView: View {
                                             format: { "\(Int($0.rounded()))" },
                                             font: StrandFont.number(24),
                                             color: .white)
-                                    .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
                                     .allowsHitTesting(false)
                             }
                         }
@@ -569,7 +562,7 @@ struct CoupledView: View {
                 .padding(NoopMetrics.screenPadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(StrandPalette.surfaceBase.ignoresSafeArea())
+            .background(SkinBackdrop())
             .navigationTitle("What shaped your Charge")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

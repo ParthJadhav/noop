@@ -424,8 +424,7 @@ struct AppleHealthView: View {
                     } label: {
                         Label("Enable Apple Health", systemImage: "heart.fill")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(StrandPalette.metricCyan)
+                    .buttonStyle(NoopButtonStyle())
                     if health.auth == .denied {
                         Text("If you don't see the prompt, enable NOOP under Settings › Health › Data Access & Devices.")
                             .font(StrandFont.footnote)

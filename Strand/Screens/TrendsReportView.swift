@@ -506,7 +506,7 @@ struct TrendsReportSheet: View {
             .screenPadding()
             .padding(.vertical, NoopMetrics.space6)
         }
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
         .frame(width: 460, height: 640)
         #if os(iOS)
         .noopSheetPresentation(largeFirst: true)

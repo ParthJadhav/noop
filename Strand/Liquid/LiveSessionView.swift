@@ -66,7 +66,7 @@ struct LiveSessionView: View {
         .screenPadding()
         .padding(.vertical, NoopMetrics.space6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(StrandPalette.surfaceBase.ignoresSafeArea())
+        .background(SkinBackdrop())
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 640)
         #endif
@@ -340,7 +340,7 @@ struct LiveSessionSummarySheet: View {
         .screenPadding()
         .padding(.vertical, NoopMetrics.space6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(StrandPalette.surfaceBase.ignoresSafeArea())
+        .background(SkinBackdrop())
         #if os(macOS)
         .frame(minWidth: 420, minHeight: 520)
         #endif

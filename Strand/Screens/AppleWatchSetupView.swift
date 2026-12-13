@@ -57,7 +57,7 @@ struct AppleWatchSetupView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .noopSheetPresentation(largeFirst: true)
         #endif
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
     }
 
     // MARK: - Header / footer
@@ -96,8 +96,7 @@ struct AppleWatchSetupView: View {
                 } label: {
                     Text("Continue").frame(minWidth: 120).padding(.vertical, 4)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(StrandPalette.accent)
+                .buttonStyle(NoopButtonStyle())
                 .keyboardShortcut(.defaultAction)
                 .accessibilityHint("Goes to the Apple Health permission step")
             }
@@ -117,8 +116,7 @@ struct AppleWatchSetupView: View {
                     } label: {
                         Text("Done").frame(minWidth: 120).padding(.vertical, 4)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(StrandPalette.accent)
+                    .buttonStyle(NoopButtonStyle())
                     .keyboardShortcut(.defaultAction)
                 } else {
                     Button("Not now") { onClose() }

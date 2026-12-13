@@ -72,13 +72,6 @@ struct LiquidTodayView: View {
     @State private var pullHaptic = 0
     private let pullThreshold: CGFloat = 80
 
-    /// Mock Vitality purple (#9b7bff) has no exact StrandPalette token in this theme.
-    private let liquidPurple = Color(.sRGB, red: 0x9b / 255, green: 0x7b / 255, blue: 0xff / 255, opacity: 1)
-    /// The liquid heart pink (matches LiquidThread's default + the mockup #ff6b81).
-    private let liquidHeart = Color(.sRGB, red: 1, green: 107 / 255, blue: 129 / 255, opacity: 1)
-    /// Hero card fill: a translucent near-black so it floats over the sky (mock rgba(13,14,20,.78)).
-    private let heroFill = Color(.sRGB, red: 13 / 255, green: 14 / 255, blue: 20 / 255, opacity: 0.80)
-
     // MARK: - Day navigation (ported from classic Today: swipe + calendar, day-keyed reads)
 
     /// The logical day the selector resolves to (offset 0 = today's logical day, rolls at 04:00).
@@ -207,25 +200,7 @@ struct LiquidTodayView: View {
         }
         .coordinateSpace(name: Self.pullSpace)
         .onPreferenceChange(PullOffsetKey.self) { handlePull($0) }
-        // The sky is a FIXED full-bleed backdrop drawn behind the scroll content, edge-to-edge under the
-        // status bar. A ScrollView background does not scroll with the content, so pulling down never
-        // moves the sky (the exact behaviour the scaffold uses on the classic Today).
-        .background(alignment: .top) {
-            ZStack(alignment: .top) {
-                StrandPalette.surfaceBase
-                // Reduce-motion (and low-power) users get the same sky posed still — no twinkle/breath.
-                // Also static until the first data load settles, so launch isn't fighting a live sky too.
-                Group {
-                    if reduceMotion || !dataLoaded { LiquidSkyStatic(hour: liveHour) }
-                    else { LiquidSky(hour: liveHour) }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 340, alignment: .top)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-            .ignoresSafeArea()
-        }
+        .background(SkinBackdrop())
         // Swipe left/right to change DAYS (WHOOP-style). Tab-swipe is disabled on Today in RootTabView so
         // this owns the horizontal gesture here.
         .simultaneousGesture(daySwipeGesture)
@@ -244,7 +219,7 @@ struct LiquidTodayView: View {
         .sheet(isPresented: $showSettings) {
             NavigationStack {
                 SettingsView()
-                    .background(StrandPalette.surfaceBase.ignoresSafeArea())
+                    .background(SkinBackdrop())
                     .liquidSheetDoneChrome { showSettings = false }
             }
         }
@@ -252,7 +227,7 @@ struct LiquidTodayView: View {
         .sheet(isPresented: $showSupport) {
             NavigationStack {
                 SupportView()
-                    .background(StrandPalette.surfaceBase.ignoresSafeArea())
+                    .background(SkinBackdrop())
                     .liquidSheetDoneChrome { showSupport = false }
             }
         }
@@ -277,10 +252,10 @@ struct LiquidTodayView: View {
         let progress = min(1, max(0, pullY / pullThreshold))
         return ZStack {
             if refreshing {
-                LiquidVessel(value: 0.6, tint: liquidHeart, animated: true)
+                LiquidVessel(value: 0.6, tint: StrandPalette.accent, animated: true)
                     .frame(width: 34, height: 34)
             } else if pullY > 2 {
-                LiquidVessel(value: progress, tint: liquidHeart, animated: false)
+                LiquidVessel(value: progress, tint: StrandPalette.accent, animated: false)
                     .frame(width: 30, height: 30)
                     .opacity(progress)
                     .scaleEffect(0.7 + 0.3 * progress)
@@ -322,11 +297,9 @@ struct LiquidTodayView: View {
                         Text(dayTitle)
                             .font(StrandFont.rounded(28))
                             .foregroundStyle(.white)
-                            .shadow(color: .black.opacity(0.4), radius: 10, y: 1)
                         Text(dateLine)
                             .font(StrandFont.caption)
                             .foregroundStyle(.white.opacity(0.78))
-                            .shadow(color: .black.opacity(0.35), radius: 8, y: 1)
                     }
                     .contentShape(Rectangle())
                 }
@@ -349,7 +322,6 @@ struct LiquidTodayView: View {
                             .font(.system(size: 19, weight: .semibold))
                             .foregroundStyle(StrandPalette.chargeColor)
                             .frame(width: 34, height: 34)
-                            .shadow(color: .black.opacity(0.3), radius: 6, y: 1)
                     }
                     .buttonStyle(LiquidPressStyle())
                     .accessibilityLabel("Support NOOP: help and contact.")
@@ -401,9 +373,9 @@ struct LiquidTodayView: View {
             .padding(.vertical, 11)
             .background(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(heroFill)
+                    .fill(SkinGlass.fill)
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(.white.opacity(0.11), lineWidth: 1))
+                        .strokeBorder(SkinGlass.edge, lineWidth: 1))
             )
         }
         .buttonStyle(LiquidPressStyle())
@@ -423,10 +395,9 @@ struct LiquidTodayView: View {
         .padding(.horizontal, 12)
         .background(
             RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(heroFill)
+                .fill(SkinGlass.fill)
                 .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .strokeBorder(.white.opacity(0.11), lineWidth: 1))
-                .shadow(color: .black.opacity(0.6), radius: 30, y: 16)
+                    .strokeBorder(SkinGlass.edge, lineWidth: 1))
         )
     }
 
@@ -446,7 +417,7 @@ struct LiquidTodayView: View {
                         // Isolated leaf: it observes LiveState so the ~1 Hz HR notifies re-render ONLY
                         // this card, never the whole Today. Shows the current bpm live with a rolling
                         // beat-by-beat trace; falls back to today's banked 5-minute trace when idle.
-                        LiquidLiveHR(tint: liquidHeart, fallback: hrValues, animated: dataLoaded)
+                        LiquidLiveHR(tint: StrandPalette.accent, fallback: hrValues, animated: dataLoaded)
                         HStack(spacing: 4) {
                             Spacer()
                             Text("Full day").font(StrandFont.caption).foregroundStyle(StrandPalette.accent)
@@ -500,7 +471,7 @@ struct LiquidTodayView: View {
                      value: unitText(fitnessAge, card.unit), tint: StrandPalette.chargeColor, frac: 0.5)
         case .vitality:
             cardLink(dest: metricDetail("vitality"), title: card.title, sub: card.subtitle,
-                     value: intText(vitality), tint: liquidPurple, frac: frac(vitality))
+                     value: intText(vitality), tint: StrandPalette.accent, frac: frac(vitality))
         case .hrv:
             cardLink(dest: metricDetail("hrv"), title: card.title, sub: card.subtitle,
                      value: unitText(displayDay?.avgHrv, card.unit), tint: StrandPalette.metricCyan,
@@ -570,9 +541,9 @@ struct LiquidTodayView: View {
             .padding(.vertical, 11)
             .background(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(StrandPalette.surfaceRaised)
+                    .fill(SkinGlass.fill)
                     .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(StrandPalette.hairline, lineWidth: 1))
+                        .strokeBorder(SkinGlass.edge, lineWidth: 1))
             )
         }
         .buttonStyle(LiquidPressStyle())
@@ -713,9 +684,9 @@ struct LiquidTodayView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(StrandPalette.surfaceRaised)
+                .fill(SkinGlass.fill)
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(StrandPalette.hairline, lineWidth: 1))
+                    .strokeBorder(SkinGlass.edge, lineWidth: 1))
         )
     }
 
@@ -800,9 +771,9 @@ struct LiquidTodayView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(StrandPalette.surfaceRaised)
+                    .fill(SkinGlass.fill)
                     .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(StrandPalette.hairline, lineWidth: 1))
+                        .strokeBorder(SkinGlass.edge, lineWidth: 1))
             )
     }
 
@@ -903,11 +874,6 @@ struct LiquidTodayView: View {
 
     private var stepCount: Double? { displayDay?.steps.map(Double.init) ?? stepsEst }
 
-    private var liveHour: Double {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
-        return Double(c.hour ?? 0) + Double(c.minute ?? 0) / 60
-    }
-
     // MARK: - Formatting
 
     private func frac(_ v: Double?) -> Double? { v.map { max(0, min(1, $0 / 100)) } }
@@ -1007,7 +973,6 @@ private struct LiquidWordmark: View {
                     .foregroundStyle(.white.opacity(0.5))
             }
         }
-        .shadow(color: .black.opacity(0.25), radius: 6, y: 1)
         .rotationEffect(.degrees(rot))
         .scaleEffect(x: scaleX, y: scaleY)
         .offset(x: dx)
@@ -1075,7 +1040,6 @@ private struct HeroScoreCell: View {
                     }
                 }
                 .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .allowsHitTesting(false)   // taps fall through to the vessel → splash
@@ -1224,7 +1188,7 @@ private struct LiquidBatteryButton: View {
     var body: some View {
         Button { router.openDevices() } label: {
             ZStack {
-                Circle().fill(Color(.sRGB, red: 10 / 255, green: 11 / 255, blue: 16 / 255, opacity: 0.5))
+                Circle().fill(SkinGlass.fill)
                 Circle().strokeBorder(.white.opacity(0.15), lineWidth: 1)
                 if let pct = live.batteryPct {
                     Circle()
@@ -1233,8 +1197,8 @@ private struct LiquidBatteryButton: View {
                         .rotationEffect(.degrees(-90))
                         .padding(2.5)
                     Text("\(Int(pct.rounded()))")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .font(StrandFont.number(11))
+                        .foregroundStyle(.white)
                     if live.charging == true {
                         // #972: the default Today never surfaced charging state — only the % ring. A small
                         // bolt over the ring gives the same signal as the "· Charging" text on Mac/Android.

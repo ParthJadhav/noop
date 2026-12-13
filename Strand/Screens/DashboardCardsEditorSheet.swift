@@ -65,7 +65,7 @@ struct DashboardCardsEditorSheet: View {
                 .listRowBackground(StrandPalette.surfaceRaised)
             }
             .scrollContentBackground(.hidden)
-            .background(StrandPalette.surfaceBase)
+            .background(SkinBackdrop())
             #if os(iOS)
             .environment(\.editMode, $editMode)
             .navigationBarTitleDisplayMode(.inline)
@@ -122,7 +122,7 @@ struct DashboardCardsEditorSheet: View {
                     .foregroundStyle(enabled ? StrandPalette.textPrimary : StrandPalette.textTertiary)
             }
             .toggleStyle(.switch)
-            .tint(StrandPalette.accent)
+            .tint(StrandPalette.switchOn)
             .accessibilityLabel("Show \(card.title)")
         }
     }

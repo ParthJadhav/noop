@@ -14,9 +14,9 @@ struct NOOPLiveActivity: Widget {
                     .foregroundStyle(StrandPalette.statusCritical)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(context.attributes.title)
-                        .font(.caption).foregroundStyle(StrandPalette.textSecondary)
+                        .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                     Text("\(context.state.bpm.map(String.init) ?? "–") bpm")
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .font(StrandFont.rounded(26))
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 Spacer()
@@ -51,7 +51,7 @@ struct NOOPLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(context.attributes.title).font(.caption).foregroundStyle(.secondary)
+                    Text(context.attributes.title).font(StrandFont.caption).foregroundStyle(.secondary)
                 }
             } compactLeading: {
                 Image(systemName: "heart.fill").foregroundStyle(StrandPalette.statusCritical)
@@ -75,8 +75,8 @@ struct NOOPLiveActivity: Widget {
 @ViewBuilder
 private func bannerStat(label: String, value: String) -> some View {
     VStack(alignment: .center, spacing: 2) {
-        Text(label).font(.caption2).foregroundStyle(StrandPalette.textSecondary)
-        Text(value).font(.headline).foregroundStyle(StrandPalette.textPrimary)
+        Text(label).font(StrandFont.footnote).foregroundStyle(StrandPalette.textSecondary)
+        Text(value).font(StrandFont.headline).foregroundStyle(StrandPalette.textPrimary)
     }
     .multilineTextAlignment(.center)
     .fixedSize()
@@ -87,8 +87,8 @@ private func bannerStat(label: String, value: String) -> some View {
 @ViewBuilder
 private func statColumn(label: String, value: String) -> some View {
     VStack(alignment: .center, spacing: 1) {
-        Text(label).font(.caption2).foregroundStyle(.secondary)
-        Text(value).font(.headline)
+        Text(label).font(StrandFont.footnote).foregroundStyle(.secondary)
+        Text(value).font(StrandFont.headline)
     }
     .multilineTextAlignment(.center)
     .fixedSize()

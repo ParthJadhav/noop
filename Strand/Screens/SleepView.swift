@@ -120,8 +120,7 @@ struct SleepView: View {
                        // syncing note now own `live` in their own leaves), so a 1 Hz HR tick no longer
                        // re-evaluates this heavy body.
                        onRefresh: { await repo.refresh() },
-                       lazy: true,
-                       topBackground: liquidScaffoldSky()) {
+                       lazy: true) {
             Group {
                 if let resolved {
                     // Each top-level section fades + rises in sequence on first appear (Reduce-Motion safe).
@@ -359,7 +358,6 @@ struct SleepView: View {
                                     font: StrandFont.rounded(52),
                                     color: StrandPalette.textPrimary
                                 )
-                                .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
                                 Text("of 100")
                                     .font(StrandFont.caption)
                                     .foregroundStyle(StrandPalette.textSecondary)
@@ -394,8 +392,7 @@ struct SleepView: View {
             }
             .padding(NoopMetrics.cardInnerPadding + NoopMetrics.space1)
             .frame(maxWidth: .infinity)
-            .timeOfDayBackground(.night)
-            .clipShape(RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous))
+            .frostedCardSurface()
         }
     }
 
