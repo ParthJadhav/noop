@@ -21,10 +21,7 @@ struct DevicesView: View {
 
     var body: some View {
         ScreenScaffold(title: "Devices",
-                       subtitle: "Pair and manage the bands NOOP reads from.",
-                       // The day-of-sky liquid backdrop, matching Today / Health / Sleep / Trends: a fixed,
-                       // full-bleed time-of-day sky behind the scroll content (it does not scroll).
-                       topBackground: liquidScaffoldSky()) {
+                       subtitle: "Pair and manage the bands NOOP reads from.") {
             if let registry = model.deviceRegistry {
                 DevicesContent(registry: registry)
             } else {
@@ -233,7 +230,7 @@ private struct DevicesContent: View {
     /// `sectionHead`. Keeps every page's section chrome identical.
     private func sectionHead(_ title: LocalizedStringKey, trailing: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(StrandFont.overline).tracking(1.6).foregroundStyle(StrandPalette.textTertiary)
+            Text(title).font(StrandFont.overline).tracking(StrandFont.overlineTracking).foregroundStyle(StrandPalette.textTertiary)
             Spacer()
             Text(trailing).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
         }
@@ -749,8 +746,7 @@ struct DeviceCardCatalog: View {
 
     var body: some View {
         ScreenScaffold(title: "Devices",
-                       subtitle: "What each band captures (and what NOOP uses it for).",
-                       topBackground: liquidScaffoldSky()) {
+                       subtitle: "What each band captures (and what NOOP uses it for).") {
             VStack(spacing: NoopMetrics.gap) {
                 DeviceCard(device: Self.dev("whoop-4d", "WHOOP", "4.0", Self.whoopCaps),
                            isActive: true, isLiveConnected: true,
@@ -783,8 +779,7 @@ struct DeviceCardCatalog: View {
 struct OuraDeviceDemoScreen: View {
     var body: some View {
         ScreenScaffold(title: "Devices",
-                       subtitle: "A locally-adopted Oura ring, in beta.",
-                       topBackground: liquidScaffoldSky()) {
+                       subtitle: "A locally-adopted Oura ring, in beta.") {
             VStack(spacing: NoopMetrics.gap) {
                 // Active + connected so the card shows "Active · Live" + a live battery readout.
                 DeviceCard(device: DeviceCardCatalog.oura("Oura Ring 3"),
@@ -810,7 +805,7 @@ struct OuraDeviceDemoScreen: View {
         .environmentObject(model)
         .environmentObject(model.live)
         .frame(width: 480, height: 760)
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
         .preferredColorScheme(.dark)
 }
 #endif

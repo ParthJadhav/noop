@@ -78,7 +78,7 @@ struct WatchGlanceView: View {
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)
             } else {
-                Text(liveHR.bpm.map(String.init) ?? "–")
+                Text(liveHR.bpm.map(String.init) ?? "—")
                     .font(StrandFont.rounded(20, weight: .semibold))
                     .foregroundStyle(StrandPalette.textPrimary)
                     .monospacedDigit()
@@ -184,7 +184,7 @@ private struct ScoreRing: View {
                     .stroke(StrandPalette.textPrimary.opacity(0.10),
                             style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 VStack(spacing: 1) {
-                    Text("–")
+                    Text("—")
                         .font(GlowRing.centerFont(diameter: diameter))
                         .foregroundStyle(StrandPalette.textTertiary)
                     Text("cal")

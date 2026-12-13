@@ -49,8 +49,8 @@ object DebugExportScheduler {
         val request = PeriodicWorkRequestBuilder<DebugExportWorker>(1, TimeUnit.DAYS)
             .setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
             .build()
-        // KEEP: an already-scheduled daily export keeps its existing period anchor rather than being reset
-        // every app-start. A time-of-day CHANGE goes through [cancel]+[reschedule] in the Settings handler.
+        // KEEP: an already-scheduled daily export keeps its existing period anchor rather than being reset every
+        // app-start.
         wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
     }
 

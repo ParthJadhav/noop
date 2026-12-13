@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive launcher foreground: the NOOP loop mark — open green recovery ring + white core,
+<!-- Adaptive launcher foreground: the NOOP loop mark — open ring + core, in white,
      centred within the adaptive safe zone (108dp viewport). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <path
         android:pathData="M54,28 A26,26 0 1 1 29.3,46"
-        android:strokeColor="#03E095"
+        android:strokeColor="#FFFFFF"
         android:strokeWidth="7"
         android:strokeLineCap="round"
         android:fillColor="#00000000"/>

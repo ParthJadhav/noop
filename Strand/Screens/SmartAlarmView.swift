@@ -48,8 +48,7 @@ struct SmartAlarmView: View {
     // sleep, so it reads in the Rest world (indigo) rather than the brand-green chrome below.
     private var windowHero: some View {
         ZStack {
-            ScenicHeroBackground(domain: .rest)
-                .clipShape(RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous))
+            FrostedCardSurface()
             VStack(alignment: .leading, spacing: 12) {
                 Text("Tonight").strandOverline()
                 HStack(alignment: .firstTextBaseline, spacing: 14) {
@@ -140,7 +139,7 @@ struct SmartAlarmView: View {
                     }
                     Spacer()
                     Toggle("", isOn: $behavior.smartAlarmEnabled)
-                        .labelsHidden().toggleStyle(.switch).tint(StrandPalette.accent)
+                        .labelsHidden().toggleStyle(.switch).tint(StrandPalette.switchOn)
                         .accessibilityLabel("Wake me with a strap buzz")
                 }
                 .frame(minHeight: 42)
@@ -220,7 +219,7 @@ struct SmartAlarmView: View {
                     }
                     Spacer()
                     Toggle("", isOn: $windDownOn)
-                        .labelsHidden().toggleStyle(.switch).tint(StrandPalette.accent)
+                        .labelsHidden().toggleStyle(.switch).tint(StrandPalette.switchOn)
                         .accessibilityLabel("Remind me to wind down")
                         .onChangeCompat(of: windDownOn) { on in WindDownNudge.setEnabled(on) }
                 }
@@ -269,7 +268,7 @@ struct SmartAlarmView: View {
             }
             Spacer()
             Toggle("", isOn: $perDayOn)
-                .labelsHidden().toggleStyle(.switch).tint(StrandPalette.accent)
+                .labelsHidden().toggleStyle(.switch).tint(StrandPalette.switchOn)
                 .accessibilityLabel("Different wake time per day")
                 .onChangeCompat(of: perDayOn) { on in
                     // Turning the section OFF clears every override (so the nudge reverts to the single time);
@@ -382,7 +381,7 @@ struct SmartAlarmView: View {
                     let selected = Self.alarmWeekdayIsSelected(dow, in: behavior.smartAlarmWeekdays)
                     Text(Self.alarmWeekdayInitial(dow))
                         .font(StrandFont.caption)
-                        .foregroundStyle(selected ? StrandPalette.surfaceBase : StrandPalette.textSecondary)
+                        .foregroundStyle(selected ? StrandPalette.goldDeepText : StrandPalette.textSecondary)
                         .frame(width: 30, height: 30)
                         .background(selected ? StrandPalette.accent : StrandPalette.surfaceInset, in: Circle())
                         .contentShape(Circle())

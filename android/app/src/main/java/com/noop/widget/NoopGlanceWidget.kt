@@ -2,7 +2,6 @@ package com.noop.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -28,6 +27,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.noop.R
 import com.noop.ui.MainActivity
+import com.noop.ui.Palette
 import java.text.DateFormat
 import java.util.Date
 
@@ -37,29 +37,15 @@ import java.util.Date
  * snapshot — no BLE, no DB — so it costs nothing and survives process death. Tapping anywhere opens the
  * app. Each score is honest-null ("—") until NOOP has scored it; it never fabricates a number.
  *
- * Colours are hardcoded mirrors of the Titanium & Gold [com.noop.ui.Palette] (navy surface / textPrimary
- * / textSecondary, and the gold → amber → burnt-orange recovery tiers): Glance composes outside our
- * theme, and the widget is deliberately always-dark like the app.
+ * Colours come from [com.noop.ui.Palette]. Glance composes outside our theme and draws no gradients, so the
+ * widget stands on the sheet's flat mid-tone.
  */
 class NoopGlanceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         // A corrupt pref must degrade to the empty-state widget, not throw mid-provide.
         val snap = runCatching { WidgetSnapshotStore.load(context) }.getOrDefault(WidgetSnapshot())
-        // Follow the app's Light/Dark/System theme (read straight from noop_prefs; the widget runs in a
-        // separate process so it can't see the in-app snapshot state). System resolves off the device's
-        // night-mode config. Any failure degrades to dark (the historical default).
-        val dark = runCatching {
-            when (context.getSharedPreferences("noop_prefs", Context.MODE_PRIVATE)
-                .getString("theme.appearance", "system")) {
-                "light" -> false
-                "dark" -> true
-                else -> (context.resources.configuration.uiMode and
-                    android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                    android.content.res.Configuration.UI_MODE_NIGHT_YES
-            }
-        }.getOrDefault(true)
-        provideContent { WidgetContent(snap, dark) }
+        provideContent { WidgetContent(snap) }
     }
 
     /** Defence-in-depth, NOT a crash fix: Glance 1.1.0's default already contains composition errors
@@ -79,36 +65,18 @@ class NoopGlanceWidget : GlanceAppWidget() {
     }
 }
 
-// Per-scheme widget colours (mirror the app palette; deepened gold/amber/orange on light for contrast
-// on the warm-paper card). The widget is a separate surface, so these are local — not Palette reads.
-private fun widgetSurface(dark: Boolean) = ColorProvider(if (dark) Color(0xFF0A1322) else Color(0xFFF4F1EA))
-private fun widgetTextPrimary(dark: Boolean) = ColorProvider(if (dark) Color(0xFFF4F6F8) else Color(0xFF1A2230))
-private fun widgetTextSecondary(dark: Boolean) = ColorProvider(if (dark) Color(0xFF8A94A4) else Color(0xFF7C8696))
+private val textPrimary = ColorProvider(Palette.textPrimary)
+private val textSecondary = ColorProvider(Palette.textSecondary)
 
-/** Recovery-band colour, the app-wide 67 / 34 cuts (RecoveryScorer.band); deepened on light. Charge and
- *  Rest both read on the recovery band in the app, so they share this. */
-private fun bandColor(recovery: Int, dark: Boolean): ColorProvider = ColorProvider(
-    when {
-        recovery >= 67 -> if (dark) Color(0xFFE8B84B) else Color(0xFFB07D17)
-        recovery >= 34 -> if (dark) Color(0xFFD98A3D) else Color(0xFFC2792E)
-        else -> if (dark) Color(0xFFE0662F) else Color(0xFFC84E1E)
-    },
-)
-
-/** Effort tint — the app's strain colour (Palette.strain066), a distinct teal so Effort doesn't read as
- *  another recovery band. Deepened on light for contrast on the warm-paper card. (#516) */
-private fun effortColor(dark: Boolean): ColorProvider =
-    ColorProvider(if (dark) Color(0xFF4FB6A8) else Color(0xFF2E7D74))
+/** Charge and Rest read white, and warm under the app-wide 34 cut (RecoveryScorer.band). */
+private fun bandColor(score: Int): ColorProvider = if (score >= 34) textPrimary else ColorProvider(Palette.recovery000)
 
 @Composable
-private fun WidgetContent(snap: WidgetSnapshot, dark: Boolean) {
-    val surface = widgetSurface(dark)
-    val textPrimary = widgetTextPrimary(dark)
-    val textSecondary = widgetTextSecondary(dark)
+private fun WidgetContent(snap: WidgetSnapshot) {
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(surface)
+            .background(ColorProvider(Palette.surfaceBase))
             .cornerRadius(16.dp)
             .clickable(actionStartActivity<MainActivity>())
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -125,25 +93,22 @@ private fun WidgetContent(snap: WidgetSnapshot, dark: Boolean) {
             ScoreCell(
                 label = "REST",
                 pct = snap.restPct,
-                color = snap.restPct?.let { bandColor(it, dark) } ?: textSecondary,
+                color = snap.restPct?.let { bandColor(it) } ?: textSecondary,
                 valueSize = 22.sp,
-                textSecondary = textSecondary,
                 modifier = GlanceModifier.defaultWeight(),
             )
             ScoreCell(
                 label = "CHARGE",
                 pct = snap.recoveryPct,
-                color = snap.recoveryPct?.let { bandColor(it, dark) } ?: textSecondary,
+                color = snap.recoveryPct?.let { bandColor(it) } ?: textSecondary,
                 valueSize = 30.sp,
-                textSecondary = textSecondary,
                 modifier = GlanceModifier.defaultWeight(),
             )
             ScoreCell(
                 label = "EFFORT",
                 pct = snap.effortPct,
-                color = snap.effortPct?.let { effortColor(dark) } ?: textSecondary,
+                color = if (snap.effortPct != null) textPrimary else textSecondary,
                 valueSize = 22.sp,
-                textSecondary = textSecondary,
                 modifier = GlanceModifier.defaultWeight(),
             )
         }
@@ -181,7 +146,6 @@ private fun ScoreCell(
     pct: Int?,
     color: ColorProvider,
     valueSize: androidx.compose.ui.unit.TextUnit,
-    textSecondary: ColorProvider,
     modifier: GlanceModifier = GlanceModifier,
 ) {
     Column(

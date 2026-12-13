@@ -37,7 +37,7 @@ struct UpdatesInboxView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .noopSheetPresentation(largeFirst: true)
         #endif
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
     }
 
     // MARK: Header
@@ -147,8 +147,7 @@ struct UpdatesInboxView: View {
             } label: {
                 Text("Mark all read").frame(minWidth: 120).padding(.vertical, 4)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(StrandPalette.accent)
+            .buttonStyle(NoopButtonStyle())
             .disabled(updateStore.unreadCount == 0)
         }
         .padding(16)
