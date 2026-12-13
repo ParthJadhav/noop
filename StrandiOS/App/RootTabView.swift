@@ -541,11 +541,20 @@ private struct FloatingTabBar: View {
             }
         }
         .padding(4)
-        .frostedCardSurface(cornerRadius: 27)
-        // The screens scroll underneath, so the pill stands on the sheet's own colour.
-        .background(SkinSheet.color(light: 0.05), in: RoundedRectangle(cornerRadius: 27, style: .continuous))
+        // Solid and lighter than any tile, with a brighter edge and a shadow: the cards scroll
+        // underneath, and a bar drawn like a card reads as one of them.
+        .background(Capsule().fill(SkinSheet.color(light: 0.22)).shadow(color: .black.opacity(0.45), radius: 14, y: 6))
+        .overlay(Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 1).allowsHitTesting(false))
         .padding(.horizontal, 16)
         .padding(.bottom, 6)
+        // The page fades out behind the bar instead of showing around it.
+        .background(alignment: .bottom) {
+            LinearGradient(colors: [SkinSheet.color(light: 0.05).opacity(0), SkinSheet.color(light: 0.05)],
+                           startPoint: .top, endPoint: .center)
+                .padding(.top, -28)
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
+        }
     }
 }
 #endif
