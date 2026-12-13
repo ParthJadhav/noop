@@ -33,7 +33,9 @@ public struct FrostedCardSurface: View {
 
     public var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        shape.fill(SkinGlass.fill).overlay(shape.strokeBorder(SkinGlass.edge, lineWidth: 1))
+        // The gradients are views clipped and masked to the shape, not `shape.fill(gradient)`: a
+        // gradient-filled shape is redrawn on the CPU every time its card scrolls into view.
+        SkinGlass.fill.clipShape(shape).overlay(SkinGlass.edge.mask(shape.strokeBorder(lineWidth: 1)))
     }
 }
 
