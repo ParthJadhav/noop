@@ -164,13 +164,9 @@ fun IntelligenceScreen(vm: AppViewModel) {
 
 // MARK: - Tomorrow's Charge forecast hero (ported from IntelligenceView.forecastCard)
 //
-// An evening ESTIMATE of tomorrow-morning Charge from tonight's known levers —
-// today's Effort vs your norm, your typical sleep, and the recent recovery baseline.
-// Design Reset (Today parity): a clean flat Charge ring on an opaque flat card — a
-// [GlowRing] (bloom off) on a [NoopCard] surfaceRaised surface, NOT a layered bevel
-// gauge floated over a scenic backdrop — with the ± band + state word beneath it and
-// the plain-English read-out below. Labelled an estimate; the real Charge is scored
-// from tomorrow's HRV. The number, band and copy are unchanged.
+// An evening ESTIMATE of tomorrow-morning Charge from tonight's known levers — today's Effort vs your norm, your
+// typical sleep, and the recent recovery baseline. Labelled an estimate; the real Charge is scored from tomorrow's
+// HRV. The number, band and copy are unchanged.
 
 @Composable
 private fun ForecastCard(f: RecoveryForecast) {
@@ -190,7 +186,6 @@ private fun ForecastCard(f: RecoveryForecast) {
                         value = f.charge,
                         color = Palette.recoveryColor(f.charge),
                         diameter = 168.dp,
-                        lineWidth = 168.dp * 0.10f,
                     )
                     Text(
                         "± $band",

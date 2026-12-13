@@ -62,7 +62,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -241,10 +240,6 @@ fun SleepScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // Day-cycle sky backdrop (#698). Default ON. When off, the screen drops the liquid sky and the
-    // scaffold paints the plain dark surface canvas instead — the SAME gate the liquid Today honours.
-    // SharedPreferences isn't reactive, so it's read once into local state (mirrors iOS @AppStorage).
-    val showDayCycleBackground = remember { NoopPrefs.showDayCycleBackground(context) }
 
     // Morning-journal nudge: once per calendar day, when the freshest night ended within the last
     // 12 hours, invite the user to log how they felt. The shown-day is persisted so the sheet never
@@ -363,11 +358,6 @@ fun SleepScreen(
     LazyScreenScaffold(
         title = "Sleep",
         subtitle = "Last night, read in two seconds.",
-        // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the static time-of-day liquid sky
-        // settles into the theme canvas behind the header + hero, bled full-width up behind the status bar
-        // via the scaffold's topBackground plumbing. Gated on the day-cycle preference exactly like Today
-        // (showDayCycleBackground ? sky : plain canvas). Replaces the classic per-hero scene backdrop.
-        topBackground = if (showDayCycleBackground) { { LiquidScreenSky() } } else null,
     ) {
         // #65: the transient UNDO banner after a suppressing delete. Restores the deleted row into its
         // ORIGINAL namespace + lifts the tombstone. Mirrors the macOS SleepView sleepUndoBanner.
@@ -402,11 +392,9 @@ fun SleepScreen(
                 SleepEmptyState()
             }
         } else {
-            // REST HERO — a scenic indigo backdrop with the night's sleep-performance score as a
-            // layered BevelGauge (Rest gradient), else a big rounded hours-slept headline. Mirrors the
-            // macOS SleepView.restHero. Presentation-only — reads the existing model figures. (Bevel)
-            // The score is a full-history latest (series.last), so it reads from `tilesModel` when
-            // the selected day's model failed to build (#940): real data over a zeroed gauge.
+            // Mirrors the macOS SleepView.restHero. Presentation-only — reads the existing model figures. (Bevel)
+            // The score is a full-history latest (series.last), so it reads from `tilesModel` when the selected
+            // day's model failed to build (#940): real data over a zeroed gauge.
             item {
                 RestHero(
                     score = (model ?: tilesModel)?.performance?.latest,
@@ -643,22 +631,12 @@ private fun SleepUndoBanner(session: SleepSession, onUndo: () -> Unit) {
 }
 
 // MARK: - Liquid hero tokens (the liquid Sleep restyle)
-//
-// The hero card the sleep-performance vessel floats on, ported from the liquid Today (TodayScreen.kt). The
-// fill is a translucent near-black (mock rgba(13,14,20,.80)) so the card floats OVER the day-of-sky and the
-// vessel + white count-up number stay crisp — the CARD does the contrast work, not a muted sky. Radius 26 +
-// a white@0.11 hairline give the frosted-glass edge. Same constants as the liquid Today heroCard.
-private val LIQUID_HERO_FILL: Color = Color(red = 13f / 255f, green = 14f / 255f, blue = 20f / 255f, alpha = 0.80f)
-private val LIQUID_HERO_RADIUS: Dp = 26.dp
 
 // MARK: - 0. REST HERO — liquid sky + sleep-performance vessel (liquid restyle)
 //
-// The Rest world's opening, restyled to the liquid pilot: a frosted translucent-black hero card floating on
-// the screen-level liquid sky (the scaffold's topBackground), carrying — when the night has a 0–100
-// sleep-performance score — a [LiquidVessel] filled to score/100 in the Rest colour with the number counting
-// up over it (the Today HeroScoreVessel idiom). No score → the big count-up hours-slept headline. A
-// [SourceBadge] states whether the score is WHOOP's imported figure or NOOP's on-device estimate. The
-// figures, fraction math and Rest tint are UNCHANGED from the BevelGauge this replaced — presentation-only.
+// No score → the big count-up hours-slept headline. A [SourceBadge] states whether the score is WHOOP's imported
+// figure or NOOP's on-device estimate. The figures, fraction math and Rest tint are UNCHANGED from the BevelGauge
+// this replaced — presentation-only.
 
 @Composable
 private fun RestHero(score: Double?, asleepMin: Double?, source: String) {
@@ -667,13 +645,7 @@ private fun RestHero(score: Double?, asleepMin: Double?, source: String) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                // The liquid hero CARD: a translucent near-black that floats over the day-of-sky so the
-                // vessel + white count-up number stay crisp. Rounded 26 corner + a faint white hairline give
-                // the frosted-glass edge of the liquid Today heroCard (fill rgba(13,14,20,.80), stroke
-                // white@0.11). Replaces the per-hero night atmosphere (the sky now lives at screen level).
-                .clip(RoundedCornerShape(LIQUID_HERO_RADIUS))
-                .background(LIQUID_HERO_FILL)
-                .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(LIQUID_HERO_RADIUS)),
+                .frostedCardSurface(),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(Metrics.space24),
@@ -681,10 +653,9 @@ private fun RestHero(score: Double?, asleepMin: Double?, source: String) {
                 verticalArrangement = Arrangement.spacedBy(Metrics.space14),
             ) {
                 if (score != null) {
-                    // The sleep-performance score as a liquid VESSEL, filled to score/100 in the Rest colour
-                    // (the SAME recovery-colour scale the BevelGauge tipColor used), with the number counting
-                    // up over it. The vessel runs live (slosh + tilt) since a real value is loaded. Mirrors
-                    // the Today HeroScoreVessel.
+                    // The sleep-performance score as a liquid VESSEL, filled to score/100 in the Rest colour (the
+                    // SAME recovery-colour scale the BevelGauge tipColor used), with the number counting up over
+                    // it. Mirrors the Today HeroScoreVessel.
                     SleepHeroVessel(
                         fraction = (score / 100.0).coerceIn(0.0, 1.0),
                         value = score,
@@ -733,14 +704,12 @@ private fun SleepHeroVessel(fraction: Double, value: Double, tint: Color, diamet
             animated = true,
             modifier = Modifier.size(diameter),
         )
-        // Count-up number over the vessel — white, tabular, a soft shadow for legibility, hit-transparent so
-        // the tap reaches the vessel (splash). Size ≈ diameter × 0.27 (the Today 96→26 ratio), capped.
+        // Size ≈ diameter × 0.27 (the Today 96→26 ratio), capped.
         val numberSp = (diameter.value * 0.27f).coerceIn(20f, 52f)
         CountUpText(
             value = value,
             format = { it.roundToInt().toString() },
-            style = NoopType.number(numberSp, weight = FontWeight.Bold)
-                .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), offset = Offset(0f, 1f), blurRadius = 6f)),
+            style = NoopType.number(numberSp, weight = FontWeight.Bold),
             color = Color.White,
             modifier = Modifier.clearAndSetSemantics {},
         )
@@ -1210,15 +1179,12 @@ private fun StageBreakdownRow(stage: String, minutes: Double, total: Double, col
             maxLines = 1,
             modifier = Modifier.width(38.dp),
         )
-        // The stage's share-of-night as a liquid TUBE tinted in the stage colour — a genuine single-value
-        // progress bar (minutes / total), so it liquid-ifies cleanly. Posed static (animated = false): a
-        // hero card carries many stage rows, so a per-frame slosh per row isn't worth the cost — the tube
-        // reads as a filled liquid level, matching the pilot's non-hero tubes. Same fraction the % + the
-        // duration carry, so all three agree.
+        // The stage's share-of-night as a liquid TUBE tinted in the stage colour — a genuine single-value progress
+        // bar (minutes / total), so it liquid-ifies cleanly. Same fraction the % + the duration carry, so all
+        // three agree.
         LiquidTube(
             frac = fraction,
             tint = color,
-            animated = false,
             height = 8.dp,
             modifier = Modifier.weight(1f),
         )

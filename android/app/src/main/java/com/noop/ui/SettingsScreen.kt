@@ -1,11 +1,9 @@
 package com.noop.ui
 
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,7 +21,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -64,7 +61,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -448,18 +444,8 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
     // Display-only; the stored value never changes. Mirrors into local state like the toggles above.
     var effortScale by remember { mutableStateOf(UnitPrefs.effortScale(context)) }
 
-    // App icon (v3 "Titanium & Gold") — machined-titanium (.IconDefault) or blued-titanium (.IconNavy).
-    // SharedPreferences isn't reactive, so the segmented control drives this local mirror; flipping it
-    // enables exactly one launcher alias via PackageManager (see setAppIcon below).
-    var appIconNavy by remember { mutableStateOf(NoopPrefs.appIconNavy(context)) }
-
-    // Theme (System / Light / Dark) — drives NoopTheme; AppearancePrefs mirrors it in snapshot state.
-    var themeMode by remember { mutableStateOf(AppearancePrefs.mode) }
-    // Chart colours (Titanium / Classic) — re-colours gauges + charts; ChartStylePrefs mirrors it live.
+    // Chart colours (Default / Classic) — re-colours gauges + charts; ChartStylePrefs mirrors it live.
     var chartStyle by remember { mutableStateOf(ChartStylePrefs.style) }
-    // Day-cycle background (#698) — the time-of-day scene behind Today. Default ON. SharedPreferences
-    // isn't reactive, so the Switch mirrors into local state; TodayScreen reads the same pref on entry.
-    var showDayCycleBackground by remember { mutableStateOf(NoopPrefs.showDayCycleBackground(context)) }
 
     // SAF launchers — CreateDocument for export, OpenDocument for import.
     val exportLauncher = rememberLauncherForActivityResult(
@@ -553,12 +539,6 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
     ScreenScaffold(
         title = "Settings",
         subtitle = "Your numbers, your strap, and how NOOP works. All on this phone.",
-        // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the static time-of-day sky settles
-        // into the theme canvas behind the top of the list, exactly like the liquid Today. This is a long,
-        // scroll-heavy list with NO hero gauge, so the liquid finish here is just the sky + liquidPress on
-        // the tappable rows. Gated on the same day-cycle background pref Today reads, so turning that off
-        // returns Settings to the plain dark canvas too.
-        topBackground = if (showDayCycleBackground) { { LiquidScreenSky() } } else null,
     ) {
         // Read the revision counter so every profile write recomposes this subtree
         // (SharedPreferences is not observable; `mutate` bumps `rev` after each write).
@@ -879,26 +859,15 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
             }
         }
 
-        // --- Appearance (Theme) ---
+        // --- Appearance ---
         SettingsSection(
             icon = Icons.Filled.Brightness6,
             title = "Appearance",
-            blurb = "Choose Light, Dark, or follow your system. Dark is the signature near-black; Light keeps the same clean look on a bright canvas.",
+            blurb = "Choose how gauges and charts are coloured.",
         ) {
-            FormRow(label = "Theme") {
-                SegmentedPillControl(
-                    items = listOf(AppearanceMode.SYSTEM, AppearanceMode.LIGHT, AppearanceMode.DARK),
-                    selection = themeMode,
-                    label = { it.label },
-                    onSelect = { mode ->
-                        themeMode = mode
-                        AppearancePrefs.set(context, mode)
-                    },
-                )
-            }
             FormRow(label = "Chart colours") {
-                // Titanium = brand gold/amber/blue ramps; Classic = throwback red→green readiness scale
-                // (cool→hot zones, green→red stress). Re-colours every gauge/chart, in both schemes.
+                // Classic = throwback red→green readiness scale (cool→hot zones, green→red stress).
+                // Re-colours every gauge/chart.
                 SegmentedPillControl(
                     items = listOf(ChartStyle.TITANIUM, ChartStyle.CLASSIC),
                     selection = chartStyle,
@@ -906,64 +875,6 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     onSelect = { style ->
                         chartStyle = style
                         ChartStylePrefs.set(context, style)
-                    },
-                )
-            }
-
-            // Day-cycle background (#698): the time-of-day scene behind Today. On by default. Off swaps it
-            // for a plain dark canvas for people who find the moving scene distracting. Takes effect next
-            // time Today is opened (the pref is read once on entry, like the other Today-screen toggles).
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Day-cycle background",
-                        style = NoopType.subhead,
-                        color = Palette.textPrimary,
-                    )
-                    Text(
-                        "Shows a soft sunrise, day, dusk and night scene behind the Today screen. Turn it off for a plain dark canvas. Your cards stay exactly as readable.",
-                        style = NoopType.footnote,
-                        color = Palette.textTertiary,
-                    )
-                }
-                Switch(
-                    checked = showDayCycleBackground,
-                    onCheckedChange = {
-                        showDayCycleBackground = it
-                        NoopPrefs.setShowDayCycleBackground(context, it)
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Palette.surfaceBase,
-                        checkedTrackColor = Palette.accent,
-                        uncheckedThumbColor = Palette.textSecondary,
-                        uncheckedTrackColor = Palette.surfaceInset,
-                        uncheckedBorderColor = Palette.hairline,
-                    ),
-                )
-            }
-        }
-
-        // --- App icon (v3 "Titanium & Gold") ---
-        // Two staged launcher icons — machined titanium (default) and blued/dark-blue titanium. The
-        // swap is done by enabling exactly one <activity-alias> (.IconDefault / .IconNavy) at runtime;
-        // the launcher may take a beat (or briefly disappear/redraw) while it re-reads the icon.
-        SettingsSection(
-            icon = Icons.Filled.Palette,
-            title = "App icon",
-            blurb = "Choose how NOOP looks on your home screen. The launcher may take a moment to refresh the icon after you change it.",
-        ) {
-            FormRow(label = "Icon") {
-                SegmentedPillControl(
-                    items = listOf(false, true),
-                    selection = appIconNavy,
-                    label = { if (it) "Blue Titanium" else "Titanium" },
-                    onSelect = { navy ->
-                        appIconNavy = navy
-                        setAppIcon(context, navy)
                     },
                 )
             }
@@ -2326,7 +2237,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 onDismissRequest = { showWhatsNew = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+                SkinSurface {
                     WhatsNewSheet(onClose = { showWhatsNew = false })
                 }
             }
@@ -2338,7 +2249,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 onDismissRequest = { showScoringGuide = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+                SkinSurface {
                     ScoringGuideScreen(onClose = { showScoringGuide = false })
                 }
             }
@@ -2350,7 +2261,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 onDismissRequest = { showHowNoopWorks = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+                SkinSurface {
                     HowNoopWorksScreen(onClose = { showHowNoopWorks = false })
                 }
             }
@@ -2362,7 +2273,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 onDismissRequest = { showModelComparison = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+                SkinSurface {
                     WhoopModelComparisonScreen(onClose = { showModelComparison = false })
                 }
             }
@@ -2376,7 +2287,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 onDismissRequest = { showStepsCalibration = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+                SkinSurface {
                     StepsCalibrationScreen(
                         vm = vm,
                         profile = profile,
@@ -2390,39 +2301,6 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
 }
 
 private const val SUPPORT_EMAIL = "thenoopapp@gmail.com"
-
-// MARK: - App icon swap (v3 "Titanium & Gold")
-
-/**
- * The two launcher-icon aliases declared in AndroidManifest.xml. Exactly one is ever enabled — the
- * enabled one is the app's home-screen entry point and supplies the launcher icon.
- */
-private const val ALIAS_DEFAULT = "com.noop.IconDefault" // machined titanium
-private const val ALIAS_NAVY = "com.noop.IconNavy"       // blued / dark-blue titanium
-
-/**
- * Persist the chosen launcher icon and flip the manifest aliases so exactly one is enabled:
- * [navy] true enables `.IconNavy` and disables `.IconDefault`, false does the inverse. We use
- * DONT_KILL_APP so the toggle doesn't tear down our own process. The home launcher may briefly hide
- * and redraw the icon (or take a few seconds) while it re-reads the component state — that's expected
- * and is the only user-visible side effect.
- */
-private fun setAppIcon(context: Context, navy: Boolean) {
-    NoopPrefs.setAppIconNavy(context, navy)
-    val pm = context.packageManager
-    pm.setComponentEnabledSetting(
-        ComponentName(context, ALIAS_NAVY),
-        if (navy) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-        PackageManager.DONT_KILL_APP,
-    )
-    pm.setComponentEnabledSetting(
-        ComponentName(context, ALIAS_DEFAULT),
-        if (navy) PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        else PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-        PackageManager.DONT_KILL_APP,
-    )
-}
 
 // MARK: - Waist stepper (optional VO₂max input)
 

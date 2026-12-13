@@ -26,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -163,10 +162,9 @@ fun ScoringGuideScreen(
         if (highlighted == section) highlighted = null
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+    SkinSurface {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Design Reset: a FLAT opaque WHOOP-grey title surface — no scenic hero, no bloom, no
-            // domain tint. The header reads as a clean raised card edge, matching the Today look.
+            // The header reads as a clean raised card edge, matching the Today look.
             Box(modifier = Modifier.background(Palette.surfaceRaised)) {
                 Header(onClose = onClose)
             }
@@ -406,7 +404,6 @@ private fun SampleRing(section: ScoreSection) {
             value = section.sampleFraction * 100.0,
             color = section.accent,
             diameter = 76.dp,
-            lineWidth = 8.dp,
         )
         Text(
             section.label.uppercase(),

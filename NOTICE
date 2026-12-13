@@ -17,7 +17,7 @@ ZIPFoundation — https://github.com/weichsel/ZIPFoundation
   Used for: reading WHOOP / Apple Health export archives during import.
 
 Jost — https://github.com/indestructible-type/Jost
-  License: SIL Open Font License 1.1 (shipped beside the font files as Jost-OFL.txt)
+  License: SIL Open Font License 1.1 (shipped in each app as Jost-OFL.txt)
   Used for: all app and widget type.
 
 The MIT license is permissive: these components may be used, modified, and

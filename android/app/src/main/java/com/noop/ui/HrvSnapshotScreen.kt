@@ -2,7 +2,6 @@ package com.noop.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -40,12 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -188,7 +182,6 @@ fun HrvSnapshotScreen(
         }
         }
 
-        // Capture card — the progress dial over a calm Rest-world starfield.
         item {
         NoopCard(padding = 24.dp, tint = Palette.restColor) {
             Column(
@@ -202,11 +195,6 @@ fun HrvSnapshotScreen(
                         .clip(RoundedCornerShape(Metrics.cardRadius)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ScenicHeroBackground(
-                        modifier = Modifier.matchParentSize(),
-                        domain = DomainTheme.Rest,
-                        starCount = 48,
-                    )
                     CaptureDial(
                         fraction = captureFraction(phase, secondsRemaining),
                         value = dialValue(phase, runningRmssd, result),
@@ -346,31 +334,7 @@ private fun CaptureDial(fraction: Float, value: String, unit: String, sub: Strin
             .clearAndSetSemantics { contentDescription = a11y },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val stroke = 10.dp.toPx()
-            val inset = stroke / 2f
-            val arcSize = Size(size.width - stroke, size.height - stroke)
-            // Track.
-            drawArc(
-                color = Palette.restColor.copy(alpha = 0.20f),
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-            // Progress — Rest-world sweep, 12 o'clock origin.
-            drawArc(
-                brush = Brush.sweepGradient(listOf(Palette.restDeep, Palette.restBright)),
-                startAngle = -90f,
-                sweepAngle = 360f * animatedFraction,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-        }
+        SkinDial(animatedFraction, Palette.restColor, Modifier.matchParentSize())
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value, style = NoopType.number(48f), color = Palette.metricPurple)
             Text(
