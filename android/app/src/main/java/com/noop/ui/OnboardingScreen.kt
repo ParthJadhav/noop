@@ -6,13 +6,19 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.stateDescription
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +49,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -72,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.noop.R
 import com.noop.ble.WhoopModel
 import com.noop.data.ImportSummary
 import com.noop.ingest.AppleHealthImporter
@@ -80,6 +86,7 @@ import com.noop.ingest.WhoopCsvImporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 // MARK: - OnboardingScreen
 //
@@ -466,7 +473,7 @@ private fun WearStep() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            IconBadge(icon = Icons.Filled.Sensors, tint = Palette.accent, size = 86)
+            IconBadge(icon = ImageVector.vectorResource(R.drawable.ic_strap), tint = Palette.accent, size = 86, iconScale = 0.58f)
             NoopCard(padding = 18.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Checkline("Wear it snug on your wrist or bicep, sensor against skin.")
@@ -518,9 +525,10 @@ private fun ConnectStep(viewModel: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             IconBadge(
-                icon = if (live.bonded) Icons.Filled.CheckCircle else Icons.Filled.Bluetooth,
+                icon = if (live.bonded) Icons.Filled.CheckCircle else ImageVector.vectorResource(R.drawable.ic_strap),
                 tint = if (live.bonded) Palette.statusPositive else Palette.accent,
                 size = 92,
+                iconScale = if (live.bonded) 0.42f else 0.58f,
             )
 
             val (label, tone, pulsing) = when {
@@ -659,8 +667,8 @@ private fun BondedStep(viewModel: AppViewModel) {
 private fun ProfileStep() {
     val context = LocalContext.current
     val profile = remember { ProfileStore.from(context.applicationContext) }
-    // Imperial/Metric display preference (D#103). The stored profile is always SI; the steppers keep
-    // operating in SI and only the DISPLAYED value re-labels to lb / ft-in. Held in remembered state
+    // Imperial/Metric display preference (D#103). The stored profile is always SI; the sliders keep
+    // writing SI and only the DISPLAYED value re-labels to lb / ft-in. Held in remembered state
     // (#781) so the Units control below can flip it live. SharedPreferences isn't reactive, so the
     // picker writes through to NoopPrefs AND updates this state to re-render the Weight/Height labels.
     var unitSystem by remember { mutableStateOf(UnitPrefs.system(context)) }
@@ -677,15 +685,14 @@ private fun ProfileStep() {
     ) {
         NoopCard(padding = 18.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                ProfileFieldRow(label = "Age") {
-                    StepperField(
-                        value = "${profile.age}",
-                        unit = "yrs",
-                        accessibility = "Age, ${profile.age} years",
-                        onMinus = { mutate { profile.age -= 1 } },
-                        onPlus = { mutate { profile.age += 1 } },
-                    )
-                }
+                ProfileSlider(
+                    label = "Age",
+                    text = "${profile.age} yrs",
+                    value = profile.age.toDouble(),
+                    range = 13.0..100.0,
+                    step = 1.0,
+                    onChange = { mutate { profile.age = it.roundToInt() } },
+                )
                 ThinDivider()
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Overline("Sex", color = Palette.textTertiary)
@@ -717,24 +724,24 @@ private fun ProfileStep() {
                     )
                 }
                 ThinDivider()
-                ProfileFieldRow(label = "Weight") {
-                    StepperField(
-                        // Full re-labelled string (e.g. "74.5 kg" / "164.2 lb"); unit folded into value.
-                        value = UnitFormatter.massFromKilograms(profile.weightKg, unitSystem),
-                        accessibility = "Weight",
-                        onMinus = { mutate { profile.weightKg = (profile.weightKg - 0.5).coerceIn(30.0, 250.0) } },
-                        onPlus = { mutate { profile.weightKg = (profile.weightKg + 0.5).coerceIn(30.0, 250.0) } },
-                    )
-                }
+                // Whole pounds and inches in imperial, so the value shown never lands between marks.
+                ProfileSlider(
+                    label = "Weight",
+                    text = UnitFormatter.massFromKilograms(profile.weightKg, unitSystem),
+                    value = profile.weightKg,
+                    range = 30.0..250.0,
+                    step = if (unitSystem == UnitSystem.IMPERIAL) 0.45359237 else 0.5,
+                    onChange = { mutate { profile.weightKg = it } },
+                )
                 ThinDivider()
-                ProfileFieldRow(label = "Height") {
-                    StepperField(
-                        value = UnitFormatter.heightFromCentimeters(profile.heightCm, unitSystem),
-                        accessibility = "Height",
-                        onMinus = { mutate { profile.heightCm = (profile.heightCm - 1).coerceIn(120.0, 230.0) } },
-                        onPlus = { mutate { profile.heightCm = (profile.heightCm + 1).coerceIn(120.0, 230.0) } },
-                    )
-                }
+                ProfileSlider(
+                    label = "Height",
+                    text = UnitFormatter.heightFromCentimeters(profile.heightCm, unitSystem),
+                    value = profile.heightCm,
+                    range = 120.0..230.0,
+                    step = if (unitSystem == UnitSystem.IMPERIAL) 2.54 else 1.0,
+                    onChange = { mutate { profile.heightCm = it } },
+                )
             }
         }
 
@@ -1163,7 +1170,7 @@ private fun Checkline(text: String) {
 }
 
 @Composable
-private fun IconBadge(icon: ImageVector, tint: Color, size: Int) {
+private fun IconBadge(icon: ImageVector, tint: Color, size: Int, iconScale: Float = 0.42f) {
     Box(
         modifier = Modifier
             .size(size.dp)
@@ -1172,7 +1179,7 @@ private fun IconBadge(icon: ImageVector, tint: Color, size: Int) {
             .border(1.dp, tint.copy(alpha = 0.28f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size((size * 0.42f).dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size((size * iconScale).dp))
     }
 }
 
@@ -1204,6 +1211,54 @@ private fun ProfileFieldRow(label: String, control: @Composable () -> Unit) {
         control()
     }
 }
+
+/** A labelled slider, with a nudge at each end because a long range is hard to land exactly by finger. It
+ *  rounds to [step] itself: Slider's own `steps` would draw a tick for every one. */
+@Composable
+private fun ProfileSlider(
+    label: String,
+    text: String,
+    value: Double,
+    range: ClosedFloatingPointRange<Double>,
+    step: Double,
+    onChange: (Double) -> Unit,
+) {
+    fun set(new: Double) = onChange(snapToStep(new, step, range))
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = NoopType.body, color = Palette.textPrimary, modifier = Modifier.weight(1f))
+            Text(text, style = NoopType.bodyNumber, color = Palette.textPrimary)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { set(value - step) }) {
+                Icon(Icons.Filled.Remove, contentDescription = "Decrease $label", tint = Palette.textSecondary, modifier = Modifier.size(18.dp))
+            }
+            Slider(
+                value = value.toFloat(),
+                onValueChange = { set(it.toDouble()) },
+                valueRange = range.start.toFloat()..range.endInclusive.toFloat(),
+                colors = SliderDefaults.colors(
+                    thumbColor = Palette.accent,
+                    activeTrackColor = Palette.accent,
+                    inactiveTrackColor = Palette.hairlineStrong,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics {
+                        contentDescription = label
+                        stateDescription = text
+                    },
+            )
+            IconButton(onClick = { set(value + step) }) {
+                Icon(Icons.Filled.Add, contentDescription = "Increase $label", tint = Palette.textSecondary, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/** The nearest whole number of steps, kept inside the range. */
+internal fun snapToStep(value: Double, step: Double, range: ClosedFloatingPointRange<Double>): Double =
+    (Math.round(value / step) * step).coerceIn(range)
 
 @Composable
 private fun ThinDivider() {
