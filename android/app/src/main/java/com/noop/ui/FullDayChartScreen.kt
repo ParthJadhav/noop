@@ -34,6 +34,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.ln
 
 // MARK: - Deep Timeline (Android twin of FullDayChartView) — #575
 //
@@ -225,12 +227,20 @@ fun FullDayChartScreen(vm: AppViewModel, onBack: () -> Unit) {
                             bounds = panBounds,   // #986: pan clamp is the rolling 3-day window, not one day
                             color = metricColor(metric),
                             modifier = Modifier.fillMaxWidth().height(280.dp),
+                            zoomed = window != null,
+                            readout = { formatValue(metric, it.value) + unitSuffix(metric) + " · " + timeOfDay(it.ts) },
                             onWindowChange = { window = it },
                         )
                     }
                 }
 
                 if (points.isNotEmpty()) {
+                    // The window's start, middle and end as times of day, so a zoomed view says when it is.
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        listOf(visible.first, (visible.first + visible.last) / 2, visible.last).forEach {
+                            Text(timeOfDay(it), style = NoopType.footnote, color = Palette.textTertiary)
+                        }
+                    }
                     val vals = points.map { it.value }
                     Row(modifier = Modifier.fillMaxWidth()) {
                         TimelineStat("MIN", formatValue(metric, vals.minOrNull() ?: 0.0), Modifier.weight(1f))
@@ -241,24 +251,40 @@ fun FullDayChartScreen(vm: AppViewModel, onBack: () -> Unit) {
             }
         }
 
-        // ZOOM HINT + reset.
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (window == null) "Pinch to zoom · drag to pan" else "Zoomed in - drag to pan",
-                style = NoopType.footnote, color = Palette.textTertiary,
-            )
+        // Zoom levels: the whole day, or a shorter window ending on the latest reading.
+        Row(modifier = Modifier.fillMaxWidth()) {
             Spacer(Modifier.weight(1f))
-            if (window != null) {
-                Text(
-                    "Reset",
-                    style = NoopType.footnote,
-                    color = Palette.accent,
-                    modifier = Modifier.clickable { window = null },
-                )
-            }
+            SegmentedPillControl(
+                items = TIMELINE_ZOOM_LEVELS,
+                selection = nearestZoomLevel(visible.last - visible.first),
+                label = { zoomLevelLabel(it) },
+                onSelect = { span -> window = zoomLevelWindow(span, window, points.lastOrNull()?.ts, panBounds) },
+            )
         }
     }
 }
+
+/** How much time the Deep Timeline shows, in seconds: the whole day, 6 h, 1 h, 10 min. */
+internal val TIMELINE_ZOOM_LEVELS = listOf(86_400L, 21_600L, 3_600L, 600L)
+
+/** The zoom level nearest a visible span (a pinch can land between levels). */
+internal fun nearestZoomLevel(spanSeconds: Long): Long =
+    TIMELINE_ZOOM_LEVELS.minBy { abs(ln(it.toDouble() / spanSeconds.coerceAtLeast(1L))) }
+
+internal fun zoomLevelLabel(spanSeconds: Long): String =
+    if (spanSeconds >= 3_600L) "${spanSeconds / 3_600L}h" else "${spanSeconds / 60L}m"
+
+/** The window for a tapped zoom level: null for the whole day; else [spanSeconds] wide, keeping the
+ *  centre when already zoomed and ending on the latest reading when coming from the whole day. */
+internal fun zoomLevelWindow(spanSeconds: Long, current: LongRange?, latestTs: Long?, bounds: LongRange): LongRange? {
+    if (spanSeconds >= 86_400L) return null
+    val centre = current?.let { (it.first + it.last) / 2 } ?: ((latestTs ?: bounds.last) - spanSeconds / 2)
+    val lo = (centre - spanSeconds / 2).coerceIn(bounds.first, (bounds.last - spanSeconds).coerceAtLeast(bounds.first))
+    return lo..(lo + spanSeconds)
+}
+
+private fun timeOfDay(ts: Long): String =
+    java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(ts * 1000))
 
 @Composable
 private fun EmptyTimelineState(metric: TimelineMetric, ownedOnly: Boolean) {

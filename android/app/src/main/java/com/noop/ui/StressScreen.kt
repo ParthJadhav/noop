@@ -917,12 +917,12 @@ private fun MarkerTile(
 @Composable
 private fun StressTrendSection(model: StressModel, modifier: Modifier = Modifier) {
     var range by remember { mutableStateOf(StressRange.Month) }
-    val points = remember(model, range) { model.windowedTrend(range) }
+    val trend = remember(model, range) { model.windowedTrend(range) }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Metrics.gap)) {
         SectionHeader("Stress Trend", overline = "History", trailing = range.label)
-        if (points.size >= 2) {
-            val avg = points.average()
+        if (trend.days >= 1) {
+            val avg = trend.average
             NoopCard(tint = Palette.stressColor) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
@@ -944,29 +944,22 @@ private fun StressTrendSection(model: StressModel, modifier: Modifier = Modifier
                         )
                     }
                     LineChart(
-                        values = points,
+                        values = trend.values,
                         modifier = Modifier.height(Metrics.chartHeight),
                         color = StressRamp.STEADY,
                         fill = true,
                         selectionEnabled = true,
+                        xFractions = trend.fractions,
+                        runs = trend.runs,
+                        showAverage = true,
                     )
                     HorizontalDivider(color = Palette.hairline)
                     Row(modifier = Modifier.fillMaxWidth()) {
                         TrendFooterItem("Today", String.format(Locale.US, "%.1f", model.score))
                         TrendFooterItem("Average", String.format(Locale.US, "%.1f", avg))
-                        TrendFooterItem("Days", points.size.toString())
+                        TrendFooterItem("Days", trend.days.toString())
                     }
                 }
-            }
-            // The one segmented control — full width, right-aligned.
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Spacer(Modifier.weight(1f))
-                SegmentedPillControl(
-                    items = StressRange.entries,
-                    selection = range,
-                    label = { it.label },
-                    onSelect = { range = it },
-                )
             }
         } else {
             NoopCard(tint = Palette.stressColor) {
@@ -984,6 +977,17 @@ private fun StressTrendSection(model: StressModel, modifier: Modifier = Modifier
                     )
                 }
             }
+        }
+        // The one segmented control — full width, right-aligned. Always shown, so a window with no
+        // readings can still be changed.
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Spacer(Modifier.weight(1f))
+            SegmentedPillControl(
+                items = StressRange.entries,
+                selection = range,
+                label = { it.label },
+                onSelect = { range = it },
+            )
         }
     }
 }
@@ -1153,13 +1157,34 @@ internal class StressModel private constructor(
 ) {
     data class TrendPoint(val day: String, val value: Double)
 
-    /** The full daily proxy trend, sliced to the selected trailing window (count-based,
-     *  matching the day budget). Falls back to ALL when the trailing slice has < 2 points. */
-    fun windowedTrend(range: StressRange): List<Double> {
-        val all = fullTrend.map { it.value }
-        val days = range.days ?: return all
-        val slice = fullTrend.takeLast(days).map { it.value }
-        return if (slice.size >= 2) slice else all
+    /** What the trend chart draws for a window: the day count and mean of the readings in it, and the
+     *  shaped series (weekly or monthly means when long) with each point's x fraction and run. */
+    data class TrendWindow(
+        val days: Int,
+        val average: Double,
+        val values: List<Double>,
+        val fractions: List<Float>,
+        val runs: List<Int>,
+    )
+
+    /** The daily proxy trend inside the selected window. The window ends today and is never swapped
+     *  for a wider one: a quiet month shows as a quiet month. */
+    fun windowedTrend(range: StressRange, today: java.time.LocalDate = java.time.LocalDate.now()): TrendWindow {
+        val all = fullTrend.mapNotNull { p ->
+            runCatching { java.time.LocalDate.parse(p.day).toEpochDay() }.getOrNull()?.let { DatedValue(it, p.value) }
+        }
+        val end = maxOf(today.toEpochDay(), all.lastOrNull()?.epochDay ?: Long.MIN_VALUE)
+        val start = range.days?.let { end - (it - 1) } ?: (all.firstOrNull()?.epochDay ?: end)
+        val inWindow = all.filter { it.epochDay >= start }
+        val drawn = TrendShaping.bucketed(inWindow)
+        val span = (end - start).coerceAtLeast(1L)
+        return TrendWindow(
+            days = inWindow.size,
+            average = if (inWindow.isEmpty()) 0.0 else inWindow.map { it.value }.average(),
+            values = drawn.map { it.value },
+            fractions = drawn.map { ((it.epochDay - start).toFloat() / span).coerceIn(0f, 1f) },
+            runs = TrendShaping.runs(drawn),
+        )
     }
 
     companion object {
