@@ -76,7 +76,7 @@ struct NOOPWidgetView: View {
         Gauge(value: Double(snap.recovery ?? 0), in: 0...100) {
             Image(systemName: "heart.fill")
         } currentValueLabel: {
-            Text(snap.recovery.map { "\($0)" } ?? "–")
+            Text(snap.recovery.map { "\($0)" } ?? "—")
         }
         .gaugeStyle(.accessoryCircular)
         .tint(recoveryColor)
@@ -88,9 +88,9 @@ struct NOOPWidgetView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Image(systemName: "heart.fill").foregroundStyle(recoveryColor)
-                Text("Charge \(snap.recovery.map(String.init) ?? "–")%").font(.headline)
+                Text("Charge \(snap.recovery.map(String.init) ?? "—")%").font(.headline)
             }
-            Text("HR \(snap.bpm.map(String.init) ?? "–") · Effort \(snap.effort.map(String.init) ?? "–")")
+            Text("HR \(snap.bpm.map(String.init) ?? "—") · Effort \(snap.effort.map(String.init) ?? "—")")
                 .font(.caption)
         }
     }
@@ -106,7 +106,7 @@ struct NOOPWidgetView: View {
             }
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(snap.recovery.map(String.init) ?? "–")
+                Text(snap.recovery.map(String.init) ?? "—")
                     .font(StrandFont.rounded(40, weight: .bold))
                     .foregroundStyle(recoveryColor)
                 Text("%").font(StrandFont.headline).foregroundStyle(StrandPalette.textTertiary)
@@ -114,14 +114,14 @@ struct NOOPWidgetView: View {
             Text("Charge").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
             Spacer(minLength: 0)
             HStack {
-                Text("\(snap.bpm.map(String.init) ?? "–") bpm")
+                Text("\(snap.bpm.map(String.init) ?? "—") bpm")
                 // Medium has room for one more stat (#446); small stays a clean Charge + HR + battery.
                 if family == .systemMedium {
                     Spacer()
-                    Text("Effort \(snap.effort.map(String.init) ?? "–")")
+                    Text("Effort \(snap.effort.map(String.init) ?? "—")")
                 }
                 Spacer()
-                Text("Strap \(snap.batteryPct.map { "\($0)%" } ?? "–")")
+                Text("Strap \(snap.batteryPct.map { "\($0)%" } ?? "—")")
             }
             .font(StrandFont.footnote).foregroundStyle(StrandPalette.textSecondary)
         }
@@ -140,7 +140,7 @@ struct NOOPWidgetView: View {
                     .frame(width: 8, height: 8)
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(snap.recovery.map(String.init) ?? "–")
+                Text(snap.recovery.map(String.init) ?? "—")
                     .font(StrandFont.rounded(48, weight: .bold))
                     .foregroundStyle(recoveryColor)
                 Text("%").font(StrandFont.title2).foregroundStyle(StrandPalette.textTertiary)
@@ -170,7 +170,7 @@ struct NOOPWidgetView: View {
                           tint: Color = StrandPalette.textPrimary) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(value ?? "–")
+                Text(value ?? "—")
                     .font(StrandFont.rounded(20, weight: .semibold))
                     .foregroundStyle(value == nil ? StrandPalette.textTertiary : tint)
                 if let unit, value != nil {

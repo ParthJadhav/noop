@@ -237,7 +237,7 @@ struct AppleWatchSetupView: View {
                         .foregroundStyle(StrandPalette.metricCyan)
                         .frame(width: 30, height: 30)
                         .background(StrandPalette.metricCyan.opacity(0.14),
-                                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .accessibilityHidden(true)
                     Text("Connect Apple Health")
                         .font(StrandFont.headline)

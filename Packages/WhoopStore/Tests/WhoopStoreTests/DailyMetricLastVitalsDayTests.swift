@@ -4,7 +4,7 @@ import XCTest
 /// The recovery-INDEPENDENT overnight-vitals carry behind the v8 Today rollover fix. After the 04:00
 /// logical-day rollover, before tonight's sleep is scored, today's row has no HRV / resting-HR /
 /// respiratory yet, so the recovery-vitals read-outs must fall back to the last night that recorded them
-/// instead of rendering "–". Unlike the whole-row Charge carry (`Repository.widgetAnchor` /
+/// instead of rendering "—". Unlike the whole-row Charge carry (`Repository.widgetAnchor` /
 /// `TodayView.lastScoredRecoveryDay`), this selector does NOT gate on the prior night's recovery — a night
 /// with real HRV/RHR but a null recovery is a valid vitals source. It only supplies the FALLBACK; the call
 /// sites read each vital today-first, so today's own value always wins and the selector never overrides it.
@@ -22,7 +22,7 @@ final class DailyMetricLastVitalsDayTests: XCTestCase {
 
     func testCarriesYesterdaysVitals_whenTodayHasNoneYet() {
         // The post-04:00 state: yesterday scored with vitals, today's row exists but is empty. The carry
-        // must return yesterday so HRV/RHR/Resp keep reading instead of blanking to "–".
+        // must return yesterday so HRV/RHR/Resp keep reading instead of blanking to "—".
         let days = [day("2026-06-17", recovery: 60, hrv: 50, rhr: 54, resp: 14.0),
                     day("2026-06-18", recovery: 72, hrv: 58, rhr: 51, resp: 13.5),
                     day("2026-06-19")]   // today, no vitals yet
@@ -62,7 +62,7 @@ final class DailyMetricLastVitalsDayTests: XCTestCase {
     }
 
     func testNil_whenNoPriorDayHasAnyVital() {
-        // A history where no prior day recorded a single vital carries nothing — the tiles honestly show "–".
+        // A history where no prior day recorded a single vital carries nothing — the tiles honestly show "—".
         let days = [day("2026-06-18", recovery: 70),   // scored, but no vitals fields
                     day("2026-06-19")]
         XCTAssertNil(DailyMetric.lastVitalsDay(days: days, todayKey: "2026-06-19"))

@@ -182,7 +182,6 @@ struct LiquidTodayView: View {
                     heartRateSection
                     yourCardsSection
                     synthesisSection
-                    recoveryVitalsSection
                     keyMetricsSection
                     lastWorkoutsSection
                     dataSourcesSection
@@ -371,12 +370,7 @@ struct LiquidTodayView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(SkinGlass.fill)
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(SkinGlass.edge, lineWidth: 1))
-            )
+            .frostedCardSurface()
         }
         .buttonStyle(LiquidPressStyle())
         .accessibilityLabel("Start a live session. Beta. Silent strap coaching against today's Charge.")
@@ -393,12 +387,7 @@ struct LiquidTodayView: View {
         }
         .padding(.vertical, 16)
         .padding(.horizontal, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(SkinGlass.fill)
-                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .strokeBorder(SkinGlass.edge, lineWidth: 1))
-        )
+        .frostedCardSurface()
     }
 
     // MARK: - Heart rate
@@ -437,7 +426,7 @@ struct LiquidTodayView: View {
     private var yourCardsSection: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("YOUR CARDS").font(StrandFont.overline).tracking(1.6)
+                Text("YOUR CARDS").font(StrandFont.overline).tracking(StrandFont.overlineTracking)
                     .foregroundStyle(StrandPalette.textTertiary)
                 Spacer()
                 Button { showCustomise = true } label: {
@@ -458,7 +447,7 @@ struct LiquidTodayView: View {
     }
 
     /// One "Your cards" row for a given card type — honours the user's CUSTOMISE selection + order.
-    /// Wired cards show real values; the rest render "–" for now (they still appear, so add/remove/
+    /// Wired cards show real values; the rest render "—" for now (they still appear, so add/remove/
     /// reorder is reflected). stress → Stress screen, sleep → Sleep, everything else → Health.
     @ViewBuilder
     private func liquidCard(for card: DashboardCard) -> some View {
@@ -468,7 +457,7 @@ struct LiquidTodayView: View {
                      value: stressText, tint: StrandPalette.accent, frac: fracOver(stress, 3))
         case .fitnessAge:
             cardLink(dest: metricDetail("fitness_age"), title: card.title, sub: card.subtitle,
-                     value: unitText(fitnessAge, card.unit), tint: StrandPalette.chargeColor, frac: 0.5)
+                     value: unitText(fitnessAge, card.unit), tint: StrandPalette.chargeColor, frac: nil)
         case .vitality:
             cardLink(dest: metricDetail("vitality"), title: card.title, sub: card.subtitle,
                      value: intText(vitality), tint: StrandPalette.accent, frac: frac(vitality))
@@ -490,23 +479,23 @@ struct LiquidTodayView: View {
         case .bloodOxygen:
             // Not wired to a real read yet — render EMPTY (not half-full) so it doesn't imply a reading.
             cardLink(dest: metricDetail("spo2"), title: card.title, sub: card.subtitle,
-                     value: "–", tint: StrandPalette.metricCyan, frac: nil)
+                     value: "—", tint: StrandPalette.metricCyan, frac: nil)
         case .skinTemp:
             cardLink(dest: metricDetail("skin_temp"), title: card.title, sub: card.subtitle,
-                     value: "–", tint: StrandPalette.metricAmber, frac: nil)
+                     value: "—", tint: StrandPalette.metricAmber, frac: nil)
         case .calories:
             cardLink(dest: metricDetail("active_kcal"), title: card.title, sub: card.subtitle,
-                     value: "–", tint: StrandPalette.metricAmber, frac: nil)
+                     value: "—", tint: StrandPalette.metricAmber, frac: nil)
         case .sleep:
             cardLink(dest: SleepView(), title: card.title, sub: card.subtitle,
                      value: sleepText, tint: StrandPalette.restColor, frac: fracOver(displayDay?.totalSleepMin, 480))
         case .hydration:
             cardLink(dest: HydrationView(), title: card.title, sub: card.subtitle,
-                     value: "–", tint: StrandPalette.metricCyan, frac: nil)
+                     value: "—", tint: StrandPalette.metricCyan, frac: nil)
         case .coupled:
             // A tap-through to the full Coupled day screen. No value.
             cardLink(dest: CoupledView(), title: card.title, sub: card.subtitle,
-                     value: "", tint: StrandPalette.chargeColor, frac: 0.6)
+                     value: "", tint: StrandPalette.chargeColor, frac: nil)
         }
     }
 
@@ -526,7 +515,7 @@ struct LiquidTodayView: View {
                                       value: String, tint: Color, frac: Double?) -> some View {
         NavigationLink { dest } label: {
             HStack(spacing: 12) {
-                LiquidVessel(value: frac, tint: tint, animated: false).frame(width: 30, height: 30)
+                SolidDial(fraction: frac ?? 0, tint: tint).frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title.uppercased()).font(StrandFont.overlineScaled(11)).tracking(1.0)
                         .foregroundStyle(StrandPalette.textPrimary)
@@ -539,12 +528,7 @@ struct LiquidTodayView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(SkinGlass.fill)
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(SkinGlass.edge, lineWidth: 1))
-            )
+            .frostedCardSurface()
         }
         .buttonStyle(LiquidPressStyle())
     }
@@ -586,7 +570,7 @@ struct LiquidTodayView: View {
                 card {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text("SYNTHESIS").font(StrandFont.overline).tracking(1.6)
+                            Text("SYNTHESIS").font(StrandFont.overline).tracking(StrandFont.overlineTracking)
                                 .foregroundStyle(StrandPalette.textSecondary)
                             Spacer()
                             Text(synthesisExpanded ? "hide" : "show").font(StrandFont.caption)
@@ -606,59 +590,23 @@ struct LiquidTodayView: View {
         }
     }
 
-    // MARK: - Recovery vitals
-
-    private var recoveryVitalsSection: some View {
-        // PER-FIELD, today-first carry: each vital reads today's own value, else falls back to the prior
-        // day that recorded it (`vitalsDay`). Coalesce ONCE so the number and its fill fraction agree.
-        let hrv = displayDay?.avgHrv ?? vitalsDay?.avgHrv
-        let rhr = (displayDay?.restingHr ?? vitalsDay?.restingHr).map(Double.init)
-        let resp = displayDay?.respRateBpm ?? vitalsDay?.respRateBpm
-        return card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("RECOVERY VITALS").font(StrandFont.overline).tracking(1.6)
-                        .foregroundStyle(StrandPalette.textSecondary)
-                    Spacer()
-                    if let line = vitalsProvenanceLine {
-                        Text(line).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
-                    }
-                }
-                vitalRow("Heart-rate variability", unitText(hrv, "ms"),
-                         StrandPalette.metricCyan, fracOver(hrv, 120))
-                vitalRow("Resting heart rate", unitText(rhr, "bpm"),
-                         StrandPalette.metricRose, fracOver(rhr, 100))
-                vitalRow("Breaths per minute", unitText(resp, "rpm", decimals: 1),
-                         StrandPalette.accent, fracOver(resp, 24))
-            }
-        }
-    }
-
-    private func vitalRow(_ label: String, _ value: String, _ tint: Color, _ frac: Double?) -> some View {
-        HStack(spacing: 12) {
-            LiquidVessel(value: frac, tint: tint, animated: false).frame(width: 26, height: 26)
-            Text(label).font(StrandFont.subhead).foregroundStyle(StrandPalette.textSecondary)
-            Spacer()
-            Text(value).font(StrandFont.number(15)).foregroundStyle(StrandPalette.textPrimary)
-        }
-    }
-
     // MARK: - Key metrics grid
 
     private var keyMetricsSection: some View {
-        // HRV / Rest HR tiles share the recovery vitals' per-field today-first carry so they don't blank at
-        // the rollover while Recovery/Strain/Sleep stay strictly today's own (they are scored surfaces).
+        // The scores live in the hero, so they are not repeated here. PER-FIELD, today-first carry: each
+        // vital reads today's own value, else the prior day that recorded it (`vitalsDay`), so the tiles
+        // don't blank at the rollover; the header says when a value is carried.
         let hrv = displayDay?.avgHrv ?? vitalsDay?.avgHrv
         let rhr = (displayDay?.restingHr ?? vitalsDay?.restingHr).map(Double.init)
+        let resp = displayDay?.respRateBpm ?? vitalsDay?.respRateBpm
         return VStack(spacing: 8) {
-            sectionHead("KEY METRICS", trailing: "14-day trend")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                ktile("Recovery", intText(displayDay?.recovery), "%", StrandPalette.chargeColor, frac(displayDay?.recovery))
-                ktile("Strain", intText(displayDay?.strain), "%", StrandPalette.effortColor, frac(displayDay?.strain))
+            sectionHead("KEY METRICS", trailing: vitalsProvenanceLine ?? "")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
                 ktile("Sleep", sleepText, "", StrandPalette.restColor, fracOver(displayDay?.totalSleepMin, 480))
                 ktile("HRV", intText(hrv), "ms", StrandPalette.metricCyan, fracOver(hrv, 120))
                 ktile("Rest HR", intText(rhr), "bpm", StrandPalette.metricRose, fracOver(rhr, 100))
-                ktile("Steps", stepsText, "", StrandPalette.chargeColor, fracOver(stepCount, 10000))
+                ktile("Breaths", resp.map { String(format: "%.1f", $0) } ?? "—", "rpm",
+                      StrandPalette.accent, fracOver(resp, 24))
             }
             NavigationLink { MetricExplorerView() } label: {
                 Text("Show all metrics").font(StrandFont.subhead).foregroundStyle(StrandPalette.accent)
@@ -682,12 +630,7 @@ struct LiquidTodayView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(SkinGlass.fill)
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(SkinGlass.edge, lineWidth: 1))
-        )
+        .frostedCardSurface(cornerRadius: 16)
     }
 
     // MARK: - Last workouts
@@ -757,7 +700,7 @@ struct LiquidTodayView: View {
 
     private func sectionHead(_ title: String, trailing: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(StrandFont.overline).tracking(1.6).foregroundStyle(StrandPalette.textTertiary)
+            Text(title).font(StrandFont.overline).tracking(StrandFont.overlineTracking).foregroundStyle(StrandPalette.textTertiary)
             Spacer()
             Text(trailing).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
         }
@@ -769,12 +712,7 @@ struct LiquidTodayView: View {
         content()
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(SkinGlass.fill)
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(SkinGlass.edge, lineWidth: 1))
-            )
+            .frostedCardSurface()
     }
 
     // MARK: - Data
@@ -878,10 +816,10 @@ struct LiquidTodayView: View {
 
     private func frac(_ v: Double?) -> Double? { v.map { max(0, min(1, $0 / 100)) } }
     private func fracOver(_ v: Double?, _ over: Double) -> Double? { v.map { max(0, min(1, $0 / over)) } }
-    private func intText(_ v: Double?) -> String { v.map { String(Int($0.rounded())) } ?? "–" }
+    private func intText(_ v: Double?) -> String { v.map { String(Int($0.rounded())) } ?? "—" }
 
     private func unitText(_ v: Double?, _ unit: String, decimals: Int = 0) -> String {
-        guard let v else { return "–" }
+        guard let v else { return "—" }
         let n = decimals > 0 ? String(format: "%.\(decimals)f", v) : String(Int(v.rounded()))
         return unit.isEmpty ? n : "\(n) \(unit)"
     }
@@ -889,12 +827,12 @@ struct LiquidTodayView: View {
     private var stressText: String { stress.map { String(Int($0.rounded())) } ?? "Calibrating" }
 
     private var sleepText: String {
-        guard let m = displayDay?.totalSleepMin else { return "–" }
+        guard let m = displayDay?.totalSleepMin else { return "—" }
         return "\(Int(m) / 60)h \(Int(m) % 60)m"
     }
 
     private var stepsText: String {
-        guard let s = stepCount else { return "–" }
+        guard let s = stepCount else { return "—" }
         let f = NumberFormatter()
         f.numberStyle = .decimal
         return f.string(from: NSNumber(value: Int(s))) ?? "\(Int(s))"
@@ -906,7 +844,7 @@ struct LiquidTodayView: View {
     private var effortScale: EffortScale { UnitPrefs.resolveEffortScale(effortScaleRaw) }
 
     private func effortText(_ s: Double?) -> String {
-        guard let s else { return "–" }
+        guard let s else { return "—" }
         // Route through the shared formatter instead of hardcoding *21: a default (0–100) user was shown the
         // WHOOP-scaled number here while the hero + Workouts table showed 0–100, two numbers for one workout.
         return UnitFormatter.effortDisplay(s, scale: effortScale)
@@ -1035,7 +973,7 @@ private struct HeroScoreCell: View {
                 } else {
                     ZStack {
                         SolidDial(fraction: 0, tint: tint).frame(width: 96, height: 96)
-                        Text("–")
+                        Text("—")
                             .font(GlowRing.centerFont(diameter: 96))
                             .foregroundStyle(StrandPalette.textSecondary)
                     }
@@ -1045,7 +983,7 @@ private struct HeroScoreCell: View {
             .allowsHitTesting(false)
             Button(action: onGuide) {
                 HStack(spacing: 3) {
-                    Text(label.uppercased()).font(StrandFont.overline).tracking(1.6)
+                    Text(label.uppercased()).font(StrandFont.overline).tracking(StrandFont.overlineTracking)
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).opacity(0.6)
                 }
                 .foregroundStyle(StrandPalette.textSecondary)
@@ -1117,7 +1055,7 @@ private struct LiquidLiveHR: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("BEATS PER MINUTE").font(StrandFont.overline).tracking(1.6)
+                    Text("BEATS PER MINUTE").font(StrandFont.overline).tracking(StrandFont.overlineTracking)
                         .foregroundStyle(StrandPalette.textSecondary)
                     Text(subtitle).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
                 }
@@ -1167,7 +1105,7 @@ private struct LiquidLiveHR: View {
     private func stat(_ label: String, _ v: Double?) -> some View {
         HStack(spacing: 5) {
             Text(label).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
-            Text(v.map { String(Int($0.rounded())) } ?? "–")
+            Text(v.map { String(Int($0.rounded())) } ?? "—")
                 .font(StrandFont.captionNumber).foregroundStyle(StrandPalette.textSecondary)
         }
     }

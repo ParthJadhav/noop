@@ -15,7 +15,7 @@ struct NOOPLiveActivity: Widget {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(context.attributes.title)
                         .font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
-                    Text("\(context.state.bpm.map(String.init) ?? "–") bpm")
+                    Text("\(context.state.bpm.map(String.init) ?? "—") bpm")
                         .font(StrandFont.rounded(26))
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
@@ -36,7 +36,7 @@ struct NOOPLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label("\(context.state.bpm.map(String.init) ?? "–")", systemImage: "heart.fill")
+                    Label("\(context.state.bpm.map(String.init) ?? "—")", systemImage: "heart.fill")
                         .foregroundStyle(StrandPalette.statusCritical)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
@@ -56,7 +56,7 @@ struct NOOPLiveActivity: Widget {
             } compactLeading: {
                 Image(systemName: "heart.fill").foregroundStyle(StrandPalette.statusCritical)
             } compactTrailing: {
-                Text("\(context.state.bpm.map(String.init) ?? "–")")
+                Text("\(context.state.bpm.map(String.init) ?? "—")")
             } minimal: {
                 Image(systemName: "heart.fill").foregroundStyle(StrandPalette.statusCritical)
             }
