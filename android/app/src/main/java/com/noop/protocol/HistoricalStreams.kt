@@ -277,7 +277,7 @@ fun decodeHistorical(frame: ByteArray, family: DeviceFamily = DeviceFamily.WHOOP
  * frames. Mirrors Swift `decodeWhoop5Historical`, and emits the same keys [extractHistoricalStreams] reads.
  *
  * v20/v21 (the bulk multi-channel sensor stream) decode via [decodeWhoop5HistoricalV2021] to their raw
- * channel arrays — recognised, not dropped (so they are NOT archived as unmapped-failed), matching Swift.
+ * channel arrays, matching Swift. They store no rows, so [rejectedHistoricalRecords] still archives them.
  * v26 (raw PPG) is decoded for HR on its own offload path, so it returns null here (skipped), as does any
  * other unmapped version — matching the Swift raw-region treatment.
  */
@@ -366,8 +366,7 @@ private fun decodeWhoop5Historical(frame: ByteArray): Map<String, Any?>? {
 /**
  * WHOOP 5.0/MG type-47 **version-20 / version-21** decode (issue #344) — the bulk multi-channel sensor
  * stream the strap serves alongside the v18 per-second summary. These are large records (v20 = 2140 B,
- * v21 = 1244 B) that earlier Android builds fell back to "unmapped layout" on and archived raw; Swift
- * already decodes them ([Interpreter.decodeWhoop5HistoricalV2021]). This is the byte-for-byte Android twin.
+ * v21 = 1244 B). Byte-for-byte Android twin of Swift `decodeWhoop5HistoricalV2021` (Interpreter.swift).
  *
  * Both versions reuse the v18 header: layout version @9, a marker @10 (0x81 on v20, 0x80 on v21), the
  * monotonic u32 record index @11, the u32 unix second @15. Bodies are blocks of fixed-length sample
@@ -378,8 +377,8 @@ private fun decodeWhoop5Historical(frame: ByteArray): Map<String, Any?>? {
  *     @0x2f/0xf7/0x1d5/0x29d/0x37b/0x443/0x521/0x5e9/0x6c7/0x78f.
  *
  * Channels are raw sample arrays with NO invented scale or unit (an optical waveform has no absolute
- * unit); [extractHistoricalStreams] reads none of them, so a v20/v21 record stores no biometric rows —
- * the win is simply recognising the record so it is not counted as a failed/unmapped layout.
+ * unit); [extractHistoricalStreams] reads none of them, so a v20/v21 record stores no biometric rows and
+ * its raw frame is still archived by [rejectedHistoricalRecords] before the trim is acked.
  */
 private fun decodeWhoop5HistoricalV2021(frame: ByteArray, version: Int): Map<String, Any?> {
     val out = LinkedHashMap<String, Any?>()
@@ -469,9 +468,6 @@ private fun decodeWhoop5HistoricalV26(frame: ByteArray): V26Record? {
  *     already skips it. On WHOOP 5/MG the inner type byte is at frame[8].
  *   - WHOOP 5/MG v26 (raw PPG) records — deliberately unstored (see [decodeWhoop5Historical]), known
  *     and skipped by design, not lost.
- *   - WHOOP 5/MG v20/v21 (bulk sensor stream) records — now decoded to raw channels (non-null), so the
- *     `decodeHistorical == null` test below already excludes them. They store no biometric rows but are
- *     recognised, not lost.
  *   - Non-record frames (METADATA, EVENT, etc.) — not type-47, so never returned.
  *
  * The Backfiller archives these raw bytes BEFORE acking the trim, so a user on an unmapped firmware
@@ -491,6 +487,10 @@ fun rejectedHistoricalRecords(
         if (t != PacketType.HISTORICAL_DATA.rawValue) return@filter false // type-50 console / metadata / etc.
         // WHOOP 5/MG v26 = raw PPG block, deliberately not stored — known-skipped, not lost data.
         if (family == DeviceFamily.WHOOP5 && frame.histU8(9) == 26) return@filter false
+        // WHOOP 5/MG v20/v21 decode to raw channels only — no HR, no gravity, nothing stored — so the raw
+        // frame is still the user's only copy once the trim is acked. Always archive it, as Swift does
+        // (its filter rejects any record with neither heart_rate nor gravity_x).
+        if (family == DeviceFamily.WHOOP5 && frame.histU8(9).let { it == 20 || it == 21 }) return@filter true
         // A type-47 record that [decodeHistorical] cannot turn into usable biometrics — CRC failure or
         // an unmapped layout the v24-fallback plausibility gate rejected. This is precisely what
         // [extractHistoricalStreams] drops (`decodeHistorical(...) ?: continue`), so the rejected set

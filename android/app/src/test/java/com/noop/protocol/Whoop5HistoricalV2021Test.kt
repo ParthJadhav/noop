@@ -8,8 +8,8 @@ import org.junit.Test
 /**
  * WHOOP 5.0 ("puffin") HISTORICAL_DATA (type 47) **version 20 / 21** decode (Android twin of the macOS
  * `Whoop5HistoricalV2021Tests`) — the bulk multi-channel sensor stream the strap serves alongside the
- * v18 per-second summary (issue #344). Earlier Android builds fell back to "unmapped layout" and archived
- * these raw; they now decode to their raw channel arrays so they are recognised, not counted as failed.
+ * v18 per-second summary (issue #344). They decode to raw channel arrays; nothing is stored from them, so
+ * the raw frames are still archived.
  *
  * Both versions reuse the v18 header (layout version @9, marker @10, record index u32 @11, unix u32 @15).
  * v21 (1244 B) carries three 100-sample i16 channels at @28/@228/@428; v20 (2140 B) carries five blocks of
@@ -63,10 +63,7 @@ class Whoop5HistoricalV2021Test {
             for (i in 0 until 100) putI16(f, 228 + i * 2, 700 + (i % 5))
             for (i in 0 until 100) putI16(f, 428 + i * 2, 3600 + (i % 3))
         }
-        val p = decodeHistorical(frame, DeviceFamily.WHOOP5)
-        assertNull("v21 record must be recognised, not archived as failed",
-            rejectedHistoricalRecords(listOf(frame), DeviceFamily.WHOOP5).firstOrNull())
-        p!!
+        val p = decodeHistorical(frame, DeviceFamily.WHOOP5)!!
         assertEquals(21, p["hist_version"])
         assertEquals(0x80, p["layout_marker"])
         assertEquals(idx.toInt(), p["record_index"])
@@ -121,13 +118,14 @@ class Whoop5HistoricalV2021Test {
     }
 
     @Test
-    fun v20V21RecordsAreNotArchivedAsFailed() {
-        // The #344 parity point: before the port these decoded to null and were archived as unmapped-failed.
+    fun v20V21RecordsStoreNothingSoAreStillArchived() {
+        // They decode to raw channels only: no rows are stored, so the raw frames must still reach the
+        // archive before the trim is acked (the strap frees acked history). Same outcome as Swift, whose
+        // rejectedHistoricalRecords rejects any record with neither heart_rate nor gravity_x.
         val v21 = makeFrame(1244, 21) { f -> putU32(f, 15, 1781556371L) }
         val v20 = makeFrame(2140, 20) { f -> putU32(f, 15, 1781556372L) }
-        assertTrue(rejectedHistoricalRecords(listOf(v21, v20), DeviceFamily.WHOOP5).isEmpty())
-        // ...and they still contribute no biometric rows (raw channels only).
         val st = extractHistoricalStreams(listOf(v21, v20), 0, 0, DeviceFamily.WHOOP5)
-        assertTrue(st.hr.isEmpty())
+        assertTrue(st.hr.isEmpty() && st.gravity.isEmpty() && st.sleepState.isEmpty())
+        assertEquals(2, rejectedHistoricalRecords(listOf(v21, v20), DeviceFamily.WHOOP5).size)
     }
 }

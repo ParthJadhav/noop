@@ -59,6 +59,8 @@ final class Whoop5HistoricalV2021Tests: XCTestCase {
         let p = parseFrame(frame, family: .whoop5)
         XCTAssertTrue(p.ok); XCTAssertEqual(p.typeName, "HISTORICAL_DATA"); XCTAssertEqual(p.crcOK, true)
         XCTAssertEqual(p.parsed["hist_version"]?.intValue, 21)
+        // No HR/gravity is stored from it, so the raw frame must still be archived before the trim ack.
+        XCTAssertEqual(rejectedHistoricalRecords([frame], family: .whoop5).count, 1)
         XCTAssertEqual(p.parsed["layout_marker"]?.intValue, 0x80)
         XCTAssertEqual(p.parsed["record_index"]?.intValue, Int(idx))
         XCTAssertEqual(p.parsed["unix"]?.intValue, Int(unix))
@@ -89,6 +91,7 @@ final class Whoop5HistoricalV2021Tests: XCTestCase {
         let p = parseFrame(frame, family: .whoop5)
         XCTAssertTrue(p.ok); XCTAssertEqual(p.crcOK, true)
         XCTAssertEqual(p.parsed["hist_version"]?.intValue, 20)
+        XCTAssertEqual(rejectedHistoricalRecords([frame], family: .whoop5).count, 1)
         XCTAssertEqual(p.parsed["layout_marker"]?.intValue, 0x81)
         XCTAssertEqual(p.parsed["record_index"]?.intValue, Int(idx))
         XCTAssertEqual(p.parsed["unix"]?.intValue, Int(unix))
