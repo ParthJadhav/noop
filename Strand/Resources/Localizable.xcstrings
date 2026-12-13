@@ -26983,40 +26983,6 @@
         }
       }
     },
-    "Collapsed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eingeklappt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Contraído"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compresso"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已折叠"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已收合"
-          }
-        }
-      }
-    },
     "Collect a few logged intervention days before reading the effect. Baseline and imported metrics stay in place.": {
       "localizations": {
         "de": {
@@ -33746,74 +33712,6 @@
         }
       }
     },
-    "Double tap to collapse": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zum Einklappen doppeltippen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toca dos veces para contraer"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tocca due volte per comprimere"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "双击以折叠"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "雙擊以收合"
-          }
-        }
-      }
-    },
-    "Double tap to expand": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zum Ausklappen doppeltippen"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toca dos veces para expandir"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tocca due volte per espandere"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "双击以展开"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "雙擊以展開"
-          }
-        }
-      }
-    },
     "Double-tap": {
       "localizations": {
         "de": {
@@ -37330,40 +37228,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "展開以查看完整解讀"
-          }
-        }
-      }
-    },
-    "Expanded": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ausgeklappt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Expandido"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Espanso"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已展开"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已展開"
           }
         }
       }
@@ -51678,36 +51542,36 @@
         }
       }
     },
-    "Live heart rate is instant. Recovery, strain and sleep sharpen as NOOP learns your baseline over your first nights of wear. Want your history now? Import your WHOOP export in Data Sources and it backfills in about a minute.": {
+    "Live heart rate is instant; recovery, strain and sleep sharpen over your first nights of wear. For your history now, import your WHOOP export in Data Sources.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Live-Herzfrequenz gibt es sofort. Erholung, Belastung und Schlaf werden genauer, während NOOP über deine ersten Nächte deine Basislinie lernt. Willst du deinen Verlauf sofort? Importiere deinen WHOOP-Export unter „Datenquellen“, und er füllt sich in etwa einer Minute rückwirkend."
+            "value": "Live-Herzfrequenz gibt es sofort; Erholung, Belastung und Schlaf werden über deine ersten Nächte genauer. Für deinen Verlauf sofort importiere deinen WHOOP-Export unter „Datenquellen“."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La frecuencia cardíaca en vivo es instantánea. La recuperación, el esfuerzo y el sueño se afinan a medida que NOOP aprende tu línea base durante tus primeras noches de uso. ¿Quieres tu historial ya? Importa tu exportación de WHOOP en Fuentes de datos y se rellena en un minuto aproximadamente."
+            "value": "La frecuencia cardíaca en vivo es instantánea; la recuperación, el esfuerzo y el sueño se afinan durante tus primeras noches de uso. Para tener tu historial ya, importa tu exportación de WHOOP en Fuentes de datos."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La frequenza cardiaca in diretta è immediata. Recupero, carico e sonno si affinano man mano che NOOP impara la tua linea di base nelle prime notti in cui la indossi. Vuoi subito la tua cronologia? Importa la tua esportazione WHOOP in Sorgenti dati e viene recuperata in circa un minuto."
+            "value": "La frequenza cardiaca in diretta è immediata; recupero, carico e sonno si affinano nelle prime notti in cui la indossi. Per avere subito la tua cronologia, importa la tua esportazione WHOOP in Sorgenti dati."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "实时心率是即时的。恢复、强度和睡眠会随着 NOOP 在你最初几晚的佩戴中学习基线而越来越准。想现在就看到历史？在数据来源中导入你的 WHOOP 导出文件，大约一分钟即可回填。"
+            "value": "实时心率是即时的；恢复、强度和睡眠会在你最初几晚的佩戴中越来越准。想现在就看到历史，请在数据来源中导入你的 WHOOP 导出文件。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "即時心率是即刻的。恢復、強度和睡眠會隨著 NOOP 在你最初幾晚的佩戴中學習你的基線而越來越準。想現在就看到歷史？在「資料來源」中匯入你的 WHOOP 匯出檔案，大約一分鐘就能回填。"
+            "value": "即時心率是即刻的；恢復、強度和睡眠會在你最初幾晚的佩戴中越來越準。想現在就看到歷史，請在「資料來源」中匯入你的 WHOOP 匯出檔案。"
           }
         }
       }
@@ -57249,36 +57113,36 @@
         }
       }
     },
-    "NOOP is a personal, open project: not the WHOOP app, and not affiliated with WHOOP. It reads a strap you own, on your own device. Treat it as a capable work-in-progress rather than a finished product.": {
+    "NOOP is a personal, open project, not the WHOOP app and not affiliated with WHOOP. Treat it as a capable work-in-progress.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "NOOP ist ein persönliches, offenes Projekt: nicht die WHOOP-App und nicht mit WHOOP verbunden. Es liest einen Strap, der dir gehört, auf deinem eigenen Gerät. Betrachte es als fähiges Work-in-Progress, nicht als fertiges Produkt."
+            "value": "NOOP ist ein persönliches, offenes Projekt, nicht die WHOOP-App und nicht mit WHOOP verbunden. Betrachte es als fähiges Work-in-Progress."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "NOOP es un proyecto personal y abierto: no es la app de WHOOP ni está afiliado a WHOOP. Lee una pulsera que es tuya, en tu propio dispositivo. Trátalo como un trabajo en progreso capaz, más que como un producto terminado."
+            "value": "NOOP es un proyecto personal y abierto, no es la app de WHOOP ni está afiliado a WHOOP. Trátalo como un trabajo en progreso capaz."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "NOOP è un progetto personale e aperto: non è l'app WHOOP e non è affiliato a WHOOP. Legge una fascia di tua proprietà, sul tuo dispositivo. Consideralo un lavoro in corso capace, più che un prodotto finito."
+            "value": "NOOP è un progetto personale e aperto, non è l'app WHOOP e non è affiliato a WHOOP. Consideralo un lavoro in corso capace."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "NOOP 是一个个人开源项目：不是 WHOOP 应用，也与 WHOOP 无关。它在你自己的设备上读取你拥有的手环。请把它当作一个能干的进行中项目，而非成品。"
+            "value": "NOOP 是一个个人开源项目，不是 WHOOP 应用，也与 WHOOP 无关。请把它当作一个能干的进行中项目。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "NOOP 是一個個人開放專案：它不是 WHOOP App，也與 WHOOP 沒有任何關聯。它在你自己的裝置上讀取你擁有的手環。請把它當作一個有實力但仍在進行中的作品，而非成品。"
+            "value": "NOOP 是一個個人開放專案，不是 WHOOP App，也與 WHOOP 沒有任何關聯。請把它當作一個有實力但仍在進行中的作品。"
           }
         }
       }
@@ -59748,36 +59612,36 @@
         }
       }
     },
-    "No account, no cloud, no sync. NOOP talks only to your strap and keeps everything local. Your data is yours alone.": {
+    "No account, no cloud, no sync. NOOP talks only to your strap and keeps everything local.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein Konto, keine Cloud, kein Sync. NOOP spricht nur mit deinem Strap und behält alles lokal. Deine Daten gehören dir allein."
+            "value": "Kein Konto, keine Cloud, kein Sync. NOOP spricht nur mit deinem Strap und behält alles lokal."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sin cuenta, sin nube, sin sincronización. NOOP solo se comunica con tu pulsera y mantiene todo en local. Tus datos son solo tuyos."
+            "value": "Sin cuenta, sin nube, sin sincronización. NOOP solo se comunica con tu pulsera y mantiene todo en local."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nessun account, nessun cloud, nessuna sincronizzazione. NOOP parla solo con la tua fascia e tiene tutto in locale. I tuoi dati sono solo tuoi."
+            "value": "Nessun account, nessun cloud, nessuna sincronizzazione. NOOP parla solo con la tua fascia e tiene tutto in locale."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有账号，没有云端，没有同步。NOOP 只与你的手环通信，一切都留在本地。你的数据只属于你。"
+            "value": "没有账号，没有云端，没有同步。NOOP 只与你的手环通信，一切都留在本地。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "沒有帳號、沒有雲端、沒有同步。NOOP 只與你的手環通信，一切都留在本機。你的資料只屬於你。"
+            "value": "沒有帳號、沒有雲端、沒有同步。NOOP 只與你的手環通信，一切都留在本機。"
           }
         }
       }
@@ -73374,36 +73238,36 @@
         }
       }
     },
-    "Recovery, Test Centre, experimental probes, and backup. Tucked away to keep the everyday screen tidy.": {
+    "Recovery, Test Centre, experimental probes, and backup.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erholung, Testzentrum, experimentelle Sonden und Sicherung. Verstaut, damit der Alltags-Bildschirm aufgeräumt bleibt."
+            "value": "Erholung, Testzentrum, experimentelle Sonden und Sicherung."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recuperación, Test Centre, pruebas experimentales y respaldo. Guardado aparte para mantener ordenada la pantalla de uso diario."
+            "value": "Recuperación, Test Centre, pruebas experimentales y respaldo."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recupero, Centro test, sonde sperimentali e backup. Messi da parte per mantenere ordinata la schermata di tutti i giorni."
+            "value": "Recupero, Centro test, sonde sperimentali e backup."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "恢复、测试中心、实验性探测和备份。收纳于此，让日常界面保持整洁。"
+            "value": "恢复、测试中心、实验性探测和备份。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "恢復、測試中心、實驗性探測和備份。收納於此，讓日常畫面保持整潔。"
+            "value": "恢復、測試中心、實驗性探測和備份。"
           }
         }
       }
@@ -81013,40 +80877,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "顯示 Apple 健康權限面板"
-          }
-        }
-      }
-    },
-    "Shows the advanced settings sections": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zeigt die erweiterten Einstellungsbereiche"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Muestra las secciones de ajustes avanzados"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mostra le sezioni delle impostazioni avanzate"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "显示高级设置的各部分"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "顯示進階設定的各部分"
           }
         }
       }
@@ -95420,36 +95250,36 @@
         }
       }
     },
-    "WHOOP 4.0 is tested and works end to end. WHOOP 5.0/MG is newer: live heart rate works today, but deeper metrics (recovery, strain, sleep) for 5/MG are still being figured out. NOOP always tells you what's live versus still building.": {
+    "WHOOP 4.0 is tested and works end to end. On WHOOP 5.0/MG, live heart rate works and deeper metrics are still being figured out.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "WHOOP 4.0 ist getestet und funktioniert durchgehend. WHOOP 5.0/MG ist neuer: Live-Herzfrequenz funktioniert heute, aber tiefere Metriken (Erholung, Belastung, Schlaf) für 5/MG werden noch entschlüsselt. NOOP sagt dir immer, was live ist und was noch im Aufbau."
+            "value": "WHOOP 4.0 ist getestet und funktioniert durchgehend. Bei WHOOP 5.0/MG funktioniert die Live-Herzfrequenz, tiefere Metriken werden noch entschlüsselt."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "WHOOP 4.0 está probado y funciona de principio a fin. WHOOP 5.0/MG es más nuevo: la frecuencia cardíaca en vivo funciona hoy, pero las métricas más profundas (recuperación, esfuerzo, sueño) para 5/MG aún se están resolviendo. NOOP siempre te dice qué está activo y qué sigue en construcción."
+            "value": "WHOOP 4.0 está probado y funciona de principio a fin. En WHOOP 5.0/MG, la frecuencia cardíaca en vivo funciona y las métricas más profundas aún se están resolviendo."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "WHOOP 4.0 è testato e funziona da cima a fondo. WHOOP 5.0/MG è più recente: la frequenza cardiaca dal vivo funziona già, ma le metriche più profonde (recupero, carico, sonno) per 5/MG sono ancora in fase di studio. NOOP ti dice sempre cosa è attivo e cosa è ancora in costruzione."
+            "value": "WHOOP 4.0 è testato e funziona da cima a fondo. Su WHOOP 5.0/MG la frequenza cardiaca dal vivo funziona e le metriche più profonde sono ancora in fase di studio."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "WHOOP 4.0 已经过测试，端到端可用。WHOOP 5.0/MG 较新：实时心率现已可用，但 5/MG 的深层指标（恢复、强度、睡眠）仍在研究中。NOOP 始终会告诉你哪些已可用、哪些仍在开发。"
+            "value": "WHOOP 4.0 已经过测试，端到端可用。在 WHOOP 5.0/MG 上，实时心率可用，深层指标仍在研究中。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "WHOOP 4.0 已通過測試，可完整運作。WHOOP 5.0/MG 較新：即時心率現在可用，但 5/MG 的深層指標（恢復、強度、睡眠）仍在破解中。NOOP 永遠會告訴你哪些已可用、哪些還在建置。"
+            "value": "WHOOP 4.0 已通過測試，可完整運作。在 WHOOP 5.0/MG 上，即時心率可用，深層指標仍在破解中。"
           }
         }
       }
