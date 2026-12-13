@@ -74,7 +74,7 @@ private struct RhythmDisclaimerNote: View {
                     .font(StrandFont.subhead)
                     .foregroundStyle(StrandPalette.textTertiary)
                     .accessibilityHidden(true)
-                Text("Experimental wellness visualization: not a diagnosis, not an ECG, and not a medical device. It cannot detect any heart condition. Beat-to-beat variation has many ordinary, benign causes. If you feel unwell or are worried, contact a qualified professional; in an emergency, your local emergency service. Everything is computed on your device.")
+                Text("Experimental wellness visualization: not a diagnosis, not an ECG, not a medical device, and it cannot detect any heart condition. If you feel unwell or are worried, contact a qualified professional; in an emergency, your local emergency service.")
                     .font(StrandFont.footnote)
                     .foregroundStyle(StrandPalette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -100,7 +100,7 @@ struct RhythmConsentGate: View {
 
     var body: some View {
         ZStack {
-            StrandPalette.surfaceBase.ignoresSafeArea()
+            SkinBackdrop()
 
             VStack(spacing: 0) {
                 VStack(spacing: 6) {
@@ -131,7 +131,7 @@ struct RhythmConsentGate: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        Text("This is a wellness visualization, not a screening test. It does not tell you to see a clinician and it names no condition. This is not legal or medical advice.")
+                        Text("This is a wellness visualization, not a screening test, and it names no condition. This is not legal or medical advice.")
                             .font(StrandFont.footnote)
                             .foregroundStyle(StrandPalette.textTertiary)
                             .padding(.top, 2)
@@ -308,9 +308,6 @@ struct RhythmView: View {
             // methodology card). The LazyVStack path builds the off-screen cards — including the scatter
             // plot's point set — on demand; byte-identical layout.
             lazy: true,
-            // Liquid finish: the day-of-sky backdrop, so the visualization sits in the same liquid
-            // atmosphere as Today. The calm Rest-blue world of the cards stays unchanged over it.
-            topBackground: liquidScaffoldSky(),
             trailing: { closeButton }
         ) {
             SourceBadge("Experimental", tint: StrandPalette.restColor)
@@ -474,7 +471,7 @@ struct RhythmView: View {
         StrandCard {
             VStack(alignment: .leading, spacing: 8) {
                 Text("How this is measured").strandOverline()
-                Text("During quiet, still, resting windows, NOOP looks at the timing between your heartbeats (R-R intervals) and draws their Poincaré scatter. From the cloud it computes its short and long axes (SD1, SD2) and a few plain regularity numbers. Movement and noisy windows are skipped, not shown. These are transparent, published descriptive statistics: a picture of your timing, never a clinical measurement.")
+                Text("In quiet, still moments NOOP plots the timing between your heartbeats (R-R intervals) as a Poincaré scatter and computes a few regularity numbers. They are descriptive statistics, never a clinical measurement.")
                     .font(StrandFont.footnote)
                     .foregroundStyle(StrandPalette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)

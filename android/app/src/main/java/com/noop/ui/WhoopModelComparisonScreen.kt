@@ -22,7 +22,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -99,7 +98,7 @@ private val CAPABILITIES: List<CapabilityRow> = listOf(
 @Composable
 fun WhoopModelComparisonScreen(onClose: () -> Unit) {
     val scroll = rememberScrollState()
-    Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+    SkinSurface {
         Column(modifier = Modifier.fillMaxSize()) {
             Header(onClose)
             Hairline()
@@ -127,9 +126,8 @@ private fun IntroCard() {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Both straps are supported", style = NoopType.headline, color = Palette.textPrimary)
             Text(
-                "NOOP pairs with the WHOOP 4.0 and the WHOOP 5.0/MG. They share most of what matters (live " +
-                    "heart rate, your scores, buzzing the strap), but a few firmware features differ. Here's " +
-                    "what each can do, and why.",
+                "NOOP pairs with the WHOOP 4.0 and the WHOOP 5.0/MG. A few firmware features differ, so " +
+                    "here's what each can do.",
                 style = NoopType.subhead,
                 color = Palette.textSecondary,
             )
@@ -193,10 +191,9 @@ private fun ReassuranceCard() {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("On a WHOOP 4.0?", style = NoopType.headline, color = Palette.textPrimary)
             Text(
-                "You're not missing the broadcast feature. To share your heart rate with a gym machine, " +
-                    "Zwift, Peloton or a Garmin, open Data Sources and turn on \"Broadcast heart rate\": " +
-                    "your phone becomes a standard Bluetooth HR sensor using your strap's live reading. The " +
-                    "firmware-only flag a 5/MG has just does the same job from the strap instead of the phone.",
+                "To share your heart rate with a gym machine, Zwift, Peloton or a Garmin, open Data Sources " +
+                    "and turn on \"Broadcast heart rate\". It does the same job as the 5/MG firmware flag, from " +
+                    "your phone.",
                 style = NoopType.subhead,
                 color = Palette.textSecondary,
             )

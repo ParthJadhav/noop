@@ -197,8 +197,8 @@ fun LabBookScreen(vm: AppViewModel) {
                     }
                 }
                 Text(
-                    "It's a notebook, not a lab. NOOP lines up the numbers you enter. It doesn't test, " +
-                        "read, or judge them. Not medical advice.",
+                    "A notebook, not a lab: NOOP lines up the numbers you enter and doesn't judge them. Not " +
+                        "medical advice.",
                     style = NoopType.subhead,
                     color = Palette.textSecondary,
                 )
@@ -226,10 +226,8 @@ fun LabBookScreen(vm: AppViewModel) {
                     Text("Import readings", style = NoopType.headline, color = Palette.textPrimary, modifier = Modifier.weight(1f))
                 }
                 Text(
-                    "Bring in a markers CSV (date, marker, value, unit). Names that match the catalog " +
-                        "fold onto your existing markers; anything else comes in as a custom marker. " +
-                        "Rows that can't be read are skipped and counted, never guessed. Everything " +
-                        "you import stays on this phone.",
+                    "Bring in a markers CSV (date, marker, value, unit). Unreadable rows are skipped, never " +
+                        "guessed, and everything stays on this phone.",
                     style = NoopType.subhead,
                     color = Palette.textSecondary,
                 )
@@ -287,10 +285,9 @@ fun LabBookScreen(vm: AppViewModel) {
         item {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                "Lab Book is a private notebook, not a medical service. NOOP stores and lines up the numbers " +
-                    "you enter. It doesn't test, read, diagnose, or advise. Your records never leave this phone; " +
-                    "there's no account or cloud, so it isn't \"HIPAA-covered.\" Always rely on your doctor or " +
-                    "pharmacist to interpret results.",
+                "Lab Book is a private notebook, not a medical service, and it isn't \"HIPAA-covered\": your " +
+                    "records simply never leave this phone. Rely on your doctor or pharmacist to interpret " +
+                    "results.",
                 style = NoopType.footnote,
                 color = Palette.textTertiary,
             )
@@ -521,8 +518,8 @@ private fun CorrelationResult(
                 }
                 Text(insightSentence(markerName, signal.title, r), style = NoopType.subhead, color = Palette.textSecondary)
                 Text(
-                    "$n readings used · ${strengthWord(r)} ${directionWord(r)} association. This is your own data " +
-                        "sitting side by side. It's not a medical finding, and it shows association, not cause.",
+                    "$n readings used · ${strengthWord(r)} ${directionWord(r)} association. Not a medical " +
+                        "finding: it shows association, not cause.",
                     style = NoopType.footnote,
                     color = Palette.textTertiary,
                 )
@@ -608,7 +605,7 @@ private fun LabBookDisclaimerSheet(onDismiss: () -> Unit) {
             DisclaimerBullet("NOOP stores and lines up the numbers you enter yourself. It does not test you, read your results, give medical advice, or diagnose anything.")
             DisclaimerBullet("Anything you see here (including any side-by-side trend) is your own information shown back to you. It's an association, never a cause, and never a medical finding.")
             DisclaimerBullet("NOOP never decides whether a value is \"normal,\" \"high,\" or \"low.\" Any reference range shown is exactly what you typed from your own report.")
-            DisclaimerBullet("Your records never leave this phone. There's no account, no cloud, no NOOP server. Because NOOP is an independent app you run yourself (not a healthcare provider), it isn't \"HIPAA-covered,\" and that protection doesn't apply here; the safety comes from the data being local-only and yours.")
+            DisclaimerBullet("Your records never leave this phone: no account, no cloud, no NOOP server. NOOP isn't a healthcare provider, so it isn't \"HIPAA-covered\"; the safety comes from your data staying local.")
             DisclaimerBullet("Always rely on your doctor, pharmacist, or a qualified professional to interpret results and make decisions. If a number worries you, talk to them, not to an app.")
             PrimaryActionButton("Got it", Icons.Filled.Check, onClick = onDismiss)
         }

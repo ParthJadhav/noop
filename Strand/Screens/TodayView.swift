@@ -197,10 +197,6 @@ struct TodayView: View {
     // Imperial/Metric display preference (D#103). Only the Weight tile carries a convertible unit here.
     @AppStorage(UnitPrefs.systemKey) private var unitSystemRaw = UnitSystem.metric.rawValue
     private var unitSystem: UnitSystem { UnitSystem(rawValue: unitSystemRaw) ?? .metric }
-    // Day-cycle scene backdrop (#698). Default ON. When the user turns it off in Settings → Appearance,
-    // Today drops the SceneScreenBackground and falls back to the plain dark surfaceBase canvas. The
-    // cards already sit on an opaque canvas, so readability is unchanged either way.
-    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = true
     // Effort display scale (#268), drives the Effort tile's value + caption. Display-only.
     @AppStorage(UnitPrefs.effortScaleKey) private var effortScaleRaw = EffortScale.hundred.rawValue
     private var effortScale: EffortScale { UnitPrefs.resolveEffortScale(effortScaleRaw) }
@@ -1135,7 +1131,7 @@ struct TodayView: View {
     private var settingsSheet: some View {
         NavigationStack {
             SettingsView()
-                .background(StrandPalette.surfaceBase.ignoresSafeArea())
+                .background(SkinBackdrop())
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -1178,31 +1174,13 @@ struct TodayView: View {
                             : "Updates")
     }
 
-    /// The local hour driving the day-cycle scene. DEBUG promo harness: a pinned `--demo-hour` frame
-    /// overrides it; otherwise (and always in Release) the live clock hour. Byte-identical in Release.
-    private var demoSceneHour: Int {
-        #if DEBUG
-        return DemoDayHarness.hour ?? Calendar.current.component(.hour, from: Date())
-        #else
-        return Calendar.current.component(.hour, from: Date())
-        #endif
-    }
-
     var body: some View {
         ScreenScaffold(title: scaffoldTitle, onRefresh: { await repo.refresh() },
                        // PERF (scroll): lazy column so the scaffold materialises Today's content on demand.
                        // Today supplies its own inner eager VStack (below), so the staggered section reveal is
                        // unchanged, this only defers building the single inner stack until it scrolls in.
                        // Byte-identical layout (LazyVStack == eager VStack alignment/spacing/header).
-                       lazy: true,
-                       // PERF (scroll stutter): the day-cycle scene is a static masked Image. CoreAnimation
-                       // already caches it as a stable image layer, so it does NOT re-rasterize on body
-                       // re-evals or scroll. NO .drawingGroup(), wrapping this 600pt masked image in a
-                       // second offscreen pass DOUBLED its cost and re-rasterised it on every TodayView
-                       // body re-eval (the masked image is itself one offscreen pass). That was a v7.0.2
-                       // lag regression; removing the flatten restores native layer caching.
-                       topBackground: showDayCycleBackground
-                           ? AnyView(SceneScreenBackground(hour: demoSceneHour)) : nil) {
+                       lazy: true) {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionGap) {
                 #if os(iOS)
                 // Compact top bar: profile/settings (left) · ‹ Today › day-nav (centre, bold) · strap
@@ -1231,7 +1209,7 @@ struct TodayView: View {
                     if !scoresBuildingDismissed {
                         DataPendingNote(
                             title: "Live now. Your scores are building.",
-                            message: "Your live heart rate is working from the strap, and charge, effort and rest build from it over your next few nights of wear, sharpening as it learns your baseline. Want your full history instantly? Import your WHOOP export in Data Sources and it backfills in about a minute."
+                            message: "Charge, effort and rest build over your next few nights of wear. For your full history now, import your WHOOP export in Data Sources."
                         )
                         // A small × dismisses the card INTO the Updates inbox (restorable from there).
                         .overlay(alignment: .topTrailing) {
@@ -1266,7 +1244,7 @@ struct TodayView: View {
                     // crisp, the card does the contrast work, not a muted scene (2026-06-23).
                     .background(
                         RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous)
-                            .fill(StrandPalette.surfaceBase.opacity(0.72))
+                            .fill(SkinGlass.fill)
                     )
                     .staggeredAppear(index: 0)
                 #else
@@ -1275,7 +1253,7 @@ struct TodayView: View {
                     .frame(maxWidth: .infinity)
                     .background(
                         RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous)
-                            .fill(StrandPalette.surfaceBase.opacity(0.72))
+                            .fill(SkinGlass.fill)
                     )
                     .staggeredAppear(index: 0)
                 #endif
@@ -1476,7 +1454,7 @@ struct TodayView: View {
                     Text("New here?")
                         .font(StrandFont.headline)
                         .foregroundStyle(StrandPalette.textPrimary)
-                    Text("See how Charge, Effort and Rest are calculated, and how they differ from WHOOP.")
+                    Text("See how Charge, Effort and Rest are calculated.")
                         .font(StrandFont.subhead)
                         .foregroundStyle(StrandPalette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1498,7 +1476,7 @@ struct TodayView: View {
                         dismissTodayCard(
                             id: "newHere",
                             title: String(localized: "New here?"),
-                            message: String(localized: "How Charge, Effort and Rest are calculated, and how they differ from WHOOP.")
+                            message: String(localized: "How Charge, Effort and Rest are calculated.")
                         )
                     }
                 } label: {
@@ -1833,7 +1811,7 @@ struct TodayView: View {
                 .padding(NoopMetrics.screenPadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(StrandPalette.surfaceBase.ignoresSafeArea())
+            .background(SkinBackdrop())
             .navigationTitle("What shaped your Charge")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -2202,7 +2180,7 @@ struct TodayView: View {
             destination()
         } label: {
             HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(tint.opacity(0.14))
                     .frame(width: 34, height: 34)
                     .overlay(Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(tint))
@@ -2794,7 +2772,7 @@ struct TodayView: View {
     /// own overlay, a past day isn't annotated).
     private var effortZeroNote: String? {
         guard selectedDayOffset == 0, let s = effortStrain(displayDay), s < 1.0 else { return nil }
-        return String(localized: "No cardio load yet. Effort builds once your heart rate climbs into your effort zone (around 50% of your heart-rate reserve). A calm day honestly reads near zero.")
+        return String(localized: "No cardio load yet. Effort builds once your heart rate climbs to around 50% of your heart-rate reserve.")
     }
 
     /// Strain value to feed the Effort gauge, on the SELECTED display scale (#313). The effective
@@ -4356,7 +4334,7 @@ private struct RecordingStatusLight: View {
         switch state {
         case .recording:           return StrandPalette.statusPositive
         case .lastSynced:          return StrandPalette.statusWarning
-        case .notRecording:        return Color(red: 0.98, green: 0.27, blue: 0.23)
+        case .notRecording:        return StrandPalette.statusCritical
         case .historyExperimental: return StrandPalette.accent
         }
     }

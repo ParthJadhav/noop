@@ -2,7 +2,6 @@ package com.noop.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +36,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -45,7 +43,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -89,11 +86,6 @@ import kotlin.math.sqrt
 fun StressScreen(vm: AppViewModel, onBreathe: () -> Unit = {}) {
     val days by vm.recentDays.collectAsStateWithLifecycle()
 
-    // #698: the liquid day-of-sky backdrop is gated on the same "Day-cycle background" setting as Today,
-    // so turning it off falls back to the flat theme canvas on every liquid screen alike.
-    val context = LocalContext.current
-    val showDayCycleBackground = remember { NoopPrefs.showDayCycleBackground(context) }
-
     // Stored daily "stress" values (0–3), keyed by day. Loaded once per device; the
     // metricSeries store is the Android analogue of the macOS `repo.series(key:source:)`.
     // We pull a wide range so the whole history is covered.
@@ -132,12 +124,6 @@ fun StressScreen(vm: AppViewModel, onBreathe: () -> Unit = {}) {
     LazyScreenScaffold(
         title = "Stress",
         subtitle = "Autonomic load from HRV and resting heart rate",
-        // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the time-of-day liquid sky settles
-        // into the theme canvas behind the header + hero vessel, full-bleed (full-width, up behind the
-        // status bar via the scaffold's topBackground plumbing), and the cards float OVER it on the flat
-        // surface below. The Android equivalent of the iOS `ScreenScaffold(topBackground: liquidScaffoldSky())`.
-        // Gated on the "Day-cycle background" setting like Today; off passes null (the flat-canvas path).
-        topBackground = if (showDayCycleBackground) { { LiquidScreenSky() } } else null,
     ) {
         when {
             model != null -> StressContent(model, daytime, stressIndex, freqHrv, onBreathe)
@@ -198,10 +184,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.StressContent(
     freqHrv: HrvFreqDomain.Bands?,
     onBreathe: () -> Unit,
 ) {
-    // 1 · HERO — the count-up PipBar + band + one plain-English line, all in one card
-    //     (the needle/semicircle gauge is gone, matching the iOS redesign: a big WHITE
-    //     CountUpText value with "of 3" + the band word beside it, over a band-tinted
-    //     PipBar on the 0…3 scale. Flat, crisp, no needle, no gauge, no glow, no scenic).
+    // 1 · HERO — the count-up PipBar + band + one plain-English line, all in one card (the needle/semicircle gauge
+    // is gone, matching the iOS redesign: a big WHITE CountUpText value with "of 3" + the band word beside it,
+    // over a band-tinted PipBar on the 0…3 scale.
     item { StressHeroCard(model, modifier = Modifier.staggeredAppear(0)) }
 
     // 1b · ADVANCED HRV readouts (additive, on-demand). A separate, clearly-labelled card shown
@@ -236,22 +221,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.StressContent(
 }
 
 // MARK: - Liquid hero tokens (the liquid restyle)
-//
-// The hero card the stress vessel floats on, ported from the iOS liquid heroCard. `LIQUID_HERO_FILL` is a
-// translucent near-black (mock rgba(13,14,20,.80)) so it floats over the day-of-sky; the vessel + white
-// count-up number read crisp on it. Radius 26 + a white@0.11 hairline give the frosted-glass edge. Same
-// numbers as the Today pilot's hero card.
-private val LIQUID_HERO_FILL: Color = Color(red = 13f / 255f, green = 14f / 255f, blue = 20f / 255f, alpha = 0.80f)
-private val LIQUID_HERO_RADIUS = 26.dp
 
 // MARK: - 1 · Hero — the liquid stress VESSEL (the flat PipBar is gone)
 //
-// The liquid restyle: the headline 0–3 read is now a band-tinted [LiquidVessel] filling to score/3, with
-// the count-up value rolled up over it in white (the same HeroScoreVessel idiom as the liquid Today). The
-// band word + StatePill + the one plain-English line ride beside / under it. The score, band, tints
-// (StressRamp: calm blue → steady green → tense amber) and the explanation are UNCHANGED — only the
-// presentation moved from the flat PipBar to the sloshing vessel. The card wrapper is the liquid frosted
-// translucent-black hero surface so the vessel + white number stay crisp over the day-of-sky.
+// The liquid restyle: the headline 0–3 read is now a band-tinted [LiquidVessel] filling to score/3, with the
+// count-up value rolled up over it in white (the same HeroScoreVessel idiom as the liquid Today). The band word +
+// StatePill + the one plain-English line ride beside / under it.
 
 @Composable
 private fun StressHeroCard(model: StressModel, modifier: Modifier = Modifier) {
@@ -261,9 +236,7 @@ private fun StressHeroCard(model: StressModel, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(LIQUID_HERO_RADIUS))
-            .background(LIQUID_HERO_FILL)
-            .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(LIQUID_HERO_RADIUS))
+            .frostedCardSurface()
             .padding(Metrics.cardPadding),
     ) {
         Column(
@@ -301,13 +274,10 @@ private fun StressHeroCard(model: StressModel, modifier: Modifier = Modifier) {
                         animated = true,
                         modifier = Modifier.size(112.dp),
                     )
-                    // Count-up value over the vessel — white, tabular, a soft shadow for legibility, and
-                    // hit-transparent so the tap reaches the vessel (splash). Mirrors HeroScoreVessel.
                     CountUpText(
                         value = model.score,
                         format = { String.format(Locale.US, "%.1f", it) },
-                        style = NoopType.number(30f, weight = FontWeight.Bold)
-                            .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), offset = Offset(0f, 1f), blurRadius = 6f)),
+                        style = NoopType.number(30f, weight = FontWeight.Bold),
                         color = Color.White,
                         modifier = Modifier.clearAndSetSemantics {},
                     )
@@ -789,7 +759,6 @@ private fun TimeInBandRow(band: StressTotalsBand, hours: Int, total: Double) {
             frac = frac,
             tint = band.color,
             height = Metrics.progressHeight,
-            animated = false,
             modifier = Modifier.weight(1f),
         )
         Text(
@@ -1044,11 +1013,8 @@ private fun StressMethodologyCard(model: StressModel, modifier: Modifier = Modif
                 color = Palette.textPrimary,
             )
             Text(
-                "We compare today's resting heart rate and HRV to your own 30-day " +
-                    "baseline. A higher-than-usual resting HR and a lower-than-usual HRV " +
-                    "both push the score up, classic signs the body is activated. The " +
-                    "combined shift is mapped onto a 0-3 scale: 0 is calm, 1.5 sits at " +
-                    "your baseline, 3 is highly activated.",
+                "Today's resting heart rate and HRV against your own 30-day baseline, on a 0-3 scale. 0 is " +
+                    "calm, 1.5 is your baseline and 3 is highly activated.",
                 style = NoopType.subhead,
                 color = Palette.textSecondary,
             )
@@ -1316,7 +1282,7 @@ internal class StressModel private constructor(
                 StressBand.High -> when {
                     rhrUp && hrvDn -> "Resting HR is elevated and HRV is below your baseline, both classic signs of high activation. Prioritise rest, hydration and an easy day."
                     hrvDn -> "HRV has dropped well below your baseline, pointing to elevated stress or fatigue. Ease off and give your body time to recover."
-                    rhrUp -> "Resting heart rate is running high versus your norm. Your body is under load today. Keep effort light."
+                    rhrUp -> "Resting heart rate is running high versus your norm. Keep effort light today."
                     else -> "Your autonomic markers are skewed toward stress today. Treat it as a recovery-focused day."
                 }
                 StressBand.Medium -> when {
@@ -1324,7 +1290,7 @@ internal class StressModel private constructor(
                     else -> "You're sitting around your typical autonomic baseline: moderate stress, a normal, balanced day."
                 }
                 StressBand.Low -> when {
-                    rhrDn && hrvUp -> "Resting heart rate is low and HRV is up. Your nervous system looks well-recovered and calm. A great day to push if you want to."
+                    rhrDn && hrvUp -> "Resting heart rate is low and HRV is up. A great day to push if you want to."
                     hrvUp -> "HRV is above baseline, a sign of a relaxed, well-recovered nervous system. Stress is low."
                     else -> "Resting heart rate and HRV are sitting at or below baseline: low physiological stress. You're in a calm, recovered state."
                 }

@@ -164,13 +164,9 @@ fun IntelligenceScreen(vm: AppViewModel) {
 
 // MARK: - Tomorrow's Charge forecast hero (ported from IntelligenceView.forecastCard)
 //
-// An evening ESTIMATE of tomorrow-morning Charge from tonight's known levers —
-// today's Effort vs your norm, your typical sleep, and the recent recovery baseline.
-// Design Reset (Today parity): a clean flat Charge ring on an opaque flat card — a
-// [GlowRing] (bloom off) on a [NoopCard] surfaceRaised surface, NOT a layered bevel
-// gauge floated over a scenic backdrop — with the ± band + state word beneath it and
-// the plain-English read-out below. Labelled an estimate; the real Charge is scored
-// from tomorrow's HRV. The number, band and copy are unchanged.
+// An evening ESTIMATE of tomorrow-morning Charge from tonight's known levers — today's Effort vs your norm, your
+// typical sleep, and the recent recovery baseline. Labelled an estimate; the real Charge is scored from tomorrow's
+// HRV. The number, band and copy are unchanged.
 
 @Composable
 private fun ForecastCard(f: RecoveryForecast) {
@@ -190,7 +186,6 @@ private fun ForecastCard(f: RecoveryForecast) {
                         value = f.charge,
                         color = Palette.recoveryColor(f.charge),
                         diameter = 168.dp,
-                        lineWidth = 168.dp * 0.10f,
                     )
                     Text(
                         "± $band",
@@ -255,12 +250,10 @@ private fun ExplainerCard(effortScale: EffortScale) {
                 Text("How this works", style = NoopType.headline, color = Palette.textPrimary)
             }
             Text(
-                "Charge weighs your heart-rate variability against your personal baseline " +
-                    "(~55%), resting heart rate (~20%), rest quality (~15%), respiration (~5%) " +
-                    "and skin-temperature deviation (~5%). Effort is a 0 - ${UnitFormatter.effortScaleMax(effortScale)} " +
-                    "cardiovascular load from time spent in each heart-rate zone. Rest is staged " +
-                    "from movement and heart rate. The full on-device recompute from the strap's raw " +
-                    "streams is a later port; the scores below are read from each day's cached metrics.",
+                "Charge weighs HRV (~55%), resting heart rate (~20%), rest quality (~15%), respiration (~5%) " +
+                    "and skin temperature (~5%) against your baseline. Effort is a 0 - " +
+                    "${UnitFormatter.effortScaleMax(effortScale)} load from time in heart-rate zones, and Rest is " +
+                    "staged from movement and heart rate.",
                 style = NoopType.subhead,
                 color = Palette.textSecondary,
             )
@@ -284,12 +277,8 @@ private fun EmptyNote() {
                 modifier = Modifier.size(18.dp),
             )
             Text(
-                "No scored days yet. Sync your strap to collect raw streams. Effort and Rest are " +
-                    "scored once a day's data is in. Charge needs about four nights of sleep to learn your " +
-                    "baseline (you'll see \"Calibrating\" until then), and keeps sharpening over your first " +
-                    "couple of weeks. On a WHOOP 5 or MG the strap banks little history, so that night count " +
-                    "can climb slowly or sit at 0 of 4 until you have worn it across a few nights. That's " +
-                    "its sync limit, not a fault. Import your WHOOP export to skip the wait.",
+                "No scored days yet: Effort and Rest appear after a night of wear, and Charge after about " +
+                    "four nights (longer on a WHOOP 5 or MG). Import your WHOOP export to skip the wait.",
                 style = NoopType.subhead,
                 color = Palette.textSecondary,
             )

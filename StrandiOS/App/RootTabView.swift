@@ -21,14 +21,6 @@ struct RootTabView: View {
     /// Selected tab — bound so tab switches can crossfade (README §Motion: ~240ms opacity swap
     /// between tab roots, calm easing). Defaults to Today.
     @State private var selectedTab: Int = 0
-    /// Which More-tab groups are expanded (S2). Insights + Body stay open at rest; Data + App collapse to
-    /// just their header until tapped. Persisted (#860 item 2): the user's open/closed choice must SURVIVE
-    /// leaving and re-entering the More tab (and relaunch), not reset to the seed every visit. Backed by an
-    /// `@AppStorage` CSV string (keyed identically to the Android `MoreSectionPrefs`), bridged to a
-    /// `Set<String>` through `MoreSectionPrefs` so the section logic below is unchanged.
-    @AppStorage(MoreSectionPrefs.storageKey) private var expandedMoreSectionsCSV = MoreSectionPrefs.defaultCSV
-    private var expandedMoreSections: Set<String> { MoreSectionPrefs.decode(expandedMoreSectionsCSV) }
-
     /// V8 liquid redesign is the default Today; the Settings toggle lets a user fall back to the classic
     /// Today if they prefer it (keyed identically to the SettingsView toggle). Default ON.
     @AppStorage("noop.liquidTodayEnabled") private var liquidTodayEnabled = true
@@ -178,9 +170,9 @@ struct RootTabView: View {
                 case .liveSession: LiquidTodayView()
                 }
             }
-            .background(StrandPalette.surfaceBase.ignoresSafeArea())
+            .background(SkinBackdrop())
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(StrandPalette.surfaceBase, for: .navigationBar)
+            .toolbarBackground(StrandPalette.surfaceTop, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { routedPillar = nil }
@@ -226,9 +218,9 @@ struct RootTabView: View {
     private func quickScreen<V: View>(_ view: V) -> some View {
         NavigationStack {
             view
-                .background(StrandPalette.surfaceBase.ignoresSafeArea())
+                .background(SkinBackdrop())
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(StrandPalette.surfaceBase, for: .navigationBar)
+                .toolbarBackground(StrandPalette.surfaceTop, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Done") { quickAction = nil }
@@ -243,9 +235,9 @@ struct RootTabView: View {
     private var devicesScreen: some View {
         NavigationStack {
             DevicesView()
-                .background(StrandPalette.surfaceBase.ignoresSafeArea())
+                .background(SkinBackdrop())
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(StrandPalette.surfaceBase, for: .navigationBar)
+                .toolbarBackground(StrandPalette.surfaceTop, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Done") { showDevices = false }
@@ -264,7 +256,7 @@ struct RootTabView: View {
         // detail screens get their own nav bar + back button.
         NavigationStack {
             view
-                .background(StrandPalette.surfaceBase.ignoresSafeArea())
+                .background(SkinBackdrop())
                 .toolbar(.hidden, for: .navigationBar)
         }
         .toolbar(.hidden, for: .tabBar)   // we draw our own FloatingTabBar
@@ -279,36 +271,35 @@ struct RootTabView: View {
     private var moreTab: some View {
         NavigationStack {
             ScreenScaffold(title: "More", subtitle: "Everything else, one tap away",
-                           onRefresh: { await repo.refresh() },
-                           topBackground: liquidScaffoldSky()) {
+                           onRefresh: { await repo.refresh() }) {
                 moreSection("Insights") {
-                    MoreRow("What Moves You", "wand.and.sparkles") { InsightsHubView() }
-                    MoreRow("Intelligence", "brain.head.profile") { IntelligenceView() }
-                    MoreRow("Coach", "sparkles") { CoachView() }
-                    MoreRow("Insights", "lightbulb.fill") { InsightsView() }
-                    MoreRow("Explore", "square.grid.2x2.fill") { MetricExplorerView() }
-                    MoreRow("Compare", "rectangle.split.2x1.fill") { CompareView() }
+                    MoreRow("What Moves You") { InsightsHubView() }
+                    MoreRow("Intelligence") { IntelligenceView() }
+                    MoreRow("Coach") { CoachView() }
+                    MoreRow("Insights") { InsightsView() }
+                    MoreRow("Explore") { MetricExplorerView() }
+                    MoreRow("Compare") { CompareView() }
                 }
                 moreSection("Body") {
-                    MoreRow("Live", "waveform.path.ecg") { LiveView() }
-                    MoreRow("Workouts", "figure.run") { WorkoutsView() }
-                    MoreRow("Health", "heart.text.square.fill") { HealthView() }
-                    MoreRow("Lab Book", "books.vertical.fill") { LabBookView() }
-                    MoreRow("Stress", "bolt.heart.fill") { StressView() }
-                    MoreRow("Breathe", "wind") { BreathingView() }
-                    MoreRow("Intervals", "timer") { IntervalTimerView() }
+                    MoreRow("Live") { LiveView() }
+                    MoreRow("Workouts") { WorkoutsView() }
+                    MoreRow("Health") { HealthView() }
+                    MoreRow("Lab Book") { LabBookView() }
+                    MoreRow("Stress") { StressView() }
+                    MoreRow("Breathe") { BreathingView() }
+                    MoreRow("Intervals") { IntervalTimerView() }
                     // Experimental beat-to-beat regularity visualization — self-gates on its own consent.
-                    MoreRow("Rhythm", "waveform.path") { RhythmHost() }
+                    MoreRow("Rhythm") { RhythmHost() }
                 }
                 moreSection("Data") {
-                    MoreRow("Your Data, Fused", "square.stack.3d.up.fill") { FusedRecordHost() }
-                    MoreRow("Apple Health", "heart.fill") { AppleHealthView() }
-                    MoreRow("Mi Band", "figure.walk.motion") { XiaomiBandView() }
-                    MoreRow("Data Sources", "externaldrive.fill") { DataSourcesView() }
-                    MoreRow("Backup & Sync", "externaldrive.fill.badge.icloud") { BackupSyncView() }
+                    MoreRow("Your Data, Fused") { FusedRecordHost() }
+                    MoreRow("Apple Health") { AppleHealthView() }
+                    MoreRow("Mi Band") { XiaomiBandView() }
+                    MoreRow("Data Sources") { DataSourcesView() }
+                    MoreRow("Backup & Sync") { BackupSyncView() }
                     // #155: HealthKit-free Apple Health path for sideloaded installs (Siri Shortcut
                     // reads the opt-in Documents/noop_sync.txt drop file).
-                    MoreRow("Shortcuts Export", "square.and.arrow.up.fill") { ShortcutExportSettingsView() }
+                    MoreRow("Shortcuts Export") { ShortcutExportSettingsView() }
                 }
                 moreSection("App") {
                     // #805/#811: the v7.3.1 #766 alarm consolidation moved Smart Alarm under a single
@@ -321,14 +312,14 @@ struct RootTabView: View {
                     // and project.yml excludes Screens/NotificationSettingsView.swift from the iOS target),
                     // so it can't compile or apply on iPhone. iPhone's wrist-alert controls live on the
                     // Automations screen instead. Its absence from the iPhone More list is correct.
-                    MoreRow("Alarms", "alarm.fill") { SmartAlarmView() }
-                    MoreRow("Automations", "wand.and.stars") { AutomationsView() }
+                    MoreRow("Alarms") { SmartAlarmView() }
+                    MoreRow("Automations") { AutomationsView() }
                     // The Test Centre (the diagnostics + bug-report hub) gets a first-class home here, not
                     // just buried in Settings, so the feedback loop is one tap from the More tab.
-                    MoreRow("Test Centre", "stethoscope") { TestCentreView() }
-                    MoreRow("Siri & Shortcuts", "mic.fill") { SiriShortcutsSettingsView() }
-                    MoreRow("Settings", "gearshape.fill") { SettingsView() }
-                    MoreRow("Support", "hands.clap.fill") { SupportView() }
+                    MoreRow("Test Centre") { TestCentreView() }
+                    MoreRow("Siri & Shortcuts") { SiriShortcutsSettingsView() }
+                    MoreRow("Settings") { SettingsView() }
+                    MoreRow("Support") { SupportView() }
                 }
             }
             .toolbar(.hidden, for: .tabBar)   // we draw our own FloatingTabBar
@@ -336,91 +327,50 @@ struct RootTabView: View {
         .tabItem { Label("More", systemImage: "ellipsis.circle.fill") }
     }
 
-    /// One titled, COLLAPSIBLE group in the More index (S2): the app's overline (UPPERCASE) becomes a
-    /// tappable header with a disclosure chevron; tapping it expands/collapses the grouped rows card.
-    /// Insights + Body default open, Data + App default collapsed (the `expandedMoreSections` seed) so the
-    /// list is shorter at rest without dropping a single row. The grouped card is unchanged: a single
-    /// `NoopCard` holding a `VStack(spacing: 0)` whose `MoreRow`s draw their own hairlines, clipped to the
-    /// card's rounded shape so the last divider is trimmed inside the corners. Same idiom Settings/Health use.
+    /// One titled group in the More index: the app's overline (UPPERCASE) over a single `NoopCard` holding a
+    /// `VStack(spacing: 0)` whose `MoreRow`s draw their own hairlines, clipped to the card's rounded shape so
+    /// the last divider is trimmed inside the corners. Always shown: the groups do not collapse.
     @ViewBuilder
     private func moreSection<Rows: View>(_ title: String,
                                          @ViewBuilder rows: @escaping () -> Rows) -> some View {
-        let isOpen = expandedMoreSections.contains(title)
         VStack(alignment: .leading, spacing: 10) {
-            // Tappable overline header: the same ALL-CAPS tracked label as before, now with a trailing
-            // chevron that rotates open. A plain Button (not a SwiftUI DisclosureGroup) so the header keeps
-            // the exact strandOverline styling and the card layout below stays identical to before.
-            Button {
-                withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) {
-                    // Persist the toggle via the CSV-backed @AppStorage so the choice survives leaving and
-                    // re-entering the More tab and relaunch (#860 item 2). MoreSectionPrefs owns encode/decode.
-                    var open = expandedMoreSections
-                    if isOpen { open.remove(title) } else { open.insert(title) }
-                    expandedMoreSectionsCSV = MoreSectionPrefs.encode(open)
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(title).strandOverline()
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(StrandPalette.textTertiary)
-                        .rotationEffect(.degrees(isOpen ? 0 : -90))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(title))
-            .accessibilityValue(Text(isOpen ? String(localized: "Expanded") : String(localized: "Collapsed")))
-            .accessibilityHint(Text(isOpen ? String(localized: "Double tap to collapse") : String(localized: "Double tap to expand")))
-
-            if isOpen {
-                // Zero internal padding so each MoreRow owns its own comfortable insets + height; the rows
-                // supply their own hairline separators (drawn at the bottom of every row but the last via the
-                // divider overlay) so the group reads as one continuous grouped list, matching Settings/Health.
-                NoopCard(padding: 0) {
-                    VStack(spacing: 0) { rows() }
-                        // Clip the rows column to the card's rounded shape so the last row's bottom hairline is
-                        // trimmed inside the corners (the card draws its surface in the BACKGROUND and doesn't
-                        // clip content itself, so without this the final divider would run past the rounded edge).
-                        .clipShape(RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous))
-                }
+            Text(title).strandOverline()
+                .accessibilityAddTraits(.isHeader)
+            // Zero internal padding so each MoreRow owns its own comfortable insets + height; the rows
+            // supply their own hairline separators (drawn at the bottom of every row but the last via the
+            // divider overlay) so the group reads as one continuous grouped list, matching Settings/Health.
+            NoopCard(padding: 0) {
+                VStack(spacing: 0) { rows() }
+                    // Clip the rows column to the card's rounded shape so the last row's bottom hairline is
+                    // trimmed inside the corners (the card draws its surface in the BACKGROUND and doesn't
+                    // clip content itself, so without this the final divider would run past the rounded edge).
+                    .clipShape(RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous))
             }
         }
     }
 }
 
 /// One tappable destination row in the More index. A `NavigationLink` whose label is the standard app row:
-/// the SF Symbol icon tinted `StrandPalette.accent`, the title in the body text colour, a `Spacer`, and a
+/// the title in the body text colour, a `Spacer`, and a
 /// trailing `chevron.right` in `textTertiary`. ~44pt min height + the card's row insets keep the whole row a
 /// comfortable tap target. Each destination keeps the per-screen wrapper the old `link()` applied
 /// (`surfaceBase` background, inline title-bar, toolbar background) so pushed pages look identical to before.
 private struct MoreRow<Destination: View>: View {
     let title: LocalizedStringKey
-    let icon: String
     @ViewBuilder let destination: () -> Destination
 
-    init(_ title: LocalizedStringKey, _ icon: String,
-         @ViewBuilder _ destination: @escaping () -> Destination) {
-        self.title = title; self.icon = icon; self.destination = destination
+    init(_ title: LocalizedStringKey, @ViewBuilder _ destination: @escaping () -> Destination) {
+        self.title = title; self.destination = destination
     }
 
     var body: some View {
         NavigationLink {
             destination()
-                .background(StrandPalette.surfaceBase.ignoresSafeArea())
+                .background(SkinBackdrop())
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(StrandPalette.surfaceBase, for: .navigationBar)
+                .toolbarBackground(StrandPalette.surfaceTop, for: .navigationBar)
         } label: {
             HStack(spacing: 14) {
-                // Pin the icon to the accent explicitly. A plain inherited tint gets re-resolved by iOS to
-                // its default blue a beat after first render — so the icons flashed green→blue (#184). The
-                // explicit foregroundStyle on the image overrides that; the title keeps the primary colour.
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .regular))
-                    .foregroundStyle(StrandPalette.accent)
-                    .frame(width: 26, alignment: .center)
                 Text(title)
                     .font(StrandFont.body)
                     .foregroundStyle(StrandPalette.textPrimary)
@@ -479,10 +429,10 @@ private struct QuickActionSheet: View {
                 .padding(.bottom, 10)
 
             VStack(spacing: 8) {
-                row("Live HR", icon: "waveform.path.ecg", tint: StrandPalette.metricRose) { onPick(.live) }
-                row("Start workout", icon: "figure.run", tint: StrandPalette.effortColor) { onPick(.workout) }
-                row("Log journal", icon: "square.and.pencil", tint: StrandPalette.accent) { onPick(.journal) }
-                row("Breathe", icon: "wind", tint: StrandPalette.restColor) { onPick(.breathe) }
+                row("Live HR") { onPick(.live) }
+                row("Start workout") { onPick(.workout) }
+                row("Log journal") { onPick(.journal) }
+                row("Breathe") { onPick(.breathe) }
             }
             .padding(.horizontal, 16)
 
@@ -491,25 +441,14 @@ private struct QuickActionSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(
             StrandPalette.surfaceOverlay
-                .overlay(alignment: .top) {
-                    // Gold hairline top edge per the bottom-sheet spec.
-                    Rectangle()
-                        .fill(StrandPalette.gold.opacity(0.35))
-                        .frame(height: 1)
-                }
                 .ignoresSafeArea()
         )
     }
 
-    /// One flat action row: hued line-icon tile + title, inset surface, hairline border.
-    private func row(_ title: LocalizedStringKey, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
+    /// One action: a tile with its name.
+    private func row(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 13) {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 38, height: 38)
-                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(StrandPalette.surfaceInset))
                 Text(title)
                     .font(StrandFont.headline)
                     .foregroundStyle(StrandPalette.textPrimary)
@@ -518,10 +457,9 @@ private struct QuickActionSheet: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(StrandPalette.textTertiary)
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 12)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(StrandPalette.surfaceRaised))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(StrandPalette.hairline, lineWidth: 1))
+            .padding(.horizontal, 18)
+            .frame(minHeight: 56)
+            .frostedCardSurface(cornerRadius: 18)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -530,92 +468,44 @@ private struct QuickActionSheet: View {
 
 // MARK: - Floating tab bar
 
-/// The signature bottom bar: two frosted "glass" islands (Today·Trends / Sleep·More) with the gold
-/// action button nested cleanly in the gap between them — no overlap, no glow. Real iOS 26 Liquid
-/// Glass where available, a `.ultraThinMaterial` fallback below. Replaces the hidden native tab bar.
+/// The tab bar: four words in a pill, the one you are on in white.
 private struct FloatingTabBar: View {
     @Binding var selection: Int
     /// Fires when the user taps the ALREADY-active tab (2026-07-02: re-tap should refresh).
     var onReselect: (Int) -> Void = { _ in }
 
-    private struct Item: Identifiable { let title: LocalizedStringKey; let icon: String; let tag: Int; var id: Int { tag } }
-    private let nav = [Item(title: "Today", icon: "square.grid.2x2", tag: 0),
-                       Item(title: "Trends", icon: "chart.line.uptrend.xyaxis", tag: 1),
-                       Item(title: "Sleep", icon: "bed.double", tag: 2),
-                       Item(title: "More", icon: "ellipsis", tag: 3)]
+    private let titles: [LocalizedStringKey] = ["Today", "Trends", "Sleep", "More"]
 
     var body: some View {
-        // One frosted glass bar, four evenly-spaced tabs. The quick-action "+" now lives in the
-        // top-right of each screen's header (balancing the profile avatar on the left).
-        HStack(spacing: 2) {
-            tabButton(nav[0])
-            tabButton(nav[1])
-            tabButton(nav[2])
-            tabButton(nav[3])
-        }
-        .padding(.vertical, 7)
-        .padding(.horizontal, 8)
-        .liquidGlass(in: Capsule())
-        // Over the liquid Today the sky ends at ~340pt, so the bar floats on flat opaque surfaceBase —
-        // a blur material has nothing to dissolve and hardens into a solid lozenge (2026-07-02:
-        // "clips into a solid shape"). A faint translucent scrim INSIDE the same Capsule keeps the pill
-        // reading as tinted glass, not a slab, even against dead-flat colour.
-        .background(.white.opacity(0.06), in: Capsule())
-        // Soft top-lit rim instead of one hard hairline, so there's no crisp cut-out edge.
-        .overlay(
-            Capsule().strokeBorder(
-                LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.04)],
-                               startPoint: .top, endPoint: .bottom),
-                lineWidth: 0.75)
-        )
-        // Lighter, wider shadow: real elevation without stamping a dark halo on the flat canvas.
-        .shadow(color: .black.opacity(0.22), radius: 18, x: 0, y: 8)
-        .padding(.horizontal, 22)
-        .padding(.bottom, 4)
-    }
-
-    private func tabButton(_ item: Item) -> some View {
-        let active = selection == item.tag
-        return Button {
-            if active {
-                onReselect(item.tag)
-            } else {
-                withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) { selection = item.tag }
+        HStack(spacing: 4) {
+            ForEach(titles.indices, id: \.self) { tag in
+                let isOn = selection == tag
+                Button {
+                    if isOn {
+                        onReselect(tag)
+                    } else {
+                        withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) { selection = tag }
+                    }
+                } label: {
+                    Text(titles[tag])
+                        .font(StrandFont.rounded(15.5, weight: .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(isOn ? StrandPalette.goldDeepText : StrandPalette.textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(isOn ? Color.white : .clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
             }
-        } label: {
-            VStack(spacing: 3) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 18, weight: active ? .semibold : .regular))
-                Text(item.title)
-                    .font(.system(size: 10, weight: active ? .semibold : .medium))
-            }
-            .foregroundStyle(active ? StrandPalette.accent : StrandPalette.textSecondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 3)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(item.title)
-        .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
-    }
-
-}
-
-// MARK: - Liquid Glass (iOS 26) with a Material fallback
-
-private extension View {
-    /// Real iOS 26 Liquid Glass where available; `.ultraThinMaterial` on iOS 17–25 — a clean
-    /// blended degrade so the bar stays modern on new OSes without breaking older ones.
-    @ViewBuilder func liquidGlass(in shape: some Shape) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            self.glassEffect(.regular, in: shape)
-        } else {
-            self.background(.ultraThinMaterial, in: shape)
-        }
-        #else
-        self.background(.ultraThinMaterial, in: shape)
-        #endif
+        .padding(4)
+        .frostedCardSurface(cornerRadius: 27)
+        // The screens scroll underneath, so the pill stands on the sheet's own colour.
+        .background(SkinSheet.color(light: 0.05), in: RoundedRectangle(cornerRadius: 27, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 6)
     }
 }
 #endif

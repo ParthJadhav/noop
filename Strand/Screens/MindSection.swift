@@ -52,7 +52,7 @@ struct MindSection: View {
             }
 
             // Standing footnote — always visible, never conditional.
-            Text("Self-tracking, not a clinical assessment. If low mood persists, talk to a professional. You deserve support.")
+            Text("Self-tracking, not a clinical assessment. If low mood persists, talk to a professional.")
                 .font(StrandFont.footnote)
                 .foregroundStyle(StrandPalette.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

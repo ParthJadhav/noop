@@ -64,11 +64,7 @@ struct StressView: View {
                        // PERF (scroll): lazy column — byte-identical layout (LazyVStack == eager VStack
                        // alignment/spacing/header). The content is one inner eager VStack, so the staggered
                        // section reveal is unchanged; this only defers building that stack until it scrolls in.
-                       lazy: true,
-                       // The day-of-sky liquid backdrop, matching Today / Health / Live / Sleep / Trends: a
-                       // fixed, full-bleed time-of-day sky behind the scroll content (does not scroll), so the
-                       // Stress screen sits in the same liquid atmosphere as every other tab.
-                       topBackground: liquidScaffoldSky()) {
+                       lazy: true) {
             if let model {
                 content(model)
             } else if !loaded {
@@ -537,7 +533,7 @@ struct StressView: View {
                      : "Stress is derived from two autonomic signals.")
                     .font(StrandFont.body)
                     .foregroundStyle(StrandPalette.textPrimary)
-                Text("We compare today's resting heart rate and HRV to your own 30-day baseline. A higher-than-usual resting HR and a lower-than-usual HRV both push the score up, classic signs the body is activated. The combined shift is mapped onto a 0-3 scale: 0 is calm, 1.5 sits at your baseline, 3 is highly activated.")
+                Text("Today's resting heart rate and HRV against your own 30-day baseline, on a 0-3 scale. 0 is calm, 1.5 is your baseline and 3 is highly activated.")
                     .font(StrandFont.subhead)
                     .foregroundStyle(StrandPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -594,7 +590,6 @@ private struct StressHeroGauge: View {
                     font: StrandFont.rounded(34, weight: .bold),
                     color: .white
                 )
-                .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
                 Text("of 3")
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textSecondary)
@@ -648,9 +643,9 @@ enum StressRamp {
     /// Band anchors, lifted from the shared palette (no hard-coded hex). These are the
     /// blue / green / amber the totals legend and band dots use, kept in lock-step with
     /// the gauge gradient below.
-    static let calm    = StrandPalette.accent         // #60A0E0 — calm WHOOP blue
-    static let steady  = StrandPalette.statusPositive // #03E095 — balanced WHOOP green
-    static let tense   = StrandPalette.statusWarning  // #F0A020 — high WHOOP amber
+    static let calm    = StrandPalette.stressDeep
+    static let steady  = StrandPalette.stressColor
+    static let tense   = StrandPalette.stressBright
 
     /// The 3-stop gauge ramp, evenly spaced (blue → green → amber).
     static let stops: [Gradient.Stop] = [
@@ -852,7 +847,7 @@ enum StressMath {
             } else if hrvDn {
                 return String(localized: "HRV has dropped well below your baseline, pointing to elevated stress or fatigue. Ease off and give your body time to recover.")
             } else if rhrUp {
-                return String(localized: "Resting heart rate is running high versus your norm. Your body is under load today. Keep effort light.")
+                return String(localized: "Resting heart rate is running high versus your norm. Keep effort light today.")
             }
             return String(localized: "Your autonomic markers are skewed toward stress today. Treat it as a recovery-focused day.")
         case .medium:
@@ -864,7 +859,7 @@ enum StressMath {
             return String(localized: "You're sitting around your typical autonomic baseline: moderate stress, a normal, balanced day.")
         case .low:
             if rhrDn && hrvUp {
-                return String(localized: "Resting heart rate is low and HRV is up. Your nervous system looks well-recovered and calm. A great day to push if you want to.")
+                return String(localized: "Resting heart rate is low and HRV is up. A great day to push if you want to.")
             } else if hrvUp {
                 return String(localized: "HRV is above baseline, a sign of a relaxed, well-recovered nervous system. Stress is low.")
             }
@@ -1173,7 +1168,7 @@ private struct StressPreviewHarness: View {
             }
             .padding(NoopMetrics.screenPadding)
         }
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
     }
 }
 

@@ -24,7 +24,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,7 +45,7 @@ import androidx.compose.ui.unit.dp
 // means, and where each number comes from (the provenance badges).
 //
 // Presented as a full-screen sheet, mirroring ScoringGuideScreen / WhatsNewSheet:
-// a fixed scenic header with a close button, a scrollable column of cards, and a
+// a fixed header with a close button, a scrollable column of cards, and a
 // "Got it" footer. The four section bodies are the single approved source of truth,
 // shared VERBATIM across macOS / iOS / Android — do not paraphrase or re-wrap the
 // wording; keep it identical to the Swift HowNoopWorks primer. Honest per the
@@ -65,37 +64,28 @@ private enum class PrimerSection(
 ) {
     SLEEP(
         title = "How your sleep is sorted",
-        body = "NOOP picks your main sleep as your longest real block, and (once it has " +
-            "learned your usual hours) the one nearest your normal sleep time. Everything " +
-            "else that day is a nap. You can always edit bed and wake times.",
+        body = "Your main sleep is your longest block nearest your usual sleep time, and everything else " +
+            "that day is a nap. You can always edit bed and wake times.",
         icon = Icons.Filled.Bedtime,
     ),
     SCORES(
         title = "How your scores work",
-        body = "Charge, Effort and Rest are scored on your own device from your strap data. " +
-            "Charge needs about four nights of sleep to learn your baseline (that's \"Calibrating\", " +
-            "counted as nights of 4 on the ring), and keeps sharpening over your first couple of weeks. " +
-            "On a WHOOP 5 or MG the strap banks little history, so that count can sit at 0 of 4 until you " +
-            "have worn it across a few nights. That's the strap's sync limit, not a fault. " +
-            "Before there's a number, NOOP shows what it can without faking one.",
+        body = "Charge, Effort and Rest are scored on your device from your strap data. Charge shows " +
+            "\"Calibrating\" for about four nights while it learns your baseline, and a WHOOP 5 or MG can " +
+            "take longer.",
         icon = Icons.Filled.Insights,
     ),
     SCORE_RECIPE(
         title = "How your scores are computed",
-        body = "Charge weighs five signals against your own baseline: your overnight HRV matters most, " +
-            "then your resting heart rate, how well you slept, your breathing rate, and how far your skin " +
-            "temperature drifted from normal. Higher HRV and lower resting heart rate lift Charge; a big " +
-            "skin-temperature drift in either direction lowers it. Each signal is measured as how far " +
-            "tonight sits from your personal baseline, never an absolute target. If a signal is missing, " +
-            "it's dropped and the rest are reweighted, so the number always reflects only what was " +
-            "actually measured. The \"What shaped it\" breakdown under the Charge ring shows each signal's " +
-            "point contribution.",
+        body = "Charge weighs five signals against your own baseline: overnight HRV first, then resting " +
+            "heart rate, sleep, breathing rate and skin temperature. A missing signal is dropped and the " +
+            "rest reweighted, and \"What shaped it\" under the Charge ring shows each one's points.",
         icon = Icons.Filled.Calculate,
     ),
     RECORDING(
         title = "What \"recording\" means",
-        body = "When your strap is connected NOOP is saving data live. \"Last synced\" tells " +
-            "you how fresh it is. If it says \"Not recording\", reconnect.",
+        body = "\"Last synced\" tells you how fresh your data is. If it says \"Not recording\", reconnect " +
+            "your strap.",
         icon = Icons.Filled.Sensors,
     ),
     PROVENANCE(
@@ -124,18 +114,9 @@ private enum class PrimerSection(
 fun HowNoopWorksScreen(onClose: () -> Unit) {
     val scroll = rememberScrollState()
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+    SkinSurface {
         Column(modifier = Modifier.fillMaxSize()) {
-            // A scenic Charge-tinted hero behind the title region, the same premium backdrop
-            // ScoringGuideScreen opens over, so the two explainers feel like one family.
-            Box {
-                ScenicHeroBackground(
-                    modifier = Modifier.matchParentSize(),
-                    domain = DomainTheme.Charge,
-                    starCount = 28,
-                )
-                Header(onClose = onClose)
-            }
+            Header(onClose = onClose)
             Hairline()
 
             Column(
@@ -201,9 +182,8 @@ private fun IntroCard() {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Overline("The one rule")
             Text(
-                "NOOP never shows you a number it had to make up. If a score isn't ready, " +
-                    "it tells you why and what to do next. Everything here runs on your " +
-                    "device, from your strap.",
+                "NOOP never shows a number it had to make up. If a score isn't ready, it tells you why and " +
+                    "what to do next.",
                 style = NoopType.subhead,
                 color = Palette.textSecondary,
             )

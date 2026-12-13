@@ -2,7 +2,6 @@ package com.noop.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +42,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -132,18 +130,10 @@ fun HealthScreen(
     val bpm by vm.bpm.collectAsStateWithLifecycle()
     val hasLiveHr by remember { derivedStateOf { displayHr(bpm, live) != null } }
 
-    // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the time-of-day liquid sky settles into
-    // the theme canvas behind this screen's top region, full-bleed up behind the status bar via the
-    // scaffold's topBackground plumbing, replacing the classic scene backdrop. Static (LiquidSkyStatic,
-    // inside the helper) — never an animated sky behind a scrolling list. Gated on the shared "Day-cycle
-    // background" pref (default ON) exactly like Today; OFF passes null so the scaffold paints the flat
-    // surface canvas instead.
-    val showDayCycleBackground = remember { NoopPrefs.showDayCycleBackground(context) }
 
     LazyScreenScaffold(
         title = "Health Monitor",
         subtitle = "Live vitals, streamed from the strap.",
-        topBackground = if (showDayCycleBackground) { { LiquidScreenSky() } } else null,
     ) {
         if (today == null && !hasLiveHr) {
             // Even with no history yet, a freshly-connected strap can be told to sync now (#364) — the
@@ -448,9 +438,8 @@ private fun SkinTempSuiteSection(
         signals?.bodyClock?.let { BodyClockCard(estimate = it) }
 
         Text(
-            "Cycle phase, body-clock and illness heads-up are approximations computed on your device from " +
-                "your own nightly temperature, heart rate and HRV: observations about your own numbers, " +
-                "never a diagnosis. They never leave this phone.",
+            "Cycle phase, body-clock and illness heads-up are on-device approximations from your own " +
+                "numbers, never a diagnosis. They never leave this phone.",
             style = NoopType.footnote,
             color = Palette.textTertiary,
         )
@@ -689,7 +678,6 @@ private fun VitalityHero(
     val sorted = contributions.sortedBy { it.lnHazard }
     val best = sorted.firstOrNull()
     val worst = sorted.lastOrNull()
-    // The frosted liquid hero-card wrapper floats the vessel + white count-up over the sky (the pilot).
     LiquidHeroCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -738,13 +726,6 @@ private fun VitalityHero(
 }
 
 // MARK: - Liquid hero-card wrapper + hero vessel (the pilot idiom)
-//
-// The frosted translucent-black hero-card wrapper (mock rgba(13,14,20,.80), radius 26, white@0.11
-// hairline) that floats the hero over the day-of-sky so the vessel + white count-up stay crisp — the
-// card does the contrast work, not a muted sky. Byte-matched to the Today pilot's LIQUID_HERO_* values.
-private val HEALTH_HERO_FILL: Color =
-    Color(red = 13f / 255f, green = 14f / 255f, blue = 20f / 255f, alpha = 0.80f)
-private val HEALTH_HERO_RADIUS: Dp = 26.dp
 
 /** Wrap a hero's content in the frosted liquid glass surface so it floats over the sky backdrop. Applied
  *  to the HERO cards only (Fitness Age, Vitality), matching the pilot's heroCard: the content sits DIRECTLY
@@ -754,9 +735,7 @@ private fun LiquidHeroCard(content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(HEALTH_HERO_RADIUS))
-            .background(HEALTH_HERO_FILL)
-            .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(HEALTH_HERO_RADIUS))
+            .frostedCardSurface()
             .padding(Metrics.cardPadding),
     ) {
         content()
@@ -792,8 +771,7 @@ private fun HealthHeroVessel(
         CountUpText(
             value = value,
             format = format,
-            style = NoopType.number(numberSp, weight = FontWeight.Bold)
-                .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), offset = Offset(0f, 1f), blurRadius = 6f)),
+            style = NoopType.number(numberSp, weight = FontWeight.Bold),
             color = Color.White,
             modifier = Modifier.clearAndSetSemantics {},
         )
@@ -830,7 +808,6 @@ private fun FitnessAgeHero(
     // interactionSource drives its clickable + press.
     val howAccurateInteraction = remember { MutableInteractionSource() }
 
-    // The frosted liquid hero-card wrapper floats the vessel + white count-up over the sky (the pilot).
     LiquidHeroCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -1171,14 +1148,9 @@ private fun HeartRateSection(vm: AppViewModel, hrMax: Int) {
             trailing = if (derived) "from R-R" else null,
         )
 
-        // The live HR hero is Apple-flat — a plain card tinted rose (heart-rate's metric accent) over a
-        // SUBTLE time-of-day backdrop, NOT a scenic starfield/bloom. Mirrors HealthView.swift's reset:
-        // "No scenic starfield / bloom: fill contrast carries the edge (Apple-flat)."
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Metrics.cardRadius))
-                .timeOfDayBackground(),
         ) {
             NoopCard(padding = Metrics.space18, tint = Palette.metricRose) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1383,7 +1355,7 @@ private fun LiveHrTimeChart(
 
             // Time x-axis: a faint baseline + evenly-spaced clock labels across the time span.
             drawLine(
-                color = Palette.hairline.copy(alpha = 0.4f),
+                color = Palette.hairline,
                 start = Offset(0f, plotBottom),
                 end = Offset(size.width, plotBottom),
                 strokeWidth = 1f,
@@ -1415,7 +1387,7 @@ private fun LiveHrTimeChart(
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHrBaseline() {
     val y = size.height / 2f
     drawLine(
-        color = Palette.hairline.copy(alpha = StrandAlpha.subtleLine),
+        color = Palette.hairline,
         start = Offset(0f, y),
         end = Offset(size.width, y),
         strokeWidth = 1f,
@@ -1478,10 +1450,9 @@ private fun VitalsSection(
 
         if (footer) {
             Text(
-                text = "SpO₂, respiratory rate and skin temperature are sleep-window " +
-                    "aggregates from your most recent imported day; resting HR and HRV update daily. " +
-                    "Once NOOP has 14 nights of history, in-range compares each vital to your own " +
-                    "baseline (approximate, not medical advice); until then typical adult ranges apply.",
+                text = "SpO₂, respiratory rate and skin temperature come from your most recent imported night; " +
+                    "resting HR and HRV update daily. In-range uses typical adult ranges until NOOP has 14 " +
+                    "nights, then your own baseline (approximate, not medical advice).",
                 style = NoopType.footnote,
                 color = Palette.textTertiary,
             )

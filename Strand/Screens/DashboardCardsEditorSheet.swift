@@ -58,14 +58,14 @@ struct DashboardCardsEditorSheet: View {
                     Text("Show & reorder")
                         .strandOverline()
                 } footer: {
-                    Text("Drag to reorder. Toggle a card on or off. Cards with no value yet show a dash.")
+                    Text("Drag to reorder, and toggle a card on or off. Cards with no value yet show a dash.")
                         .font(StrandFont.footnote)
                         .foregroundStyle(StrandPalette.textTertiary)
                 }
                 .listRowBackground(StrandPalette.surfaceRaised)
             }
             .scrollContentBackground(.hidden)
-            .background(StrandPalette.surfaceBase)
+            .background(SkinBackdrop())
             #if os(iOS)
             .environment(\.editMode, $editMode)
             .navigationBarTitleDisplayMode(.inline)
@@ -122,7 +122,7 @@ struct DashboardCardsEditorSheet: View {
                     .foregroundStyle(enabled ? StrandPalette.textPrimary : StrandPalette.textTertiary)
             }
             .toggleStyle(.switch)
-            .tint(StrandPalette.accent)
+            .tint(StrandPalette.switchOn)
             .accessibilityLabel("Show \(card.title)")
         }
     }

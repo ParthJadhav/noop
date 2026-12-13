@@ -96,9 +96,9 @@ object DataBackup {
         // connection (WAL allows concurrent readers). Twin of the Apple writeVerifiedBackupZip.
         sqliteQuickCheckFailure(dbFile)?.let { complaint ->
             throw IOException(
-                "Couldn't export: the NOOP database failed its integrity check (SQLite reports: " +
-                    "$complaint). A backup of it would not restore. Export the WHOOP-format CSV " +
-                    "instead to save what's still readable."
+                "Couldn't export: the NOOP database failed its integrity check (SQLite reports: $complaint), " +
+                    "so a backup would not restore. Export the WHOOP-format CSV instead to save what's still " +
+                    "readable."
             )
         }
 
@@ -204,19 +204,16 @@ object DataBackup {
                 return rejectForeign(
                     tempSqlite,
                     tempSettings,
-                    "This isn't a NOOP backup from this app. It looks like a backup from the Mac or " +
-                        "iOS NOOP app (it carries that platform's migration bookkeeping). Restoring it here " +
-                        "would strand your store. To move your history across platforms, export the " +
-                        "WHOOP-format CSV on the other device (Settings → Export data) and import that here.",
+                    "This looks like a backup from the Mac or iOS NOOP app, so it can't be restored here. To move " +
+                        "history across platforms, export the WHOOP-format CSV on the other device (Settings → Export " +
+                        "data) and import it here.",
                 )
             BackupOrigin.UNKNOWN ->
                 if (holdsData(backupTables)) {
                     return rejectForeign(
                         tempSqlite,
                         tempSettings,
-                        "This isn't a NOOP backup from this app. It's missing the database bookkeeping a " +
-                            "NOOP backup carries (it looks like another app's database). Restoring it would " +
-                            "strand your store.",
+                        "This isn't a NOOP backup from this app, so it can't be restored.",
                     )
                 }
             BackupOrigin.ANDROID -> Unit // our own backup, proceed.
@@ -235,8 +232,8 @@ object DataBackup {
             tempSqlite.delete()
             tempSettings.delete()
             return ImportResult.Failed(
-                "This backup file is damaged and can't be restored (SQLite reports: $complaint). " +
-                    "Your current data is untouched. Try an earlier backup file."
+                "This backup file is damaged and can't be restored (SQLite reports: $complaint). Your data is " +
+                    "untouched, so try an earlier backup."
             )
         }
 

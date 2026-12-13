@@ -26,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -163,10 +161,9 @@ fun ScoringGuideScreen(
         if (highlighted == section) highlighted = null
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+    SkinSurface {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Design Reset: a FLAT opaque WHOOP-grey title surface — no scenic hero, no bloom, no
-            // domain tint. The header reads as a clean raised card edge, matching the Today look.
+            // The header reads as a clean raised card edge, matching the Today look.
             Box(modifier = Modifier.background(Palette.surfaceRaised)) {
                 Header(onClose = onClose)
             }
@@ -187,38 +184,22 @@ fun ScoringGuideScreen(
                 ScoreCard(
                     section = ScoreSection.CHARGE,
                     headline = "Charge: how recovered are you?",
-                    body = "Led by your heart-rate variability (HRV) measured against your own " +
-                        "personal baseline, plus resting heart rate, last night's Rest, breathing " +
-                        "rate, and a skin-temperature signal (an early illness or overreach flag). " +
-                        "Higher HRV versus your baseline means more Charge. NOOP needs a few nights " +
-                        "to learn your baseline first. Until then you'll see “Calibrating”.",
-                    vsWhoop = "Same core idea as WHOOP's Recovery % (HRV-led recovery), but our " +
-                        "weighting and baseline maths are our own, and openly documented.",
+                    body = "Your HRV against your own baseline, plus resting heart rate, last night's Rest, breathing " +
+                        "rate and skin temperature.",
                     highlighted = highlighted == ScoreSection.CHARGE,
                     onPositioned = { if (ScoreSection.CHARGE !in anchors) anchors[ScoreSection.CHARGE] = it },
                 )
                 ScoreCard(
                     section = ScoreSection.EFFORT,
                     headline = "Effort: how hard did your heart work?",
-                    body = "Your cardiovascular load. NOOP turns every second of heart rate into a " +
-                        "training-impulse using heart-rate-reserve zones (Karvonen), weights time in " +
-                        "harder zones more heavily (Edwards / Banister), and places it on a " +
-                        "logarithmic 0-100 scale, so easy days sit low and an all-out day approaches " +
-                        "100, which stays genuinely rare. A long walk with little cardio still counts, " +
-                        "through a steps / active-energy floor.",
-                    vsWhoop = "Same cardiovascular-load idea as WHOOP's Day Strain (0-21). We " +
-                        "rescaled the top of the ladder from 21 to 100 so all three scores share one " +
-                        "scale. The rungs didn't move, so a 100 is as rare as a 21.0 was.",
+                    body = "Time in your harder heart-rate zones, on a scale where easy days sit low and 100 is rare.",
                     highlighted = highlighted == ScoreSection.EFFORT,
                     onPositioned = { if (ScoreSection.EFFORT !in anchors) anchors[ScoreSection.EFFORT] = it },
                 )
                 ScoreCard(
                     section = ScoreSection.REST,
                     headline = "Rest: how restorative was your sleep?",
-                    body = "A blend of how long you slept versus your personal need (the biggest " +
-                        "factor), how efficiently (asleep versus in bed), how much was restorative " +
-                        "(deep + REM sleep), and how consistent your sleep and wake timing is.",
-                    vsWhoop = "Similar in spirit to WHOOP's Sleep Performance %; our composite is our own.",
+                    body = "How long you slept against your need, plus efficiency, deep and REM sleep, and consistent timing.",
                     highlighted = highlighted == ScoreSection.REST,
                     onPositioned = { if (ScoreSection.REST !in anchors) anchors[ScoreSection.REST] = it },
                 )
@@ -274,13 +255,7 @@ private fun IntroCard() {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Overline("The three scores")
             Text(
-                "NOOP gives you three daily scores (Charge, Effort and Rest), each on a 0-100 " +
-                    "scale. They're built from your strap's raw signals using published, " +
-                    "peer-reviewed sport science, and computed entirely on your device. They are " +
-                    "NOT WHOOP's scores: we don't have WHOOP's private algorithms and don't pretend " +
-                    "to. They aim at the same three questions using open science, so they'll usually " +
-                    "track WHOOP's in direction, but won't match number-for-number. And that's the " +
-                    "point.",
+                "Three daily scores, each 0 to 100, computed on your device from your strap's raw signals.",
                 style = NoopType.subhead,
                 color = Palette.textSecondary,
             )
@@ -309,14 +284,13 @@ private fun LegendDot(section: ScoreSection) {
     }
 }
 
-// MARK: - Score card (accent strip + tinted icon/headline + body + "vs WHOOP" line)
+// MARK: - Score card (accent strip + tinted icon/headline + body)
 
 @Composable
 private fun ScoreCard(
     section: ScoreSection,
     headline: String,
     body: String,
-    vsWhoop: String,
     highlighted: Boolean,
     onPositioned: (Int) -> Unit,
 ) {
@@ -368,23 +342,6 @@ private fun ScoreCard(
                 }
             }
             Text(body, style = NoopType.subhead, color = Palette.textSecondary)
-            Hairline()
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Text(
-                    "VS WHOOP",
-                    style = NoopType.overline,
-                    color = section.accent,
-                    modifier = Modifier.padding(top = 1.dp),
-                )
-                Text(
-                    vsWhoop,
-                    style = NoopType.footnote.copy(fontStyle = FontStyle.Italic),
-                    color = Palette.textTertiary,
-                )
-            }
         }
     }
 }
@@ -406,7 +363,6 @@ private fun SampleRing(section: ScoreSection) {
             value = section.sampleFraction * 100.0,
             color = section.accent,
             diameter = 76.dp,
-            lineWidth = 8.dp,
         )
         Text(
             section.label.uppercase(),
@@ -423,7 +379,7 @@ private fun ConfidenceCard() {
     NoopCard(padding = 20.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                "How sure is NOOP?  ·  Solid · Building · Calibrating",
+                "How sure is NOOP?",
                 style = NoopType.headline,
                 color = Palette.textPrimary,
             )
@@ -433,10 +389,9 @@ private fun ConfidenceCard() {
                 StatePill("Calibrating", tone = StrandTone.Neutral, showsDot = true)
             }
             Text(
-                "Every score carries a small honesty label. Calibrating means NOOP is still " +
-                    "learning your baseline, or doesn't have enough data yet. Building means there's " +
-                    "enough to show, but it's thin. Solid means full inputs are present. When NOOP " +
-                    "can't compute a score honestly, it shows nothing rather than a fake number.",
+                "Calibrating means NOOP is still learning your baseline, Building means the data is thin, and " +
+                    "Solid means every input is present. With too little data, NOOP shows nothing instead of a " +
+                    "guess.",
                 style = NoopType.subhead,
                 color = Palette.textSecondary,
             )
@@ -449,8 +404,7 @@ private fun ConfidenceCard() {
 @Composable
 private fun FooterNote() {
     Text(
-        "These are independent approximations from a consumer strap, built on open science: not " +
-            "medical advice, and not WHOOP's official scores.",
+        "Approximations from a consumer strap, not medical advice.",
         style = NoopType.footnote,
         color = Palette.textTertiary,
         modifier = Modifier

@@ -43,11 +43,7 @@ struct CoachView: View {
 
     var body: some View {
         ScreenScaffold(title: "Coach",
-                       subtitle: "Ask about your charge, effort, rest and workouts, grounded in your own numbers.",
-                       // Liquid finish: the same full-bleed day-of-sky backdrop Today + the other liquid
-                       // tabs carry, so Coach sits in one atmosphere. Static + non-interactive; the frosted
-                       // message/setup cards below sit on the opaque canvas and stay legible.
-                       topBackground: liquidScaffoldSky()) {
+                       subtitle: "Ask about your charge, effort, rest and workouts, grounded in your own numbers.") {
             if coach.isConfigured {
                 connectedHeader
                 consentBar
@@ -102,7 +98,7 @@ struct CoachView: View {
                 }
                 Spacer(minLength: 8)
                 Toggle("", isOn: $coach.dataConsent)
-                    .labelsHidden().toggleStyle(.switch).tint(StrandPalette.accent)
+                    .labelsHidden().toggleStyle(.switch).tint(StrandPalette.switchOn)
                     .accessibilityLabel("Let the coach use my data")
             }
         }
@@ -127,7 +123,7 @@ struct CoachView: View {
                 }
                 Spacer(minLength: 8)
                 Toggle("", isOn: $coach.includeOnDeviceSignals)
-                    .labelsHidden().toggleStyle(.switch).tint(StrandPalette.accent)
+                    .labelsHidden().toggleStyle(.switch).tint(StrandPalette.switchOn)
                     .accessibilityLabel("Also share my patterns and Lab Book with the coach")
             }
         }
@@ -217,7 +213,7 @@ struct CoachView: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
 
-                Text("Coach uses your own API key. Pick a provider, paste a key, and choose a model. Your key is stored securely in the Keychain and never leaves \(Platform.deviceNounPhrase) except as the request you make.")
+                Text("Pick a provider, paste your own API key and choose a model. The key is stored in the Keychain and only leaves \(Platform.deviceNounPhrase) with the requests you make.")
                     .font(StrandFont.subhead)
                     .foregroundStyle(StrandPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -438,7 +434,7 @@ struct CoachView: View {
                 Spacer(minLength: 48)
                 Text(message.text)
                     .font(StrandFont.body)
-                    .foregroundStyle(StrandPalette.surfaceBase)
+                    .foregroundStyle(StrandPalette.goldDeepText)
                     .textSelection(.enabled)
                     .multilineTextAlignment(.leading)
                     .padding(.horizontal, 14)
@@ -576,8 +572,8 @@ struct CoachView: View {
     private var privacyFootnote: some View {
         Label {
             Text(coach.provider == .custom
-                 ? "Coach talks only to the server URL you set. Point it at a local model (Ollama, LM Studio, llama.cpp) to keep everything on your own machine. Nothing is sent until you ask."
-                 : "This is the only feature that leaves \(Platform.deviceNounPhrase). It sends a summary of your metrics to \(coach.provider.displayName) using your own key. Nothing is sent until you ask.")
+                 ? "Coach talks only to the server URL you set, and sends nothing until you ask. Point it at a local model to keep everything on your own machine."
+                 : "This is the only feature that leaves \(Platform.deviceNounPhrase): it sends a summary of your metrics to \(coach.provider.displayName) with your own key. Nothing is sent until you ask.")
                 .font(StrandFont.footnote)
                 .foregroundStyle(StrandPalette.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

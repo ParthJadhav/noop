@@ -6,13 +6,19 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.stateDescription
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +35,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,13 +48,11 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.noop.R
 import com.noop.ble.WhoopModel
 import com.noop.data.ImportSummary
 import com.noop.ingest.AppleHealthImporter
@@ -80,6 +84,7 @@ import com.noop.ingest.WhoopCsvImporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 // MARK: - OnboardingScreen
 //
@@ -146,13 +151,7 @@ fun OnboardingScreen(viewModel: AppViewModel, onFinished: () -> Unit) {
         pageIndex++
     }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Palette.surfaceBase,
-    ) {
-        // Design Reset: the flow sits on a flat opaque surfaceBase substrate — no scenic starfield
-        // hero behind the steps (mirrors the iOS onboarding's clean surfaceBase background). Each
-        // step's read-outs live on flat opaque NoopCards over this canvas, not floating on a scene.
+    SkinSurface {
         Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -189,7 +188,6 @@ fun OnboardingScreen(viewModel: AppViewModel, onFinished: () -> Unit) {
                     OnboardingPage.Profile -> ProfileStep()
                     OnboardingPage.Import -> ImportStep(viewModel)
                     OnboardingPage.Notifications -> NotificationsStep()
-                    OnboardingPage.Appearance -> AppearanceStep()
                     OnboardingPage.Done -> DoneStep()
                 }
             }
@@ -227,7 +225,6 @@ private enum class OnboardingPage(val cta: String) {
     Profile("Save & continue"),
     Import("Continue"),
     Notifications("Continue"),
-    Appearance("Continue"),
     Done("Enter NOOP");
 }
 
@@ -358,17 +355,11 @@ private fun WelcomeStep() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // The NOOP mark centred on a flat brushed-titanium hero tile (the metallic titanium ramp, a
-            // reset token — no gold). Clean and flat: a hairline rim, no bloom.
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(150.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(150.dp)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(*Palette.titaniumGradient.toTypedArray()))
-                        .border(1.dp, Palette.hairline, CircleShape),
-                )
-                BrandMark(size = 104.dp)
+            Box(
+                modifier = Modifier.size(120.dp).frostedCardSurface(cornerRadius = 60.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BrandMark(size = 66.dp)
             }
             Spacer(Modifier.height(18.dp))
             Text(
@@ -405,7 +396,7 @@ private fun WhatItDoesStep() {
                 icon = Icons.Filled.MonitorHeart,
                 tint = Palette.accent,
                 title = "Watch your heart, live",
-                body = "Connect a WHOOP, a heart-rate strap or a gym machine and watch each beat in real time, with zones that match your profile. Already have history elsewhere? Import it from WHOOP, Apple Health, Oura, Fitbit or Garmin.",
+                body = "Connect a WHOOP, a heart-rate strap or a gym machine and watch each beat live. You can also import history from WHOOP, Apple Health, Oura, Fitbit or Garmin.",
             )
             FeatureRow(
                 icon = Icons.Filled.Lock,
@@ -447,7 +438,7 @@ private fun BluetoothStep() {
                 icon = Icons.Filled.Lock,
                 tint = Palette.statusPositive,
                 title = "Nothing leaves your phone",
-                message = "NOOP talks to your strap directly over Bluetooth Low Energy. There's no server in the middle. The connection is local, and so is every reading it pulls in.",
+                message = "NOOP talks to your strap directly over Bluetooth, with no server in the middle.",
             )
             Checkline("When Android asks, allow Bluetooth so NOOP can scan and connect.")
             Checkline("WHOOP 5.0/MG may need pairing mode the first time, with the official WHOOP app closed.")
@@ -466,7 +457,7 @@ private fun WearStep() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            IconBadge(icon = Icons.Filled.Sensors, tint = Palette.accent, size = 86)
+            IconBadge(icon = ImageVector.vectorResource(R.drawable.ic_strap), tint = Palette.accent, size = 86, iconScale = 0.58f)
             NoopCard(padding = 18.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Checkline("Wear it snug on your wrist or bicep, sensor against skin.")
@@ -518,9 +509,10 @@ private fun ConnectStep(viewModel: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             IconBadge(
-                icon = if (live.bonded) Icons.Filled.CheckCircle else Icons.Filled.Bluetooth,
+                icon = if (live.bonded) Icons.Filled.CheckCircle else ImageVector.vectorResource(R.drawable.ic_strap),
                 tint = if (live.bonded) Palette.statusPositive else Palette.accent,
                 size = 92,
+                iconScale = if (live.bonded) 0.42f else 0.58f,
             )
 
             val (label, tone, pulsing) = when {
@@ -602,9 +594,8 @@ private fun ConnectStep(viewModel: AppViewModel) {
             // they can continue now and pair a heart-rate strap or import data afterwards.
             if (!live.bonded) {
                 Text(
-                    "No WHOOP? You can still continue. Pair a heart-rate strap (Polar, Wahoo, Coospo, Garmin HRM…) " +
-                        "or a gym machine under Devices, or import from WHOOP, Apple Health, Oura, Fitbit, Garmin " +
-                        "and more under Data Sources. You can do either any time.",
+                    "No WHOOP? Pair a heart-rate strap or gym machine under Devices, or import your history under " +
+                        "Data Sources, any time.",
                     style = NoopType.footnote,
                     color = Palette.textTertiary,
                     textAlign = TextAlign.Center,
@@ -628,7 +619,7 @@ private fun BondedStep(viewModel: AppViewModel) {
             verticalArrangement = Arrangement.Center,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                RecoveryRing(score = 100.0, diameter = 200.dp, lineWidth = 14.dp, showsLabel = false)
+                RecoveryRing(score = 100.0, diameter = 200.dp, showsLabel = false)
                 Icon(
                     Icons.Filled.Check,
                     contentDescription = null,
@@ -659,8 +650,8 @@ private fun BondedStep(viewModel: AppViewModel) {
 private fun ProfileStep() {
     val context = LocalContext.current
     val profile = remember { ProfileStore.from(context.applicationContext) }
-    // Imperial/Metric display preference (D#103). The stored profile is always SI; the steppers keep
-    // operating in SI and only the DISPLAYED value re-labels to lb / ft-in. Held in remembered state
+    // Imperial/Metric display preference (D#103). The stored profile is always SI; the sliders keep
+    // writing SI and only the DISPLAYED value re-labels to lb / ft-in. Held in remembered state
     // (#781) so the Units control below can flip it live. SharedPreferences isn't reactive, so the
     // picker writes through to NoopPrefs AND updates this state to re-render the Weight/Height labels.
     var unitSystem by remember { mutableStateOf(UnitPrefs.system(context)) }
@@ -677,15 +668,14 @@ private fun ProfileStep() {
     ) {
         NoopCard(padding = 18.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                ProfileFieldRow(label = "Age") {
-                    StepperField(
-                        value = "${profile.age}",
-                        unit = "yrs",
-                        accessibility = "Age, ${profile.age} years",
-                        onMinus = { mutate { profile.age -= 1 } },
-                        onPlus = { mutate { profile.age += 1 } },
-                    )
-                }
+                ProfileSlider(
+                    label = "Age",
+                    text = "${profile.age} yrs",
+                    value = profile.age.toDouble(),
+                    range = 13.0..100.0,
+                    step = 1.0,
+                    onChange = { mutate { profile.age = it.roundToInt() } },
+                )
                 ThinDivider()
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Overline("Sex", color = Palette.textTertiary)
@@ -717,24 +707,24 @@ private fun ProfileStep() {
                     )
                 }
                 ThinDivider()
-                ProfileFieldRow(label = "Weight") {
-                    StepperField(
-                        // Full re-labelled string (e.g. "74.5 kg" / "164.2 lb"); unit folded into value.
-                        value = UnitFormatter.massFromKilograms(profile.weightKg, unitSystem),
-                        accessibility = "Weight",
-                        onMinus = { mutate { profile.weightKg = (profile.weightKg - 0.5).coerceIn(30.0, 250.0) } },
-                        onPlus = { mutate { profile.weightKg = (profile.weightKg + 0.5).coerceIn(30.0, 250.0) } },
-                    )
-                }
+                // Whole pounds and inches in imperial, so the value shown never lands between marks.
+                ProfileSlider(
+                    label = "Weight",
+                    text = UnitFormatter.massFromKilograms(profile.weightKg, unitSystem),
+                    value = profile.weightKg,
+                    range = 30.0..250.0,
+                    step = if (unitSystem == UnitSystem.IMPERIAL) 0.45359237 else 0.5,
+                    onChange = { mutate { profile.weightKg = it } },
+                )
                 ThinDivider()
-                ProfileFieldRow(label = "Height") {
-                    StepperField(
-                        value = UnitFormatter.heightFromCentimeters(profile.heightCm, unitSystem),
-                        accessibility = "Height",
-                        onMinus = { mutate { profile.heightCm = (profile.heightCm - 1).coerceIn(120.0, 230.0) } },
-                        onPlus = { mutate { profile.heightCm = (profile.heightCm + 1).coerceIn(120.0, 230.0) } },
-                    )
-                }
+                ProfileSlider(
+                    label = "Height",
+                    text = UnitFormatter.heightFromCentimeters(profile.heightCm, unitSystem),
+                    value = profile.heightCm,
+                    range = 120.0..230.0,
+                    step = if (unitSystem == UnitSystem.IMPERIAL) 2.54 else 1.0,
+                    onChange = { mutate { profile.heightCm = it } },
+                )
             }
         }
 
@@ -888,159 +878,11 @@ private fun NotificationsStep() {
                 icon = Icons.Filled.Bluetooth,
                 tint = Palette.statusPositive,
                 title = "A quiet, ongoing status",
-                message = "NOOP holds the Bluetooth link open in the background so your data stays current. One low-priority notification shows it's connected. Nothing noisy.",
+                message = "NOOP holds the Bluetooth link open in the background so your data stays current. One low-priority notification shows it's connected.",
             )
             Checkline("Wrist alerts (strain nudges and your smart alarm) arrive as notifications too.")
             Checkline("When Android asks, allow notifications so NOOP can keep you informed.")
         }
-    }
-}
-
-// A late step that tells new users NOOP's look is theirs to set — the same System / Light / Dark
-// choice that lives in Settings → Appearance, with a live preview. Writing the choice flips the whole
-// app immediately (AppearancePrefs.mode is snapshot state; Palette re-resolves live), so the picker
-// IS the preview — and two mini swatches show both the warm-paper Light and dark blue-grey looks.
-@Composable
-private fun AppearanceStep() {
-    val context = LocalContext.current
-    var mode by remember { mutableStateOf(AppearancePrefs.mode) }
-
-    StepShell(
-        title = "Make it yours",
-        subtitle = "NOOP follows your system by default, or pick Light or Dark. You can change this any time in Settings → Appearance.",
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            // Two mini look-swatches so the choice is concrete: warm-paper Light and dark blue-grey.
-            // The one matching the live theme carries an accent (blue) rim; System shows whichever
-            // the phone is currently on.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Metrics.gap),
-            ) {
-                ThemeSwatch(
-                    title = "Light",
-                    tokens = LightTokens,
-                    selected = Palette.isLight,
-                    modifier = Modifier.weight(1f),
-                )
-                ThemeSwatch(
-                    title = "Dark",
-                    tokens = DarkTokens,
-                    selected = !Palette.isLight,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            NoopCard(padding = 18.dp) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    ProfileFieldRow(label = "Theme") {
-                        SegmentedPillControl(
-                            items = listOf(AppearanceMode.SYSTEM, AppearanceMode.LIGHT, AppearanceMode.DARK),
-                            selection = mode,
-                            label = { it.label },
-                            onSelect = {
-                                mode = it
-                                // Persist + flip live — the rest of the onboarding (and the app) re-themes
-                                // instantly, so the user sees their choice land before tapping Continue.
-                                AppearancePrefs.set(context, it)
-                            },
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            Icons.Filled.Palette,
-                            contentDescription = null,
-                            tint = Palette.accent,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        Text(
-                            when (mode) {
-                                AppearanceMode.SYSTEM -> "Following your phone's light/dark setting."
-                                AppearanceMode.LIGHT -> "Deep blue accent on warm paper."
-                                AppearanceMode.DARK -> "Deep blue accent on a dark blue-grey canvas."
-                            },
-                            style = NoopType.footnote,
-                            color = Palette.textTertiary,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** A small fixed-palette look-swatch (a surface chip + accent ring + hairline) so the user can see a
- *  theme without switching to it. Uses the passed token set directly (not the live Palette) so Light
- *  always renders Light and Dark always renders Dark, whatever the current theme. */
-@Composable
-private fun ThemeSwatch(
-    title: String,
-    tokens: PaletteTokens,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(76.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(tokens.surfaceBase)
-                .border(
-                    width = if (selected) 2.dp else 1.dp,
-                    color = if (selected) Palette.accent else tokens.hairline,
-                    shape = RoundedCornerShape(14.dp),
-                )
-                .padding(12.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // A mini score bead in the live accent (reset blue — gold is killed), on the theme's
-                // raised card. Uses the live Palette.accent, not tokens.gold (whose LIGHT value is still
-                // the retired gold), so the bead reads as the reset accent on both swatches.
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(Palette.accent),
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .width(46.dp)
-                            .height(7.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(tokens.surfaceRaised),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(32.dp)
-                            .height(7.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(tokens.hairlineStrong),
-                    )
-                }
-            }
-        }
-        Text(
-            title,
-            style = NoopType.footnote,
-            color = if (selected) Palette.accent else Palette.textTertiary,
-        )
     }
 }
 
@@ -1163,7 +1005,7 @@ private fun Checkline(text: String) {
 }
 
 @Composable
-private fun IconBadge(icon: ImageVector, tint: Color, size: Int) {
+private fun IconBadge(icon: ImageVector, tint: Color, size: Int, iconScale: Float = 0.42f) {
     Box(
         modifier = Modifier
             .size(size.dp)
@@ -1172,7 +1014,7 @@ private fun IconBadge(icon: ImageVector, tint: Color, size: Int) {
             .border(1.dp, tint.copy(alpha = 0.28f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size((size * 0.42f).dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size((size * iconScale).dp))
     }
 }
 
@@ -1204,6 +1046,54 @@ private fun ProfileFieldRow(label: String, control: @Composable () -> Unit) {
         control()
     }
 }
+
+/** A labelled slider, with a nudge at each end because a long range is hard to land exactly by finger. It
+ *  rounds to [step] itself: Slider's own `steps` would draw a tick for every one. */
+@Composable
+private fun ProfileSlider(
+    label: String,
+    text: String,
+    value: Double,
+    range: ClosedFloatingPointRange<Double>,
+    step: Double,
+    onChange: (Double) -> Unit,
+) {
+    fun set(new: Double) = onChange(snapToStep(new, step, range))
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = NoopType.body, color = Palette.textPrimary, modifier = Modifier.weight(1f))
+            Text(text, style = NoopType.bodyNumber, color = Palette.textPrimary)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { set(value - step) }) {
+                Icon(Icons.Filled.Remove, contentDescription = "Decrease $label", tint = Palette.textSecondary, modifier = Modifier.size(18.dp))
+            }
+            Slider(
+                value = value.toFloat(),
+                onValueChange = { set(it.toDouble()) },
+                valueRange = range.start.toFloat()..range.endInclusive.toFloat(),
+                colors = SliderDefaults.colors(
+                    thumbColor = Palette.accent,
+                    activeTrackColor = Palette.accent,
+                    inactiveTrackColor = Palette.hairlineStrong,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics {
+                        contentDescription = label
+                        stateDescription = text
+                    },
+            )
+            IconButton(onClick = { set(value + step) }) {
+                Icon(Icons.Filled.Add, contentDescription = "Increase $label", tint = Palette.textSecondary, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/** The nearest whole number of steps, kept inside the range. */
+internal fun snapToStep(value: Double, step: Double, range: ClosedFloatingPointRange<Double>): Double =
+    (Math.round(value / step) * step).coerceIn(range)
 
 @Composable
 private fun ThinDivider() {

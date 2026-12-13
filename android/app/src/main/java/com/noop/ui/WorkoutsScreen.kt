@@ -76,9 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -87,7 +85,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.noop.analytics.WorkoutSport
 import com.noop.data.WorkoutRow
@@ -199,12 +196,6 @@ fun WorkoutsScreen(vm: AppViewModel) {
     LazyScreenScaffold(
         title = "Workouts",
         subtitle = "Every session, threaded together.",
-        // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the time-of-day liquid sky settles
-        // into the theme canvas behind the header + top rows (bled full-width up behind the status bar via
-        // the scaffold's topBackground plumbing), and the cards float OVER it on the flat surface below. The
-        // Android equivalent of the iOS `ScreenScaffold(topBackground: liquidScaffoldSky())`. This screen has
-        // no day-cycle preference gate (unlike Today), so the sky is always on.
-        topBackground = { LiquidScreenSky() },
     ) {
         // Start (or stop) a workout right here, not only on Live — mirrors the Live control (#115).
         item {
@@ -323,8 +314,7 @@ private fun EmptyWorkouts(loaded: Boolean, onAdd: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         DataPendingNote(
             title = "No workouts yet",
-            body = "No workouts yet. They come from your WHOOP and Apple Health history. " +
-                "Import in Data Sources to bring them in, or add one you tracked elsewhere.",
+            body = "No workouts yet. Import your history in Data Sources, or add one you tracked elsewhere.",
         )
         if (loaded) AddWorkoutButton(onAdd)
     }
@@ -532,7 +522,7 @@ private fun FilterPillMenu(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(if (active) Palette.effortColor.copy(alpha = 0.14f) else Palette.surfaceInset.copy(alpha = 0.6f))
+                .background(if (active) Palette.effortColor.copy(alpha = 0.14f) else Palette.surfaceInset)
                 .clickable { open = true }
                 .padding(horizontal = 10.dp, vertical = 6.dp)
                 .semantics { this.contentDescription = "$contentDescription: $title" },
@@ -591,23 +581,12 @@ private fun MergeSportDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
 private fun sessionSelectionKey(row: WorkoutRow): String = "${row.startTs}|${row.sport}"
 
 // MARK: - Liquid hero tokens (the liquid Workouts restyle)
-//
-// The frosted card the Effort vessel floats on, mirroring the iOS/Today LiquidTodayView heroCard. `fill`
-// is a translucent near-black (mock rgba(13,14,20,.80)) so it floats over the day-of-sky; the vessel + the
-// white count-up read crisp on it. Radius 26 + a white@0.11 hairline give the frosted-glass edge. (These
-// are file-scoped to Workouts — the Today equivalents are private to that file.)
-private val LIQUID_HERO_FILL: Color = Color(red = 13f / 255f, green = 14f / 255f, blue = 20f / 255f, alpha = 0.80f)
-private val LIQUID_HERO_RADIUS: Dp = 26.dp
 
-// MARK: - Effort hero (typical-effort liquid vessel over the day-of-sky)
+// MARK: - Effort hero
 //
-// The liquid restyle of the Effort hero: the typical session Effort as a filling LiquidVessel with the
-// headline number counting up over it (the Today HeroScoreVessel idiom), inside a translucent near-black
-// frosted card that floats over the screen-level liquid sky. The vessel FILL fraction reads the AVERAGE
-// per-session strain on the stored 0–100 Effort axis (scale-independent, so the fill is identical whether
-// the user's display scale is Effort 0–100 or WHOOP 0–21); the count-up NUMBER is shown on the user's
-// scale via UnitFormatter, exactly as the old StrainGauge label was. The scenic backdrop + BevelGauge are
-// gone — the frosted card does the contrast work over the sky, matching the iOS liquid hero.
+// The vessel FILL fraction reads the AVERAGE per-session strain on the stored 0–100 Effort axis
+// (scale-independent, so the fill is identical whether the user's display scale is Effort 0–100 or WHOOP 0–21);
+// the count-up NUMBER is shown on the user's scale via UnitFormatter, exactly as the old StrainGauge label was.
 
 @Composable
 private fun EffortHero(
@@ -626,15 +605,10 @@ private fun EffortHero(
     val totalTimeH = rows.mapNotNull { it.durationS }.sum() / 3600.0
     val modal = groups.firstOrNull()
 
-    // The liquid hero CARD: a translucent near-black that floats over the day-of-sky so the vessel + white
-    // count-up read crisp. Radius 26 + a faint white hairline give the frosted-glass edge of the iOS liquid
-    // heroCard (heroFill = rgba(13,14,20,.80), stroke white@0.11). Matches the Today pilot.
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(LIQUID_HERO_RADIUS))
-            .background(LIQUID_HERO_FILL)
-            .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(LIQUID_HERO_RADIUS))
+            .frostedCardSurface()
             .padding(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -647,20 +621,16 @@ private fun EffortHero(
                     LiquidVessel(
                         value = fraction,
                         tint = Palette.effortColor,
-                        // Only slosh once a real Effort value is loaded; an empty window poses static + empty.
                         animated = hasEffort,
                         modifier = Modifier.size(140.dp),
                     )
                     if (hasEffort) {
-                        // Count-up number over the vessel — white, tabular, a soft shadow for legibility,
-                        // hit-transparent so the tap reaches the vessel (splash). Honours the Effort scale.
                         CountUpText(
                             // `shownEffort` is already the display-scaled value, so the interpolated `it` is
                             // in the user's scale — roll it up with the same one-decimal format as before.
                             value = shownEffort,
                             format = { oneDecimal(it) },
-                            style = NoopType.number(30f, weight = FontWeight.Bold)
-                                .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), offset = Offset(0f, 1f), blurRadius = 6f)),
+                            style = NoopType.number(30f, weight = FontWeight.Bold),
                             color = Color.White,
                             modifier = Modifier.clearAndSetSemantics {},
                         )
@@ -960,7 +930,7 @@ private fun SessionsSection(
                 visible.forEachIndexed { idx, row ->
                     SessionRow(
                         row = row,
-                        background = if (idx % 2 == 1) Palette.surfaceInset.copy(alpha = 0.4f) else Color.Transparent,
+                        background = if (idx % 2 == 1) Palette.surfaceInset else Color.Transparent,
                         selectionMode = selectionMode,
                         selected = sessionSelectionKey(row) in selectedKeys,
                         onToggleRow = onToggleRow,
@@ -970,11 +940,11 @@ private fun SessionsSection(
                         onDelete = onDelete,
                         onClick = { selectedRow = it },
                     )
-                    if (idx != visible.lastIndex) FullDivider(alpha = 0.5f)
+                    if (idx != visible.lastIndex) FullDivider()
                 }
                 // "Show more" pages in the next [SESSIONS_PAGE_SIZE] bouts. Hidden once everything is shown.
                 if (remaining > 0) {
-                    FullDivider(alpha = 0.5f)
+                    FullDivider()
                     val more = minOf(remaining, SESSIONS_PAGE_SIZE)
                     Box(
                         modifier = Modifier
@@ -1006,7 +976,7 @@ private fun SelectPill(selectionMode: Boolean, onToggle: () -> Unit) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selectionMode) Palette.effortColor.copy(alpha = 0.14f) else Palette.surfaceInset.copy(alpha = 0.6f))
+            .background(if (selectionMode) Palette.effortColor.copy(alpha = 0.14f) else Palette.surfaceInset)
             .clickable(onClick = onToggle)
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .semantics {
@@ -1782,8 +1752,8 @@ private fun CardDivider() {
 }
 
 @Composable
-private fun FullDivider(alpha: Float = 1f) {
-    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Palette.hairline.copy(alpha = alpha)))
+private fun FullDivider() {
+    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Palette.hairline))
 }
 
 // MARK: - Range model

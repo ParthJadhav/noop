@@ -67,10 +67,9 @@ fun ConnectionHelp(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("WHOOP 5 / MG (experimental)", style = NoopType.headline, color = Palette.textPrimary)
                 Text(
-                    "Your strap is connected and we're trying an experimental handshake to bring up live " +
-                        "heart rate from the standard profile. This isn't verified on 5/MG hardware yet, so " +
-                        "HR may or may not appear, and deeper metrics (recovery, strain, sleep) aren't " +
-                        "decoded for 5/MG yet. Nothing's wrong with your strap - WHOOP 4.0 is fully supported.",
+                    "NOOP is trying an experimental handshake to bring up live heart rate, which isn't verified " +
+                        "on 5/MG yet. Nothing's wrong with your strap, and deeper metrics aren't decoded for 5/MG " +
+                        "yet.",
                     style = NoopType.footnote,
                     color = Palette.textSecondary,
                 )
@@ -86,8 +85,8 @@ fun ConnectionHelp(viewModel: AppViewModel, modifier: Modifier = Modifier) {
             HelpStep(
                 done = !whoopInstalled,
                 title = "Close the official WHOOP app",
-                body = "Your strap only pairs with ONE app at a time. If the WHOOP app is connected, " +
-                    "NOOP can't reach the strap. Force stop it (swiping it out of recents isn't enough).",
+                body = "Your strap only pairs with ONE app at a time. Force stop the WHOOP app (swiping it out of " +
+                    "recents isn't enough).",
                 actionLabel = if (whoopInstalled) "Open WHOOP app, then Force stop" else "WHOOP app isn't installed",
                 enabled = whoopInstalled,
                 onAction = { openAppInfo(context, WHOOP_PACKAGE) },

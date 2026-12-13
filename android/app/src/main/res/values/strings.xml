@@ -40,8 +40,7 @@
     <string name="nav_test_centre">Test Centre</string>
     <string name="nav_more">More</string>
 
-    <!-- More-page section headers (DISPLAY only; the stored expand/collapse key stays the English
-         literal in MoreSectionPrefs so persistence and iOS parity are unaffected). -->
+    <!-- More-page section headers. -->
     <string name="more_group_insights">Insights</string>
     <string name="more_group_body">Body</string>
     <string name="more_group_data">Data</string>

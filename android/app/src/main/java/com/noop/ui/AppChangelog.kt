@@ -2327,22 +2327,22 @@ object AppChangelog {
         Expectation(
             icon = Icons.Outlined.Science,
             title = "Independent, and experimental",
-            body = "NOOP is a personal, open project - not the WHOOP app, and not affiliated with WHOOP. It reads a strap you own, on your own device. Treat it as a capable work-in-progress rather than a finished product.",
+            body = "NOOP is a personal, open project, not the WHOOP app and not affiliated with WHOOP. Treat it as a capable work-in-progress.",
         ),
         Expectation(
             icon = Icons.Outlined.VerifiedUser,
             title = "WHOOP 4.0 is the supported path",
-            body = "WHOOP 4.0 is tested and works end to end. WHOOP 5.0/MG is newer: live heart rate works today, but deeper metrics (recovery, strain, sleep) for 5/MG are still being figured out. NOOP always tells you what's live versus still building.",
+            body = "WHOOP 4.0 is tested and works end to end. On WHOOP 5.0/MG, live heart rate works and deeper metrics are still being figured out.",
         ),
         Expectation(
             icon = Icons.Outlined.HourglassEmpty,
             title = "Your scores build over a few nights",
-            body = "Live heart rate is instant. Recovery, strain and sleep sharpen as NOOP learns your baseline over your first nights of wear. Want your history now? Import your WHOOP export in Data Sources and it backfills in about a minute.",
+            body = "Live heart rate is instant; recovery, strain and sleep sharpen over your first nights of wear. For your history now, import your WHOOP export in Data Sources.",
         ),
         Expectation(
             icon = Icons.Outlined.Shield,
             title = "Everything stays on your device",
-            body = "No account, no cloud, no sync. NOOP talks only to your strap and keeps everything local. Your data is yours alone.",
+            body = "No account, no cloud, no sync. NOOP talks only to your strap and keeps everything local.",
         ),
     )
 }

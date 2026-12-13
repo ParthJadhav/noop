@@ -22,15 +22,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import java.io.File
 
 // MARK: - Profile picture (optional, on-device avatar)
@@ -40,7 +33,7 @@ import java.io.File
 // file in the app-private filesDir; only the file path + an "is set" flag live in SharedPreferences.
 //
 // macOS/iOS parity note: the iOS side keeps the avatar in its ProfileStore as Data on disk. Compose
-// has no OS-reactive store, so — exactly like `AppearancePrefs` / `ChartStylePrefs` in PaletteTokens.kt
+// has no OS-reactive store, so — exactly like `ChartStylePrefs` in ChartStyle.kt
 // — the decoded [ImageBitmap] is held in SNAPSHOT state. Every `ProfileAvatarStore.bitmap` read (the
 // Today header avatar, the Settings avatar) recomposes the moment the photo is set or cleared.
 
@@ -236,39 +229,8 @@ fun ProfileAvatar(
                 modifier = Modifier.size(size).clip(CircleShape),
             )
         } else {
-            // No photo: the NOOP loop mark (open green ring + white core) — the brand glyph, matching the
-            // iOS default avatar. The user's chosen photo path is untouched; this is only the fallback.
-            LoopMark(modifier = Modifier.fillMaxSize())
+            // No photo: the brand mark, as on iOS.
+            BrandMark(size = size)
         }
-    }
-}
-
-/**
- * The NOOP loop mark drawn as a fallback avatar: an OPEN ~80% recovery ring (round caps, starting at 12
- * o'clock, clockwise) in the recovery green with a solid WHITE centre core dot. Matches the iOS BrandMark
- * shape but in the Apple-Fitness green + white core. CLEAN/flat — no glow, no halo. Decorative.
- */
-@Composable
-private fun LoopMark(modifier: Modifier = Modifier) {
-    val ring = Palette.statusPositive   // recovery / "on" green, a design token (no hardcoded hex)
-    val core = if (Palette.isLight) Palette.textPrimary else Color.White
-    Canvas(modifier = modifier) {
-        val stroke = size.minDimension * 0.13f
-        val radius = (size.minDimension - stroke) / 2f
-        val topLeft = Offset(center.x - radius, center.y - radius)
-        val arcSize = Size(radius * 2f, radius * 2f)
-        val capStroke = Stroke(width = stroke, cap = StrokeCap.Round)
-        // Open recovery-ring arc: ~80% (288°), −90° start (12 o'clock), clockwise.
-        drawArc(
-            color = ring,
-            startAngle = -90f,
-            sweepAngle = 288f,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = capStroke,
-        )
-        // Solid white "core" dot at the centre.
-        drawCircle(color = core, radius = stroke * 0.7f, center = center)
     }
 }

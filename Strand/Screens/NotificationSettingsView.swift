@@ -42,7 +42,7 @@ struct NotificationSettingsView: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
 
                 HStack(spacing: 10) {
                     StatePill("\(strapPillTitle)", tone: strapPillTone, pulsing: live.connected)
@@ -72,7 +72,7 @@ struct NotificationSettingsView: View {
                 .foregroundStyle(StrandPalette.accent)
                 .font(.system(size: 13))
                 .accessibilityHidden(true)
-            Text("Wrist delivery isn't live yet. It needs a small on-device watcher (coming in an update) to read macOS notifications. Everything stays on this Mac. Your choices are saved now and will apply automatically once delivery ships.")
+            Text("Wrist delivery isn't live yet. Your choices are saved now and will apply once it ships in an update.")
                 .font(StrandFont.footnote)
                 .foregroundStyle(StrandPalette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -147,7 +147,7 @@ struct NotificationSettingsView: View {
                 set: { store.setEnabled(app.id, $0) }))
                 .labelsHidden()
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
                 .accessibilityLabel("\(app.name) wrist alerts")
         }
         .frame(minHeight: 42)
@@ -344,7 +344,7 @@ private struct FormToggleRow: View {
             Toggle("", isOn: $isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
                 .accessibilityLabel(label)
         }
         .frame(minHeight: 42)
@@ -363,7 +363,7 @@ private struct FormToggleRow: View {
         .environmentObject(model)
         .environmentObject(model.live)
         .frame(width: 760, height: 940)
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
         .preferredColorScheme(.dark)
 }
 #endif

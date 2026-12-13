@@ -188,7 +188,7 @@ struct BondRefusalGiveUp {
     /// #747: the honest user-facing hint shown when auto-reconnect pauses. Tells them WHY it stopped and how
     /// to get going again. Pure; no em-dash. Byte-identical to the Android twin.
     static func pausedHint() -> String {
-        "NOOP stopped retrying because your strap keeps refusing to pair. It is likely still held by the official WHOOP app, or your phone is holding an old pairing. Close the WHOOP app, put the strap in pairing mode (tap until the LEDs flash blue), and if it is listed in your Bluetooth settings choose Forget This Device. Then tap Connect to try again."
+        "NOOP stopped retrying because your strap keeps refusing to pair. Close the WHOOP app, tap the strap until its LEDs flash blue, choose Forget This Device in Bluetooth settings if it is listed, then tap Connect."
     }
 
     /// #750: a short OPAQUE token from a CoreBluetooth-local peripheral UUID for the epitaph. The CB UUID is
@@ -626,7 +626,21 @@ public final class BLEManager: NSObject, ObservableObject {
     public func flushPuffinCaptures() { puffinRecorder.flush() }
 
     // MARK: CoreBluetooth
-    private var central: CBCentralManager!
+    /// Created on first use, because creating it is what raises the system Bluetooth prompt. `init` opens it
+    /// straight away for anyone past onboarding; a new user reaches it through `startBluetooth()`, once
+    /// onboarding has explained why NOOP needs it.
+    private lazy var central: CBCentralManager = {
+        #if os(iOS)
+        // iOS background state preservation/restoration: the restore identifier is what makes
+        // CoreBluetooth relaunch the app into the background and deliver willRestoreState after
+        // a suspend-then-jettison. Without it, willRestoreState is never called.
+        return CBCentralManager(delegate: self, queue: .main,
+                                options: [CBCentralManagerOptionRestoreIdentifierKey: BLEManager.restoreID])
+        #else
+        // Strand (macOS desktop): no state-restoration identifier (iOS background feature).
+        return CBCentralManager(delegate: self, queue: .main)
+        #endif
+    }()
     private var peripheral: CBPeripheral?
     /// Multi-WHOOP: when non-nil, the scan/discover path connects ONLY to the peripheral whose
     /// `identifier == preferredPeripheralUUID` and ignores every other discovered WHOOP. When nil
@@ -765,21 +779,22 @@ public final class BLEManager: NSObject, ObservableObject {
         self.collector = nil
         super.init()
         state.lastSyncedAt = UserDefaults.standard.object(forKey: "lastSyncedAt") as? Double
-        // Restore identifier + background-capable central (foundation for M3 state restoration).
-        #if os(iOS)
-        // iOS background state preservation/restoration: the restore identifier is what makes
-        // CoreBluetooth relaunch the app into the background and deliver willRestoreState after
-        // a suspend-then-jettison. Without it, willRestoreState is never called.
-        central = CBCentralManager(delegate: self, queue: .main,
-                                   options: [CBCentralManagerOptionRestoreIdentifierKey: BLEManager.restoreID])
-        #else
-        // Strand (macOS desktop): no state-restoration identifier (iOS background feature).
-        central = CBCentralManager(delegate: self, queue: .main)
-        #endif
+        startBluetoothIfExplained()
         // Strap-as-clock: an incoming EVENT packet kicks a rate-limited catch-up sync.
         router.onSyncTrigger = { [weak self] in self?.requestSync(.strap) }
         // #78 hole-4: a paused-for-bond-loop strap gets one bounded salvage attempt per app-foreground.
         installForegroundSalvageProbe()
+    }
+
+    /// Open Bluetooth, which raises the system prompt the first time. Safe to call again.
+    public func startBluetooth() { _ = central }
+
+    /// At launch, open Bluetooth only if that can't surprise anyone: the prompt was already answered, or
+    /// onboarding (which explains it) is done.
+    private func startBluetoothIfExplained() {
+        if CBCentralManager.authorization != .notDetermined || UserDefaults.standard.bool(forKey: "noop.onboarded") {
+            startBluetooth()
+        }
     }
 
     /// Build the WhoopStore + Collector + Backfiller asynchronously. Safe to call multiple
@@ -894,15 +909,7 @@ public final class BLEManager: NSObject, ObservableObject {
         self.collector = collector
         super.init()
         state.lastSyncedAt = UserDefaults.standard.object(forKey: "lastSyncedAt") as? Double
-        // Restore identifier + background-capable central (mirrors the production initializer
-        // so a restored manager matches by identifier; only exercised by tests/previews).
-        #if os(iOS)
-        central = CBCentralManager(delegate: self, queue: .main,
-                                   options: [CBCentralManagerOptionRestoreIdentifierKey: BLEManager.restoreID])
-        #else
-        // Strand (macOS desktop): no state-restoration identifier (iOS background feature).
-        central = CBCentralManager(delegate: self, queue: .main)
-        #endif
+        startBluetoothIfExplained()
         // Strap-as-clock: an incoming EVENT packet kicks a rate-limited catch-up sync.
         router.onSyncTrigger = { [weak self] in self?.requestSync(.strap) }
         // #78 hole-4: a paused-for-bond-loop strap gets one bounded salvage attempt per app-foreground.
@@ -1678,7 +1685,7 @@ public final class BLEManager: NSObject, ObservableObject {
             let sustainedEmpty = emptySyncTracker.recordCompletedSync(
                 bankedSensorRecords: bankedSensorRecords, consoleOnly: bankedNothing)
             if unarchived > 0 {
-                state.lastSyncError = "Synced, but \(archived + unarchived) record(s) couldn't be decoded (unrecognised strap firmware layout), and the on-device archive is full - the \(unarchived) newest weren't preserved. Please share a strap log so the layout can be mapped."
+                state.lastSyncError = "Synced, but \(archived + unarchived) record(s) couldn't be decoded and the \(unarchived) newest weren't kept because the archive is full. Please share a strap log."
             } else if archived > 0 {
                 state.lastSyncError = "Synced, but \(archived) record(s) couldn't be decoded (unrecognised strap firmware layout). The raw bytes were saved on this Mac - please share a strap log so the layout can be mapped."
             } else if bankedNothing {
@@ -1692,7 +1699,7 @@ public final class BLEManager: NSObject, ObservableObject {
                     : "metadata-only, 0 sensor rows persisted"
                 log("Backfill: completed but the strap banked no sensor history (\(detail)); consecutive empty syncs = \(emptySyncTracker.consecutiveEmptySyncs).")
                 state.lastSyncError = sustainedEmpty
-                    ? "Synced, but your strap had no stored history to hand over - only its diagnostic output. This usually means its clock has lost sync, so it isn't saving data to flash. Fully charge it to 100%, then reconnect, and it should start banking again."
+                    ? "Synced, but your strap had no stored history, usually because its clock lost sync. Charge it to 100%, then reconnect."
                     : nil
             } else {
                 state.lastSyncError = nil
@@ -2736,7 +2743,7 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
             }
             if state.reconnectGuide == nil {
                 state.reconnectGuide = """
-                Your strap keeps connecting and then dropping a second later. This is almost always a stale Bluetooth pairing - usually after a WHOOP firmware update, or the official WHOOP app holding the strap. NOOP works fine once it's re-paired:
+                Your strap keeps connecting, then dropping, which is almost always a stale Bluetooth pairing. Re-pair it:
 
                 1. Quit the official WHOOP app (or turn off Bluetooth on that phone).
                 2. Open System Settings → Bluetooth and Forget your WHOOP if it's listed.
@@ -2860,7 +2867,7 @@ extension BLEManager: @preconcurrency CBCentralManagerDelegate {
         }
         if let cbErr = error as? CBError, cbErr.code == .peerRemovedPairingInformation {
             state.reconnectGuide = """
-            Your strap's Bluetooth pairing was reset - usually by a WHOOP firmware update, or the official WHOOP app reconnecting. NOOP works fine on the new firmware; you just need to re-pair:
+            Your strap's Bluetooth pairing was reset, usually by a firmware update or the official WHOOP app. Re-pair it:
 
             1. Quit the official WHOOP app (or turn off Bluetooth on that phone).
             2. Open System Settings → Bluetooth and Forget “WHOOP MG” if it's listed.
@@ -3071,7 +3078,7 @@ extension BLEManager: @preconcurrency CBPeripheralDelegate {
                     // counting silently; recordRefusal() below stays false (latched), so no epitaph spam.
                     log("WHOOP 5/MG: bond still refused during a paused-state probe (streak \(bondRefusalStreak)) - the give-up stays latched")
                 } else if bondRefusalStreak >= 2 {
-                    state.pairingHint = "NOOP can see your strap but it's refusing to pair - it's likely still bonded to the official WHOOP app, or your phone is holding an old pairing. To fix it: (1) fully close the WHOOP app, (2) on a 5.0/MG, tap the band repeatedly until the LEDs flash blue (pairing mode), (3) if your strap is listed under iPhone Settings → Bluetooth, tap it and choose Forget This Device, then reconnect in NOOP."
+                    state.pairingHint = "Your strap is refusing to pair, likely because the official WHOOP app or an old phone pairing still holds it. Close the WHOOP app, tap a 5.0/MG until its LEDs flash blue (pairing mode), forget the strap under iPhone Settings → Bluetooth if it is listed, then reconnect."
                     log("WHOOP 5/MG: bond refused \(bondRefusalStreak)× with no successful bond — the strap is refusing the encrypted link (WHOOP app holds it, or a stale iOS pairing). Surfacing pairing-mode + forget-device guidance (#78).")
                 } else {
                     log("WHOOP 5/MG: bond write refused (insufficient) — retrying once; will surface pairing-mode guidance if it persists (#78).")

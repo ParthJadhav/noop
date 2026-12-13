@@ -84,9 +84,8 @@ public enum SpotHrvReading {
     /// beats) and adds the source-specific noise note for an optical-PPG strap.
     public static func caveatFor(_ source: Source) -> String {
         let base =
-            "This is a spot reading over a short, still capture, not your overnight HRV baseline. " +
-            "Take it seated, still, and at a consistent time of day for comparable numbers, and " +
-            "only a reading with enough clean beats is shown."
+            "A spot reading from a short, still capture, not your overnight HRV baseline, so take it " +
+            "seated at a consistent time of day."
         switch source {
         case .opticalPPG:
             return base + " On a WHOOP 5.0/MG the intervals come from the optical pulse signal, which is " +

@@ -51,7 +51,7 @@ struct CaffeineLogCard: View {
                     // Optional amount — leave blank if you don't know it. We never invent a number.
                     HStack {
                         TextField("Amount in mg (optional)", text: $mgDraft)
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(SkinFieldStyle())
                         #if os(iOS)
                             .keyboardType(.numberPad)
                         #endif
@@ -104,7 +104,7 @@ struct CaffeineLogCard: View {
                 }
                 Spacer(minLength: 8)
                 Toggle("", isOn: $cutoffEnabled)
-                    .labelsHidden().toggleStyle(.switch).tint(StrandPalette.accent)
+                    .labelsHidden().toggleStyle(.switch).tint(StrandPalette.switchOn)
                     .accessibilityLabel("Warn me about caffeine close to bedtime")
             }
             if cutoffEnabled {
@@ -161,8 +161,8 @@ struct CaffeineLogCard: View {
         let n = latePastCutoffCount
         // Whole-phrase variants per count so translators see complete sentences (never a stitched lead).
         return n == 1
-            ? String(localized: "A logged caffeine is past your bedtime cutoff. It may still be on board and keep you up. Just a timing heads-up.")
-            : String(localized: "\(n) logged caffeines are past your bedtime cutoff. They may still be on board and keep you up. Just a timing heads-up.")
+            ? String(localized: "A logged caffeine is past your bedtime cutoff and may keep you up.")
+            : String(localized: "\(n) logged caffeines are past your bedtime cutoff and may keep you up.")
     }
 
     /// The cutoff time-of-day label, derived from bedtime minus the dose-decay lead (shared model).
@@ -315,7 +315,7 @@ struct CaffeineLogCard: View {
         Button(action: action) {
             Text(label)
                 .font(StrandFont.footnote)
-                .foregroundStyle(selected ? StrandPalette.surfaceBase : StrandPalette.textSecondary)
+                .foregroundStyle(selected ? StrandPalette.goldDeepText : StrandPalette.textSecondary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
                 .background(selected ? StrandPalette.accent : StrandPalette.surfaceInset, in: Capsule())

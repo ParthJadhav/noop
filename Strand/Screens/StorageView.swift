@@ -106,7 +106,7 @@ struct StorageView: View {
     private var explainerCard: some View {
         DataPendingNote(
             title: "Why does this grow?",
-            message: "When you import an Apple Health or WHOOP export, iOS hands NOOP a private copy of the file. NOOP reads it, saves your data into the health database, then deletes the copy. Older builds didn't delete every copy. This screen reclaims any that were left behind.",
+            message: "Imports leave a private copy of the export file, which older builds didn't always delete. This screen reclaims any left behind.",
             symbol: "questionmark.circle")
     }
 

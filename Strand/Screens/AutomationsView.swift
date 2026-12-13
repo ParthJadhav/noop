@@ -328,7 +328,7 @@ struct AutomationsView: View {
                 // see the Health card can't enable the feature from here either.
                 if cycleOptInApplies {
                     ToggleRow(label: String(localized: "Cycle awareness"),
-                              help: String(localized: "Reads a coarse menstrual-cycle phase from your nightly skin temperature, entirely on \(Platform.deviceNounPhrase). Awareness only: not contraception, not a fertility predictor, not a medical service. The card appears in Health."),
+                              help: String(localized: "Reads a coarse menstrual-cycle phase from your nightly skin temperature, on \(Platform.deviceNounPhrase). Awareness only: not contraception, not a fertility predictor, not a medical service."),
                               isOn: $cycleAwareness)
                         .onChangeCompat(of: cycleAwareness) { on in
                             model.cycleAwarenessEnabled = on
@@ -337,7 +337,7 @@ struct AutomationsView: View {
                     rowDivider
                 }
                 ToggleRow(label: String(localized: "Rhythm visualization (experimental)"),
-                          help: String(localized: "An experimental picture of your beat-to-beat heart timing. Not an ECG and not a diagnosis. You'll read and accept an experimental note before it shows anything."),
+                          help: String(localized: "An experimental picture of your beat-to-beat heart timing. Not an ECG and not a diagnosis."),
                           isOn: $rhythmEnabled)
                 if rhythmEnabled {
                     rowDivider
@@ -415,7 +415,7 @@ struct AutomationsView: View {
 
     private func shortcutField(_ placeholder: String, text: Binding<String>) -> some View {
         TextField(placeholder, text: text)
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(SkinFieldStyle())
             .font(StrandFont.body)
             .frame(maxWidth: 320)
     }
@@ -499,7 +499,7 @@ private struct ToggleRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
-            Toggle("", isOn: $isOn).labelsHidden().toggleStyle(.switch).tint(StrandPalette.accent)
+            Toggle("", isOn: $isOn).labelsHidden().toggleStyle(.switch).tint(StrandPalette.switchOn)
                 .accessibilityLabel(label)
         }
         .frame(minHeight: 42).padding(.vertical, 4)

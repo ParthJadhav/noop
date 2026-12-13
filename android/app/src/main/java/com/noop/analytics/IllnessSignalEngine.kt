@@ -119,7 +119,7 @@ object IllnessSignalEngine {
             val copy = if (agreeing)
                 "Rest up - you logged feeling unwell, and your numbers agree. $disclaimerTail"
             else
-                "Rest up - you logged feeling unwell. Take it easy today. $disclaimerTail"
+                "Rest up - you logged feeling unwell. $disclaimerTail"
             return Result(score, Level.ALREADY_UNWELL, firedSignals, emptyList(), signalCount, copy)
         }
 
@@ -149,14 +149,13 @@ object IllnessSignalEngine {
 
         // No confounder. Mild stays in the detail view; a strong composite raises.
         if (score < raiseThreshold) {
-            val copy = "A few signals are mildly up ($signalsPhrase). Nothing alarming - worth a calmer " +
-                "day. $disclaimerTail"
+            val copy = "A few signals are mildly up ($signalsPhrase), so a calmer day is worth it. $disclaimerTail"
             return Result(score, Level.MILD, firedSignals, emptyList(), signalCount, copy)
         }
 
         val ruledOut = "no alcohol or travel logged"
-        val copy = "Heads-up - your body looks strained. $signalsPhrase. With $ruledOut, consider " +
-            "taking it easy. $disclaimerTail"
+        val copy = "Heads-up - your body looks strained ($signalsPhrase); with $ruledOut, consider taking it " +
+            "easy. $disclaimerTail"
         return Result(score, Level.RAISED, firedSignals, emptyList(), signalCount, copy)
     }
 

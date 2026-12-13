@@ -49,13 +49,8 @@ public struct GlowRing: View {
 
     public var body: some View {
         ZStack {
-            // Clearly-visible full-circle track, so the arc reads as a fraction of a circle (like WHOOP).
-            Circle()
-                .stroke(StrandPalette.textPrimary.opacity(0.10),
-                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-
-            // Design Reset: NO glow. A flat, crisp solid arc only — the clean Material-style look.
-            arc.stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            SkinDial(fraction: filled, tint: color)
+                .animation(reduceMotion ? nil : drawSpring, value: filled)
 
             // Centred rolling number.
             Text(format(shown))

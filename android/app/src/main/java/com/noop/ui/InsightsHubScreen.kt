@@ -123,10 +123,9 @@ fun InsightsHubScreen(vm: AppViewModel) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Overline("How to read this", color = Palette.textTertiary)
                 Text(
-                    "Everything here is a pattern in your own logged days: an association with an " +
-                        "effect size and confidence, never a cause or a diagnosis. Population patterns " +
-                        "are shown as “typical” and are always overridden by your own data once " +
-                        "you have enough of it. Approximations, not WHOOP’s scores; not a medical device.",
+                    "Everything here is a pattern in your own logged days: an association, never a cause or a " +
+                        "diagnosis. “Typical” patterns give way to your own data once you have enough; NOOP is not a " +
+                        "medical device.",
                     style = NoopType.footnote,
                     color = Palette.textTertiary,
                 )
@@ -162,8 +161,8 @@ private fun MoversSection(
             NoopCard {
                 Text(
                     "Not enough overlap between your journal answers and " +
-                        "${outcome.outcomeName.lowercase(Locale.US)} yet. Keep logging. Each behaviour " +
-                        "needs days both with and without it before NOOP can read its effect.",
+                        "${outcome.outcomeName.lowercase(Locale.US)} yet. Keep logging: each behaviour needs days " +
+                        "both with and without it.",
                     style = NoopType.subhead,
                     color = Palette.textTertiary,
                 )
@@ -269,9 +268,8 @@ private fun DoseSection(cards: List<DoseCardData>) {
         if (cards.isEmpty()) {
             NoopCard {
                 Text(
-                    "Log alcohol or late caffeine with an amount and NOOP fits a personal dose curve: " +
-                        "how much each extra unit tends to move your numbers. Until then it shows " +
-                        "typical patterns, clearly labelled as not yet yours.",
+                    "Log alcohol or late caffeine with an amount and NOOP fits your personal dose curve. Until " +
+                        "then it shows typical patterns, labelled as not yet yours.",
                     style = NoopType.subhead,
                     color = Palette.textSecondary,
                 )

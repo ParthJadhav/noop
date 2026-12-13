@@ -174,15 +174,6 @@ fun IntervalsScreen(vm: AppViewModel) {
         IntervalPhase.Rest -> Palette.restColor
         IntervalPhase.Done -> Palette.statusPositive
     }
-    // Deep→bright ramp for the active phase, fed to the hero progress BevelGauge's arc.
-    val phaseStops = when (phase) {
-        IntervalPhase.Work -> Palette.effortGradientStops
-        IntervalPhase.Rest -> Palette.restGradientStops
-        IntervalPhase.Done -> listOf(
-            0f to Palette.statusPositive.copy(alpha = 0.6f),
-            1f to Palette.statusPositive,
-        )
-    }
     val atCleanStart = !running && remaining == phaseDuration &&
         currentRound == 1 && phase == IntervalPhase.Work && elapsed == 0
 
@@ -223,17 +214,13 @@ fun IntervalsScreen(vm: AppViewModel) {
         }
         }
 
-        // --- Stage hero: the immersive timer face over a scenic Effort backdrop ---
         item {
-        // The running timer is the hero — a layered-ring BevelGauge of the phase progress, glowing
-        // in the active phase's world (WORK → effort amber, REST → rest periwinkle), on a frosted
-        // Effort-tinted card over a starfield. The countdown is the gauge's centred numeral.
+        // The countdown is the gauge's centred numeral.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(Metrics.cardRadius)),
         ) {
-            ScenicHeroBackground(modifier = Modifier.matchParentSize(), domain = DomainTheme.Effort)
             NoopCard(padding = 24.dp, tint = phaseColor) {
                 Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                     // Phase chip + round chip line — both frosted.
@@ -253,12 +240,10 @@ fun IntervalsScreen(vm: AppViewModel) {
                     ) {
                         BevelGauge(
                             fraction = if (isFinished) 1.0 else intervalProgress,
-                            stops = phaseStops,
                             tipColor = phaseColor,
                             numberText = if (isFinished) "✓" else remaining.toString(),
                             captionText = if (isFinished) "SESSION DONE" else "SECONDS",
                             diameter = 240.dp,
-                            lineWidth = 18.dp,
                         )
                     }
 
