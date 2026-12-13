@@ -438,9 +438,8 @@ private fun SkinTempSuiteSection(
         signals?.bodyClock?.let { BodyClockCard(estimate = it) }
 
         Text(
-            "Cycle phase, body-clock and illness heads-up are approximations computed on your device from " +
-                "your own nightly temperature, heart rate and HRV: observations about your own numbers, " +
-                "never a diagnosis. They never leave this phone.",
+            "Cycle phase, body-clock and illness heads-up are on-device approximations from your own " +
+                "numbers, never a diagnosis. They never leave this phone.",
             style = NoopType.footnote,
             color = Palette.textTertiary,
         )
@@ -1451,10 +1450,9 @@ private fun VitalsSection(
 
         if (footer) {
             Text(
-                text = "SpO₂, respiratory rate and skin temperature are sleep-window " +
-                    "aggregates from your most recent imported day; resting HR and HRV update daily. " +
-                    "Once NOOP has 14 nights of history, in-range compares each vital to your own " +
-                    "baseline (approximate, not medical advice); until then typical adult ranges apply.",
+                text = "SpO₂, respiratory rate and skin temperature come from your most recent imported night; " +
+                    "resting HR and HRV update daily. In-range uses typical adult ranges until NOOP has 14 " +
+                    "nights, then your own baseline (approximate, not medical advice).",
                 style = NoopType.footnote,
                 color = Palette.textTertiary,
             )

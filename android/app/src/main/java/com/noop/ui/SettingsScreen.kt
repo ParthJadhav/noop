@@ -553,7 +553,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
         SettingsSection(
             icon = Icons.Outlined.AccountCircle,
             title = "Profile photo",
-            blurb = "Optional. Add a photo for the avatar in the top-left. Stored only on this phone. NOOP is offline, so it's never uploaded.",
+            blurb = "Optional photo for the avatar in the top-left. Stored only on this phone, never uploaded.",
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -746,7 +746,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     )
                 }
                 Text(
-                    "Counter ticks per step. Leave at 1.0 unless your steps run high. On a WHOOP 5/MG they can run very high (10× or more), so this goes up to 30. Walk a known 1,000 steps and divide NOOP's count by the real count to get your value.",
+                    "Counter ticks per step: leave at 1.0 unless your steps run high, as they can on a WHOOP 5/MG. To find your value, walk a known 1,000 steps and divide NOOP's count by the real count.",
                     style = NoopType.footnote,
                     color = Palette.textTertiary,
                 )
@@ -808,7 +808,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
         SettingsSection(
             icon = Icons.Filled.Straighten,
             title = "Units",
-            blurb = "Choose how distances, weights, heights, temperatures and Effort are shown. Your data is always stored the same way. This only changes the display.",
+            blurb = "Choose how distances, weights, heights, temperatures and Effort are shown. This only changes the display, not your stored data.",
         ) {
             Column {
                 FormRow(label = "Measurement system") {
@@ -884,7 +884,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
         SettingsSection(
             icon = Icons.Filled.Sensors,
             title = "Strap",
-            blurb = "NOOP pairs directly with your WHOOP over Bluetooth: no WHOOP app, no cloud.",
+            blurb = "NOOP pairs directly with your WHOOP over Bluetooth, with no cloud.",
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(
@@ -1023,7 +1023,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                             color = Palette.textPrimary,
                         )
                         Text(
-                            "Keeps the detailed beat-to-beat stream running all day and night, not just while a live screen is open, so NOOP captures much more for overnight HRV, recovery and sleep. Uses more battery (your strap streams heart rate continuously). Needs \"Keep connected in the background\" on.",
+                            "Keeps the beat-to-beat heart-rate stream running day and night, so NOOP captures more for HRV, recovery and sleep. Uses more strap battery and needs \"Keep connected in the background\" on.",
                             style = NoopType.footnote,
                             color = Palette.textTertiary,
                         )
@@ -1190,7 +1190,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
         SettingsSection(
             icon = Icons.Filled.Science,
             title = "Experimental · WHOOP 5 / MG",
-            blurb = "Live heart rate already works on a WHOOP 5/MG strap. These probes go further and try to coax more out of it. They are guesses, off by default, and only ever touch a 5/MG strap. WHOOP 4.0 is never affected.",
+            blurb = "These probes try to coax more than live heart rate out of a WHOOP 5/MG strap. They are guesses, off by default, and never touch a WHOOP 4.0.",
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -1223,7 +1223,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     )
                 }
                 Text(
-                    "On a 5/MG connection NOOP will send a puffin realtime-stream request after the handshake, and log what comes back. If you have a 5/MG strap, turning this on and sharing your strap log helps map the protocol. No effect on WHOOP 4.0.",
+                    "On a 5/MG connection NOOP sends a puffin realtime-stream request and logs what comes back. Sharing your strap log helps map the protocol.",
                     style = NoopType.caption,
                     color = Palette.textTertiary,
                 )
@@ -1260,7 +1260,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     )
                 }
                 Text(
-                    "Makes your WHOOP 5.0/MG advertise its heart rate as a standard Bluetooth HR sensor, so a Garmin (Edge/watch), Zwift or gym equipment can use it during a workout. Applied on the next connection (and immediately if connected); writes the strap's whoop_live_hr_in_adv_ind_pkt flag. Reversible. 5/MG only.",
+                    "Makes your WHOOP 5.0/MG advertise its heart rate as a standard Bluetooth sensor for a Garmin, Zwift or gym equipment. Reversible, and applied on the next connection.",
                     style = NoopType.caption,
                     color = Palette.textTertiary,
                 )
@@ -1296,7 +1296,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     )
                 }
                 Text(
-                    "WHOOP 5/MG straps hand a fresh app only live heart rate. The official app switches on the deeper streams (high-rate HR + motion + history) by writing a set of feature flags, a sequence two independent projects have documented. With this on, the button below sends that exact sequence to your strap. Unlike everything else here it does write to the strap, but it's reversible (it only changes which data the strap emits) and is the same thing the official app does. Experimental: it may do nothing on your firmware.",
+                    "Sends your 5/MG strap the documented feature-flag sequence the official app uses to switch on deeper streams. It writes to the strap but is reversible, and may do nothing on your firmware.",
                     style = NoopType.caption,
                     color = Palette.textTertiary,
                 )
@@ -1369,7 +1369,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     )
                 }
                 Text(
-                    "Records the raw frames of each 5/MG history sync to a file on this phone, so you can share them and help NOOP learn to decode 5/MG sleep, recovery and strain. The file contains raw biometric frames (heart rate, R-R, skin temperature, motion) and the strap's own diagnostic text. Nothing leaves the phone unless you share it. Off by default.",
+                    "Records the raw frames of each 5/MG history sync, including raw biometrics and the strap's diagnostic text, to a file on this phone. Nothing leaves the phone unless you share it.",
                     style = NoopType.caption,
                     color = Palette.textTertiary,
                 )
@@ -1400,7 +1400,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
         SettingsSection(
             icon = Icons.Filled.Science,
             title = "Diagnostics",
-            blurb = "A read-only export of the decoded sensor streams NOOP already stores. Works on any strap. Nothing is written to your device, and nothing is uploaded.",
+            blurb = "A read-only export of the decoded sensor streams NOOP already stores. Nothing is written to your device, and nothing is uploaded.",
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // --- Experimental sleep staging (V2) — opt-in, default OFF, every model. (V7 Pillar 3b) ---
@@ -1434,10 +1434,8 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     )
                 }
                 Text(
-                    "A transparent cardiorespiratory recipe that recovers deep and REM better than the " +
-                        "default staging. Opt-in and experimental: it only changes how already-detected " +
-                        "nights are split into stages (detection and scores are unchanged), and the default " +
-                        "staging stays in place if you leave this off. Takes effect on the next nights staged.",
+                    "An experimental cardiorespiratory recipe that recovers deep and REM better than the default. " +
+                        "It only changes how nights are split into stages, from the next night on.",
                     style = NoopType.caption,
                     color = Palette.textTertiary,
                 )
@@ -1453,7 +1451,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     onClick = { scope.launch { RawSensorExport.export(context, vm.repo) } },
                 )
                 Text(
-                    "Saves the last 24h of decoded sensor samples (heart rate, R-R, motion, steps and any 5/MG deep streams you've unlocked) as one CSV you can share, for tinkering with your own data. Nothing leaves the phone unless you share it.",
+                    "Saves the last 24h of decoded sensor samples as one CSV you can share. Nothing leaves the phone unless you share it.",
                     style = NoopType.caption,
                     color = Palette.textTertiary,
                 )
@@ -1487,7 +1485,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
         SettingsSection(
             icon = Icons.Filled.Storage,
             title = "Scheduled debug export (#510)",
-            blurb = "Once a day at a time you choose, NOOP writes a timestamped strap log (plus the raw 5/MG capture, if you have one) to its export folder. No sharing, nothing leaves the phone. Useful for chasing an intermittent overnight fault. Off by default.",
+            blurb = "Once a day at a time you choose, NOOP writes a timestamped strap log to its export folder. Nothing leaves the phone.",
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -1620,7 +1618,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 }
                 ToggleRow(
                     title = "Hydration tracking",
-                    detail = "Adds a simple fluid log with a daily goal that adjusts to your effort. Tap to add a sip, cup or bottle and watch a progress ring fill. On this phone only. Nothing is synced.",
+                    detail = "Adds a fluid log with a daily goal that adjusts to your effort. On this phone only.",
                     checked = hydrationTracking,
                     onCheckedChange = {
                         hydrationTracking = it
@@ -1630,7 +1628,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 RowDivider()
                 ToggleRow(
                     title = "Auto-detect workouts",
-                    detail = "After a sync, NOOP looks over your recent heart rate for a sustained, raised stretch that looks like exercise and offers to save it. It only ever suggests. Nothing is saved until you tap Save, and you can dismiss any suggestion. Deliberately conservative, so the odd workout may be missed. On this phone only.",
+                    detail = "After a sync, NOOP offers to save any raised heart-rate stretch that looks like exercise. Nothing is saved until you tap Save, and the odd workout may be missed.",
                     checked = autoDetectWorkouts,
                     onCheckedChange = {
                         autoDetectWorkouts = it
@@ -1640,7 +1638,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 RowDivider()
                 ToggleRow(
                     title = "Keep screen on during a workout",
-                    detail = "Holds the screen awake while you're recording a workout, so your live heart rate stays visible without the phone dimming. Only applies during a recording. The screen sleeps normally the rest of the time. Leaving it on does use a bit more battery, and means your unlocked screen stays visible for the whole workout, so flip it off if that's a concern.",
+                    detail = "Keeps the screen awake while you record a workout, so your live heart rate stays visible. Uses a bit more battery and leaves your unlocked screen on for the whole workout.",
                     checked = workoutKeepScreenOn,
                     onCheckedChange = {
                         workoutKeepScreenOn = it
@@ -1662,7 +1660,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 RowDivider()
                 ToggleRow(
                     title = "Stress check-ins (haptic)",
-                    detail = "Lets NOOP notice a fresh HRV dip while you're still and offer a minute to breathe. \"Stress\" here is an autonomic proxy from your own baseline, never a diagnosis. The strap gives one light confirming buzz; no push notification.",
+                    detail = "Lets NOOP notice a fresh HRV dip while you're still and offer a minute to breathe, with one light buzz on the strap. \"Stress\" here is an autonomic proxy from your own baseline, never a diagnosis.",
                     checked = stressCheckIn,
                     onCheckedChange = {
                         stressCheckIn = it
@@ -1685,7 +1683,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 RowDivider()
                 ToggleRow(
                     title = "Rhythm (experimental)",
-                    detail = "An experimental picture of your beat-to-beat timing: a Poincaré scatter and plain regularity stats from quiet resting windows. Not an ECG and not a diagnosis; you'll read a short disclaimer and accept before it turns on.",
+                    detail = "An experimental picture of your beat-to-beat heart timing. Not an ECG and not a diagnosis.",
                     checked = rhythmEnabled,
                     onCheckedChange = {
                         // Enabling here just un-gates the experimental item; the screen itself still shows
@@ -1702,7 +1700,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 RowDivider()
                 ToggleRow(
                     title = "Share on-device signals with the Coach",
-                    detail = "When the opt-in Coach is set up with your own key, also include a short summary of your strongest on-device patterns and Lab Book markers in its context. Summary only; no raw data leaves your phone. Requires the Coach's own data consent first.",
+                    detail = "Also sends the Coach a short summary of your strongest patterns and Lab Book markers. Summary only: no raw data leaves your phone, and the Coach's own data consent comes first.",
                     checked = coachSignals,
                     onCheckedChange = {
                         coachSignals = it
@@ -1746,7 +1744,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Recalibrate Charge baseline", style = NoopType.subhead, color = Palette.textPrimary)
                     Text(
-                        "Restarts the roughly 4-night build-up for Charge and your HRV baseline from tonight. Use it if a bad first week set your baseline off. Your history stays.",
+                        "Restarts the roughly 4-night build-up for Charge and your HRV baseline from tonight. Your history stays.",
                         style = NoopType.footnote,
                         color = Palette.textTertiary,
                     )
@@ -1769,7 +1767,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 title = { Text("Recalibrate your Charge baseline?", style = NoopType.title2, color = Palette.textPrimary) },
                 text = {
                     Text(
-                        "This restarts the roughly 4-night build-up for Charge and your HRV baseline. Your history stays. Use it if a bad first week, like wearing it while sick, set your baseline off.",
+                        "This restarts the roughly 4-night build-up for Charge and your HRV baseline. Your history stays.",
                         style = NoopType.subhead,
                         color = Palette.textSecondary,
                     )
@@ -1794,7 +1792,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                             vm.syncNow()
                             Toast.makeText(
                                 context,
-                                "Charge baseline reset. NOOP will re-learn it from tonight. Your history stays, and it takes a few nights to settle.",
+                                "Charge baseline reset: NOOP will re-learn it from tonight. Your history stays, and it takes a few nights to settle.",
                                 Toast.LENGTH_LONG,
                             ).show()
                         },
@@ -1872,8 +1870,9 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 NoteRow(
                     icon = Icons.Filled.Info,
                     iconTint = Palette.textTertiary,
-                    text = "Importing overwrites everything currently on this phone. Your old data is kept in a side file just in case. NOOP needs a relaunch for an import to take effect. " +
-                        "Export CSV writes a WHOOP-format zip of your days, sleeps, workouts and journal that re-imports into NOOP on Android or Mac. On-device computed rows are marked APPROXIMATE in its Source column; the .noopbak backup stays the lossless restore path.",
+                    text = "Importing overwrites everything on this phone (your old data is kept in a side file) and " +
+                        "needs a relaunch. Export CSV writes a WHOOP-format zip that re-imports into NOOP on any " +
+                        "platform.",
                 )
             }
         }
@@ -2021,7 +2020,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 }
 
                 Text(
-                    "A standalone companion for your WHOOP. Everything stays on this phone: your history, your live stream, your numbers. Nothing is uploaded.",
+                    "An independent, experimental companion for your WHOOP, not the WHOOP app. Everything stays on this phone, and nothing is uploaded.",
                     style = NoopType.subhead,
                     color = Palette.textSecondary,
                 )
@@ -2096,7 +2095,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("How your scores work", style = NoopType.headline, color = Palette.textPrimary)
                             Text(
-                                "Charge, Effort and Rest, and how they differ from WHOOP",
+                                "How Charge, Effort and Rest are calculated.",
                                 style = NoopType.footnote,
                                 color = Palette.textSecondary,
                             )
@@ -2164,7 +2163,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        "NOOP is not a medical device. It is for informational and personal-insight purposes only and is not intended to diagnose, treat, cure or prevent any condition. Talk to a clinician for medical advice.",
+                        "NOOP is not a medical device and is not intended to diagnose, treat, cure or prevent any condition. Talk to a clinician for medical advice.",
                         style = NoopType.footnote,
                         color = Palette.textSecondary,
                     )

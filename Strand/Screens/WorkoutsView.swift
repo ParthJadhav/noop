@@ -133,7 +133,7 @@ struct WorkoutsView: View {
             if allRows.isEmpty {
                 VStack(alignment: .leading, spacing: NoopMetrics.space4) {
                     ComingSoon(what: loaded
-                        ? "No workouts yet. They come from your WHOOP and Apple Health history. Import in Data Sources to bring them in, or add one you tracked elsewhere."
+                        ? "No workouts yet. Import your history in Data Sources, or add one you tracked elsewhere."
                         : "Loading your sessions…")
                     if loaded {
                         HStack(spacing: NoopMetrics.rowSpacing) { startLiveWorkoutButton; addWorkoutButton }

@@ -73,10 +73,9 @@ class BondRefusalGiveUp(
          * how to get going again. Pure; no em-dash. Byte-identical to the Swift `BondRefusalGiveUp.pausedHint`.
          */
         fun pausedHint(): String =
-            "NOOP stopped retrying because your strap keeps refusing to pair. It is likely still held by the " +
-                "official WHOOP app, or your phone is holding an old pairing. Close the WHOOP app, put the " +
-                "strap in pairing mode (tap until the LEDs flash blue), and if it is listed in your Bluetooth " +
-                "settings choose Forget This Device. Then tap Connect to try again."
+            "NOOP stopped retrying because your strap keeps refusing to pair. Close the WHOOP app, tap " +
+                "the strap until its LEDs flash blue, choose Forget This Device in Bluetooth settings if it " +
+                "is listed, then tap Connect."
 
         /**
          * #750: a short OPAQUE token for the epitaph, derived from the strap's device id.

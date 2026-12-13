@@ -161,8 +161,8 @@ struct CaffeineLogCard: View {
         let n = latePastCutoffCount
         // Whole-phrase variants per count so translators see complete sentences (never a stitched lead).
         return n == 1
-            ? String(localized: "A logged caffeine is past your bedtime cutoff. It may still be on board and keep you up. Just a timing heads-up.")
-            : String(localized: "\(n) logged caffeines are past your bedtime cutoff. They may still be on board and keep you up. Just a timing heads-up.")
+            ? String(localized: "A logged caffeine is past your bedtime cutoff and may keep you up.")
+            : String(localized: "\(n) logged caffeines are past your bedtime cutoff and may keep you up.")
     }
 
     /// The cutoff time-of-day label, derived from bedtime minus the dose-decay lead (shared model).

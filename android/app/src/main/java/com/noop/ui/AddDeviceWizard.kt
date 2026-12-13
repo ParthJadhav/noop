@@ -567,7 +567,7 @@ fun AddDeviceWizard(
             title = { Text("Make this your active device?", style = NoopType.title2, color = Palette.textPrimary) },
             text = {
                 Text(
-                    "Make $confirmName your active device now? It will provide your live data. You can change " +
+                    "Make $confirmName your active device now? It will provide your live data, and you can change " +
                         "this any time.",
                     style = NoopType.subhead,
                     color = Palette.textSecondary,
@@ -595,8 +595,8 @@ fun AddDeviceWizard(
             title = { Text("Take over this ring?", style = NoopType.title2, color = Palette.textPrimary) },
             text = {
                 Text(
-                    "NOOP will install its own key on the ring and become its owner. The Oura app will no " +
-                        "longer control this ring. This is intended and it cannot be undone from NOOP.",
+                    "NOOP will install its own key on the ring, so the Oura app will no longer control it. This " +
+                        "cannot be undone from NOOP.",
                     style = NoopType.subhead,
                     color = Palette.textSecondary,
                 )
@@ -695,10 +695,10 @@ private fun TypeStep(onPick: (DeviceType) -> Unit) {
         // actually read; none fabricates data.
         Overline("Experimental", modifier = Modifier.padding(top = 8.dp))
         ExperimentalTierNote()
-        TypeRow(Icons.Filled.Circle, DeviceType.Oura.title, "Take over your ring locally. Beta. This replaces the Oura app.") {
+        TypeRow(Icons.Filled.Circle, DeviceType.Oura.title, "Take over your ring locally (beta). This replaces the Oura app.") {
             onPick(DeviceType.Oura)
         }
-        TypeRow(Icons.Filled.GraphicEq, DeviceType.Amazfit.title, "Incl. Helio. Live heart rate where the band exposes it. Help us test.") {
+        TypeRow(Icons.Filled.GraphicEq, DeviceType.Amazfit.title, "Live heart rate where the band exposes it, Helio included.") {
             onPick(DeviceType.Amazfit)
         }
         TypeRow(Icons.Filled.GraphicEq, DeviceType.MiBand.title, "Live heart rate on bands that don't need pairing. Help us test.") {
@@ -727,8 +727,8 @@ private fun ExperimentalTierNote() {
     ) {
         Icon(Icons.Filled.Science, contentDescription = null, tint = Palette.statusWarning, modifier = Modifier.size(18.dp))
         Text(
-            "Experimental, best-effort support. We're still testing these, so they might not connect on " +
-                "every device. They never make up data, and they'll tell you honestly when live isn't possible.",
+            "Experimental: these might not connect on every device. They never make up data, and say so " +
+                "when live isn't possible.",
             style = NoopType.footnote,
             color = Palette.statusWarning,
         )
@@ -772,7 +772,7 @@ private fun WhoopFirstNote() {
         Icon(Icons.Filled.FavoriteBorder, contentDescription = null, tint = Palette.textTertiary, modifier = Modifier.size(16.dp))
         Text(
             "WHOOP is NOOP's primary, fully-supported band. Other heart-rate straps stream live heart rate " +
-                "and HRV, but not WHOOP's deeper sleep and recovery data.",
+                "and HRV only.",
             style = NoopType.footnote,
             color = Palette.textTertiary,
         )
@@ -809,9 +809,8 @@ private fun OnePhoneWarningCard() {
                 color = Palette.statusWarning,
             )
             Text(
-                "A WHOOP strap bonds to a single device. While it's connected to NOOP it won't stream " +
-                    "to the official WHOOP app, and the other way round. It's reversible: pair it in the " +
-                    "other app whenever you want it back.",
+                "A WHOOP strap bonds to one app at a time, so while NOOP has it the official WHOOP app won't. " +
+                    "Pair it in the other app whenever you want it back.",
                 style = NoopType.footnote,
                 color = Palette.statusWarning,
             )
@@ -921,7 +920,7 @@ private fun prepInstructions(type: DeviceType): List<String> = when (type) {
     )
     DeviceType.Amazfit -> listOf(
         "Wake your Amazfit / Zepp band and make sure it isn't connected to the Zepp app right now.",
-        "NOOP reads live heart rate when the band exposes it. Some bands need a pairing we can't do yet. If so, we'll say so honestly.",
+        "NOOP reads live heart rate when the band exposes it. Some bands need a pairing NOOP can't do yet, and it will say so.",
         "Experimental: this is best-effort. If live doesn't work, you can export from Zepp and import the file.",
     )
     DeviceType.MiBand -> listOf(
@@ -1081,9 +1080,8 @@ private fun OuraGateStep(
         // Beta banner (amber heads-up pattern).
         OuraAmberPanel(
             "Beta. Read this first.",
-            "Local Oura support is new and we cannot test every ring here. It may not connect on your " +
-                "ring, and it can change between updates. NOOP never makes up a number. If something does " +
-                "not work, it will tell you plainly.",
+            "Local Oura support is new and may not connect on every ring. If something does not work, " +
+                "NOOP says so and never makes up a number.",
         )
 
         // What you get / what you lose, two stacked sections on a frosted card.
@@ -1108,9 +1106,8 @@ private fun OuraGateStep(
             Overline("What you lose")
             OuraBulletList(
                 listOf(
-                    "The Oura app and your Oura account stop working with this ring. This is the point. " +
-                        "You are replacing Oura.",
-                    "Oura's own Readiness and Sleep scores. NOOP does not copy them. It computes its own.",
+                    "The Oura app and your Oura account stop working with this ring, because NOOP replaces them.",
+                    "Oura's own Readiness and Sleep scores. NOOP computes its own instead.",
                     "Anything that needs Oura's cloud (web dashboard, Oura's coaching, shared circles).",
                     "Likely your Oura warranty and support, because the ring is no longer paired to Oura. " +
                         "Treat this as permanent.",
@@ -1187,10 +1184,9 @@ private fun OuraAdvancedKeyStep(
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         OuraAmberPanel(
             "For power users.",
-            "If you extracted your ring's 16-byte key from a previous Oura setup, NOOP can talk to the " +
-                "ring with that key WITHOUT resetting it, so the Oura app keeps working too. NOOP does not " +
-                "extract keys for you and cannot help you find one. If you do not know what this means, go " +
-                "back and use the standard setup or file import.",
+            "If you already extracted your ring's 16-byte key, NOOP can use it without resetting the " +
+                "ring, so the Oura app keeps working. NOOP cannot extract or find a key for you, so otherwise " +
+                "go back and use the standard setup or file import.",
         )
         Overline("Ring key (32 hex characters)")
         OutlinedTextField(
@@ -1308,8 +1304,7 @@ private fun OuraPickStep(
                 CircularProgressIndicator(color = Palette.accent, modifier = Modifier.size(22.dp))
                 Text("Searching…", style = NoopType.body, color = Palette.textPrimary)
                 Text(
-                    "Not showing up? Make sure you reset the ring in the Oura app and force-quit it, then " +
-                        "tap Rescan. A ring still owned by Oura will not list here.",
+                    "Not showing up? Reset the ring in the Oura app, force-quit Oura, then tap Rescan.",
                     style = NoopType.subhead,
                     color = Palette.textSecondary,
                 )
@@ -1363,9 +1358,8 @@ private fun OuraConfirmStep(
                 }
             }
             Text(
-                "Beta. * is an on-device estimate. Skin temp is a trend versus your own baseline, steps " +
-                    "are a raw motion count, and HRV needs you to be still. No Oura Readiness or SpO2 " +
-                    "percentage comes off the ring (import an Oura file for those).",
+                "Beta: * marks an on-device estimate. The ring gives no Oura Readiness or SpO2 percentage, so " +
+                    "import an Oura file for those.",
                 style = NoopType.footnote,
                 color = Palette.textTertiary,
             )
@@ -1456,9 +1450,8 @@ private fun OuraFailedStep(reason: String?, onTryAgain: () -> Unit, onUseFileImp
         // Surface the live adopt-failure reason when the source reported one; otherwise the static help.
         // Mirrors the Swift wizard's `model.ouraNeedsPairing ?? <static fallback>`.
         Text(
-            reason ?: "The most common cause is the ring was not fully reset in the Oura app, or the Oura " +
-                "app is still running. Reset the ring again, force-quit Oura, then try once more. If it keeps " +
-                "failing, your ring may be a generation NOOP cannot adopt yet. You can still use file import.",
+            reason ?: "Reset the ring again in the Oura app, force-quit Oura, then try once more. The ring is not " +
+                "bricked: re-pair it in the Oura app to recover it, or use file import.",
             style = NoopType.subhead,
             color = Palette.textSecondary,
         )

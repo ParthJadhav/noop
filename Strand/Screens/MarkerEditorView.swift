@@ -333,7 +333,7 @@ struct MarkerEditorView: View {
     // MARK: - Disclaimer + footer
 
     private var disclaimerNote: some View {
-        Text("Lab Book keeps your own numbers. It doesn't test, read, or judge them, and it's not medical advice. Everything stays on \(Platform.deviceNounPhrase).")
+        Text("Lab Book keeps your own numbers and doesn't judge them; it's not medical advice. Everything stays on \(Platform.deviceNounPhrase).")
             .font(StrandFont.footnote)
             .foregroundStyle(StrandPalette.textTertiary)
             .fixedSize(horizontal: false, vertical: true)

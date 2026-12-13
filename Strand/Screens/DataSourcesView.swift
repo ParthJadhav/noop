@@ -114,7 +114,7 @@ struct DataSourcesView: View {
             Button("Cancel", role: .cancel) { }
             Button("Remove", role: .destructive) { deleteAppleHealthData() }
         } message: {
-            Text("This permanently deletes everything imported from Apple Health: heart rate, HRV, sleep, steps, workouts and more. Your live strap data is untouched. This can't be undone.")
+            Text("This permanently deletes everything imported from Apple Health and can't be undone. Your live strap data is untouched.")
         }
     }
 
@@ -124,7 +124,7 @@ struct DataSourcesView: View {
              tint: StrandPalette.accent,
              status: StatePill(hasWhoop ? "Imported" : "Nothing imported",
                                tone: hasWhoop ? .accent : .neutral),
-             subtitle: String(localized: "Import your full WHOOP history (recovery, strain, sleep, workouts) from a data export (.zip). Works for WHOOP 4.0, 5.0 and MG. Get one at app.whoop.com → Data Management.")) {
+             subtitle: String(localized: "Import your full WHOOP history from a data export (.zip). Get one at app.whoop.com → Data Management.")) {
             let importingWhoop = model.isImporting(.whoop)
             HStack(spacing: NoopMetrics.space3) {
                 Button {
@@ -149,7 +149,7 @@ struct DataSourcesView: View {
     private var appleHealthCard: some View {
         card(title: "Apple Health", icon: "heart.fill",
              tint: StrandPalette.metricCyan,
-             subtitle: String(localized: "Import an Apple Health export (Health app → profile → Export All Health Data → export.zip). 7 years of HR, HRV, sleep, SpO₂, steps and more, streamed locally. Large exports take a minute or two.")) {
+             subtitle: String(localized: "Import an Apple Health export (Health app → profile → Export All Health Data). Large exports take a minute or two.")) {
             let importingAppleHealth = model.isImporting(.appleHealth)
             HStack(spacing: NoopMetrics.space3) {
                 Button { presentImporter(.appleHealth) } label: {
@@ -188,7 +188,7 @@ struct DataSourcesView: View {
     private var xiaomiCard: some View {
         card(title: "Xiaomi Smart Band (Mi Band)", icon: "figure.walk.motion",
              tint: StrandPalette.metricAmber,
-             subtitle: String(localized: "Import your Mi Band history (steps, heart rate, resting HR, sleep stages, SpO₂, stress and sleep score) straight from the Mi Fitness app. On your iPhone: Files → On My iPhone → Mi Fitness, long-press the folder → Compress, then choose the .zip here. Fully offline; no Xiaomi account or Bluetooth needed. Smart Band 8/9/10.")) {
+             subtitle: String(localized: "Import your Mi Band history (Smart Band 8/9/10) from the Mi Fitness app, fully offline. In Files → On My iPhone → Mi Fitness, long-press the folder → Compress, then choose the .zip here.")) {
             let importingXiaomi = model.isImporting(.xiaomi)
             HStack(spacing: NoopMetrics.space3) {
                 Button { presentImporter(.xiaomi) } label: {
@@ -208,7 +208,7 @@ struct DataSourcesView: View {
     private var nutritionCard: some View {
         card(title: String(localized: "Nutrition (.csv)"), icon: "fork.knife",
              tint: StrandPalette.metricAmber,
-             subtitle: String(localized: "Import daily nutrition totals from a Cronometer or MacroFactor CSV export: calories in, protein, carbs, fat (and weight if present). Other trackers work too if the file has a date column and daily totals.")) {
+             subtitle: String(localized: "Import daily nutrition totals from a Cronometer or MacroFactor CSV export. Other trackers work if the file has a date column and daily totals.")) {
             HStack(spacing: NoopMetrics.space3) {
                 Button { presentImporter(.nutrition) } label: {
                     Label(nutritionImporting ? "Importing…" : "Choose .csv…", systemImage: "tray.and.arrow.down")
@@ -227,7 +227,7 @@ struct DataSourcesView: View {
     private var liftingCard: some View {
         card(title: String(localized: "Lifting log (Hevy / Liftosaur)"), icon: "dumbbell.fill",
              tint: DomainTheme.effort.color,
-             subtitle: String(localized: "Import your strength-training history from a Hevy CSV export or a Liftosaur JSON export. Each workout becomes a Strength session with a training-volume estimate (weight × reps). It's a volume figure, not a measured strain. It never changes your Effort.")) {
+             subtitle: String(localized: "Import your strength history from a Hevy CSV or Liftosaur JSON export. Each workout gets a training-volume estimate (weight × reps) that never changes your Effort.")) {
             HStack(spacing: NoopMetrics.space3) {
                 Button { presentImporter(.lifting) } label: {
                     Label(liftingImporting ? "Importing…" : "Choose export…", systemImage: "tray.and.arrow.down")
@@ -246,7 +246,7 @@ struct DataSourcesView: View {
     private var activityFileCard: some View {
         card(title: String(localized: "Workout file (GPX / TCX / FIT)"), icon: "point.topleft.down.curvedto.point.bottomright.up",
              tint: StrandPalette.metricAmber,
-             subtitle: String(localized: "Import a single exported workout file from any brand (Garmin, Coros, Suunto, Wahoo, Polar, Strava, Apple) straight off your device. GPS route, distance, heart rate and calories come in where the file has them. Fully offline; nothing leaves \(Platform.deviceNounPhrase).")) {
+             subtitle: String(localized: "Import a single exported workout file from any brand (Garmin, Coros, Suunto, Wahoo, Polar, Strava, Apple). Fully offline; nothing leaves \(Platform.deviceNounPhrase).")) {
             HStack(spacing: NoopMetrics.space3) {
                 Button { presentImporter(.activityFile) } label: {
                     Label(activityFileImporting ? "Importing…" : "Choose .gpx / .tcx / .fit…", systemImage: "tray.and.arrow.down")
@@ -265,7 +265,7 @@ struct DataSourcesView: View {
     private var wearableCard: some View {
         card(title: String(localized: "Oura / Fitbit / Garmin export"), icon: "figure.mind.and.body",
              tint: StrandPalette.metricPurple,
-             subtitle: String(localized: "Import your own data export from Oura, Fitbit or Garmin: sleep, resting heart rate, HRV, steps and more, where the export has them. Download it from the brand's app (Oura: Account → Export Data; Fitbit: Google Takeout; Garmin: Export Your Data), then choose the file here. Fully offline; nothing leaves \(Platform.deviceNounPhrase). Each brand's own readiness or sleep score is kept for reference only. Your scores stay yours.")) {
+             subtitle: String(localized: "Import your data export from Oura (Account → Export Data), Fitbit (Google Takeout) or Garmin (Export Your Data), fully offline. Each brand's own readiness or sleep score is kept for reference only.")) {
             HStack(spacing: NoopMetrics.space3) {
                 Button { presentImporter(.wearable) } label: {
                     Label(wearableImporting ? "Importing…" : "Choose export…", systemImage: "tray.and.arrow.down")
@@ -696,7 +696,7 @@ struct DataSourcesView: View {
         return card(title: String(localized: "Broadcast heart rate"), icon: "dot.radiowaves.up.forward",
              tint: DomainTheme.effort.color,
              status: status ?? StatePill("Off", tone: .neutral, showsDot: false),
-             subtitle: String(localized: "Re-share your live strap heart rate over Bluetooth as a standard heart-rate sensor, so a gym treadmill, bike, Zwift, Peloton or any fitness app nearby can read it. Local Bluetooth only. Nothing leaves \(Platform.deviceNounPhrase). Off by default.")) {
+             subtitle: String(localized: "Re-share your live strap heart rate as a standard Bluetooth sensor, so a gym machine, Zwift or any fitness app nearby can read it. Local Bluetooth only, off by default.")) {
             Toggle(isOn: $broadcastHrEnabled) {
                 Text("Broadcast heart rate")
                     .font(StrandFont.subhead)
@@ -798,7 +798,7 @@ struct DataSourcesView: View {
         return card(title: String(localized: "WHOOP Strap (Live BLE)"), icon: "antenna.radiowaves.left.and.right",
              tint: StrandPalette.accent,
              status: StatePill(label, tone: tone, pulsing: live.connected && !live.bonded),
-             subtitle: String(localized: "Pairs directly with your strap over Bluetooth: no WHOOP app, no cloud.")) {
+             subtitle: String(localized: "Pairs directly with your strap over Bluetooth, with no cloud.")) {
             EmptyView()
         }
     }

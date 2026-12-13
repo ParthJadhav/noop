@@ -847,7 +847,7 @@ private fun ResonanceMode(
                         tone = if (live.bonded) StrandTone.Positive else StrandTone.Warning)
                 }
                 Text(
-                    "Everyone has a breathing pace (usually between 4.5 and 7 breaths a minute) where the heart's rhythm swings the most with each breath. We pace you through a few candidate paces, measure how your HRV responds, and lock the one that resonates best for you.",
+                    "NOOP paces you through a few breathing rates, measures how your HRV responds and locks the one that suits you best.",
                     style = NoopType.subhead, color = Palette.textSecondary,
                 )
                 Text(
@@ -936,7 +936,7 @@ private fun ResonanceResultCard(result: ResonanceEngine.SweepResult, context: an
             }
             if (!result.didLock) {
                 Text(
-                    "Not enough clean beat data to lock a pace today. Try again rested, sitting still with the strap snug. For now we'll pace you at 5.5 br/min (coherence).",
+                    "Not enough clean beats to lock a pace today, so we'll use 5.5 br/min. Try again rested, sitting still with the strap snug.",
                     style = NoopType.footnote, color = Palette.textTertiary,
                 )
             }
@@ -1072,7 +1072,7 @@ private fun CalmMode(viewModel: AppViewModel, live: com.noop.ble.LiveState, bpm:
                     style = NoopType.subhead, color = Palette.textSecondary,
                 )
                 Text(
-                    "A relaxation rhythm, not cardiac control. It never paces below a safe rate and you can stop anytime. If your heart rate doesn't settle, we'll say so plainly.",
+                    "A relaxation rhythm, not cardiac control. It never paces below a safe rate, and you can stop anytime.",
                     style = NoopType.footnote, color = Palette.textTertiary,
                 )
             }

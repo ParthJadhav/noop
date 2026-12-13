@@ -183,8 +183,8 @@ fun DevicesScreen(
     switchTarget?.let { device ->
         ConfirmDialog(
             title = "Make this your active strap?",
-            message = "Make ${displayName(device)} your active strap? From now on it provides your live data. " +
-                "$currentActiveName's history stays exactly as it is. Only new days come from ${displayName(device)}.",
+            message = "Make ${displayName(device)} your active strap? New days come from it, and " +
+                "$currentActiveName's history stays as it is.",
             confirmLabel = "Make active",
             onConfirm = {
                 scope.launch { viewModel.setActiveDevice(device.id); reload() }
@@ -210,8 +210,7 @@ fun DevicesScreen(
     removeTarget?.let { device ->
         ConfirmDialog(
             title = "Remove this device?",
-            message = "Remove ${displayName(device)}? NOOP will stop connecting to it. Its recorded data is " +
-                "kept and you can re-add it any time.",
+            message = "Remove ${displayName(device)}? Its recorded data is kept and you can re-add it any time.",
             confirmLabel = "Remove",
             destructive = true,
             onConfirm = {
@@ -533,9 +532,8 @@ private fun WhoopFirstFooter() {
             modifier = Modifier.size(16.dp),
         )
         Text(
-            "WHOOP is NOOP's primary, fully-supported band. Other heart-rate straps are an early, " +
-                "in-development addition: they stream live heart rate and HRV, but not WHOOP's deeper " +
-                "sleep and recovery data.",
+            "WHOOP is NOOP's primary, fully-supported band. Other heart-rate straps stream live heart rate " +
+                "and HRV only.",
             style = NoopType.footnote,
             color = Palette.textTertiary,
         )
@@ -753,8 +751,8 @@ private fun deviceProfile(device: PairedDeviceRow): DeviceCapabilityProfile {
             displayModel = "Gym equipment (FTMS)",
             captures = "Speed · Cadence · Power · Distance · Energy · Heart rate (if the machine sends it)",
             powers = "Records a live machine workout, Effort-scored from HR when the machine reports it",
-            footnote = "Live machine data over Bluetooth FTMS. No sleep, recovery, skin temp or SpO₂. " +
-                "Effort needs the machine's heart rate; without it the session logs the machine metrics only.",
+            footnote = "Live machine data over Bluetooth FTMS, with no sleep, recovery, skin temp or SpO₂. Effort " +
+                "needs the machine's heart rate.",
         )
     }
     // EXPERIMENTAL Huami device (Amazfit / Zepp / Mi Band): best-effort live HR only, honest about it.
@@ -763,9 +761,8 @@ private fun deviceProfile(device: PairedDeviceRow): DeviceCapabilityProfile {
             displayModel = "${device.brand} (experimental)",
             captures = "Heart rate (live, best-effort)",
             powers = "Powers the live console + Effort. No Charge, Rest or Sleep",
-            footnote = "Experimental: live heart rate where the band exposes it. Some bands need a pairing " +
-                "we can't do yet. NOOP will say so honestly and never show a made-up number. No sleep, " +
-                "recovery, skin temp, SpO₂ or steps.",
+            footnote = "Experimental: live heart rate where the band exposes it, and NOOP says so when it can't. No " +
+                "sleep, recovery, skin temp, SpO₂ or steps.",
         )
     }
     // EXPERIMENTAL locally-adopted Oura ring (gen 3/4/5). The gen is carried on `model` ("Oura Ring
@@ -790,9 +787,8 @@ private fun deviceProfile(device: PairedDeviceRow): DeviceCapabilityProfile {
             displayModel = "${gen.displayName} (Beta)",
             captures = captures,
             powers = powers,
-            footnote = "Beta. * is an on-device estimate. Skin temp is a trend versus your own baseline, " +
-                "and HRV needs you to be still. No Oura Readiness or SpO₂ " +
-                "percentage comes off the ring (import an Oura file for those).",
+            footnote = "Beta: * marks an on-device estimate. The ring gives no Oura Readiness or SpO₂ percentage, so " +
+                "import an Oura file for those.",
         )
     }
     // Generic heart-rate strap: live HR + R-R only; drives the live console + Effort, nothing nightly.
@@ -862,8 +858,8 @@ private fun OuraLocalStateNote() {
     ) {
         Icon(Icons.Filled.Info, contentDescription = null, tint = Palette.statusWarning, modifier = Modifier.size(14.dp))
         Text(
-            "Paired locally. NOOP owns this ring while it holds the key. If you reset it again or set it " +
-                "up in the Oura app, NOOP no longer owns it and you would re-add it to take it over.",
+            "Paired locally: NOOP owns this ring while it holds the key. If you reset it or set it up in " +
+                "the Oura app, re-add it here to take it over again.",
             style = NoopType.caption,
             color = Palette.statusWarning,
         )

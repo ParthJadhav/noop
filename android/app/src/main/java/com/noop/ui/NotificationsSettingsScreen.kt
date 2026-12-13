@@ -390,9 +390,8 @@ fun NotificationsSettingsScreen(vm: AppViewModel) {
             RowDivider()
             FormToggleRow(
                 label = "All other apps",
-                help = "Also buzz for apps that aren't in the lists above (e.g. BeReal). Android " +
-                    "doesn't let NOOP see every installed app, so this is how you cover the rest. " +
-                    "Can be chatty; quiet hours and \"only when worn\" still apply.",
+                help = "Also buzz for apps that aren't in the lists above (e.g. BeReal). Can be chatty; quiet hours " +
+                    "and \"only when worn\" still apply.",
                 checked = allOtherApps,
                 onChange = {
                     allOtherApps = it
@@ -443,9 +442,8 @@ fun NotificationsSettingsScreen(vm: AppViewModel) {
         AlertSection(
             icon = Icons.Filled.NotificationsActive,
             title = "Daily reports",
-            blurb = "Optional phone notifications, off by default. These arrive after your strap syncs " +
-                "and NOOP scores the data, so they land soon after, not the exact second you wake or " +
-                "finish a workout. Everything is worked out on this phone.",
+            blurb = "Optional phone notifications, off by default. They arrive soon after your strap syncs, not " +
+                "the exact second you wake or finish a workout.",
         ) {
             FormToggleRow(
                 label = "Morning recap",
@@ -590,9 +588,8 @@ private fun DeliveryNote() {
                 modifier = Modifier.size(16.dp),
             )
             Text(
-                "Wrist delivery needs Notification Access so NOOP can read which apps notify " +
-                    "you. Nothing leaves this device. Your choices are saved now and apply " +
-                    "automatically once access is granted.",
+                "Wrist delivery needs Notification Access so NOOP can read which apps notify you; nothing " +
+                    "leaves this device. Your choices apply once access is granted.",
                 style = NoopType.footnote,
                 color = Palette.textSecondary,
             )

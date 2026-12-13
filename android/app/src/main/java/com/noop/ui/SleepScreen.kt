@@ -553,7 +553,7 @@ private fun SleepMarkCard(onMark: (SleepMarkType) -> Unit) {
         NoopCard(tint = Palette.restColor) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Tap when you're heading to bed or when you wake. Each tap is logged with the time. It doesn't change tonight's detected sleep.",
+                    "Tap when you're heading to bed or when you wake. Each tap is logged with the time and doesn't change tonight's detected sleep.",
                     style = NoopType.footnote,
                     color = Palette.textTertiary,
                 )
@@ -1056,7 +1056,7 @@ private fun NapRow(
         if (showWhy) {
             Text("About this nap", style = NoopType.subhead, color = Palette.textPrimary)
             Text(
-                "Logged as a nap. Wrong? Tap Edit to adjust your sleep and wake times.",
+                "Logged as a nap. Tap Edit to adjust your sleep and wake times if that's wrong.",
                 style = NoopType.footnote,
                 color = Palette.textTertiary,
             )
@@ -1836,7 +1836,7 @@ private fun NightNavHeader(
                     if (session.userEdited) {
                         "Removes this sleep and recomputes the day without it. You can undo for a few seconds after."
                     } else {
-                        "Removes this recorded sleep and recomputes the day without it. NOOP won't re-detect sleep in this window. You can undo for a few seconds after."
+                        "Removes this recorded sleep and recomputes the day without it. You can undo for a few seconds after."
                     },
                     style = NoopType.subhead,
                 )
@@ -3043,9 +3043,9 @@ private fun debtRead(ledger: SleepDebtLedger): String {
     }
     val mag = durationText(ledger.magnitudeMin)
     return if (ledger.isDebt) {
-        "You've banked about $mag of sleep debt over $span. Surplus nights count back against it. An earlier night or two would clear it."
+        "You've banked about $mag of sleep debt over $span. An earlier night or two would clear it."
     } else {
-        "You're carrying about $mag of surplus over $span. You've slept past your need on balance. Nicely ahead."
+        "You're carrying about $mag of surplus over $span, so you've slept past your need on balance."
     }
 }
 

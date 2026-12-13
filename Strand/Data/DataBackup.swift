@@ -65,7 +65,7 @@ enum DataBackup {
         // Flush the WAL so the single .sqlite carries everything. Required for ZIP (no sidecar
         // fallback in a single-file archive).
         guard await checkpoint() else {
-            return .failure(String(localized: "Couldn't safely export right now. Recent changes are still in the database's write-ahead log. Close any in-flight sync, then try again."))
+            return .failure(String(localized: "Couldn't export yet because recent changes are still being written. Let any sync finish, then try again."))
         }
 
         #if os(macOS)
@@ -121,7 +121,7 @@ enum DataBackup {
     private struct ExportIntegrityFailure: LocalizedError {
         let complaint: String
         var errorDescription: String? {
-            String(localized: "the NOOP database failed its integrity check (SQLite reports: \(complaint)). A backup of it would not restore. Export the WHOOP-format CSV (Settings → Export data) to save what's still readable.")
+            String(localized: "the NOOP database failed its integrity check (SQLite reports: \(complaint)), so a backup would not restore. Export the WHOOP-format CSV (Settings → Export data) to save what's still readable.")
         }
     }
 
@@ -320,7 +320,7 @@ enum DataBackup {
         let origin = backupOrigin(of: backupTables)
         let holdsData = backupTables.contains("device") || backupTables.contains("hrSample")
         if origin == .android || (origin == .unknown && holdsData) {
-            return .failure(String(localized: "This isn't a NOOP backup from this app. It's missing the migration bookkeeping a NOOP backup carries (it looks like an Android backup or another app's database), and restoring it would strand your store. To move your history across platforms, export the WHOOP-format CSV on the other device (Settings → Export data) and import that here, or import your original WHOOP / Apple Health export."))
+            return .failure(String(localized: "This isn't a NOOP backup from this app, so it can't be restored. To move history across platforms, export the WHOOP-format CSV on the other device (Settings → Export data) and import it here."))
         }
 
         // #1014 defence-in-depth: both gates above read only the FIRST pages of the file — the
@@ -338,7 +338,7 @@ enum DataBackup {
             && (fm.fileExists(atPath: source.path + "-wal") || fm.fileExists(atPath: source.path + "-shm"))
         if !legacySidecarsPresent,
            let complaint = DatabaseIntegrity.quickCheckFailure(atPath: source.path) {
-            return .failure(String(localized: "This backup file is damaged and can't be restored (SQLite reports: \(complaint)). Your current data was left untouched. Try an earlier backup file."))
+            return .failure(String(localized: "This backup file is damaged and can't be restored (SQLite reports: \(complaint)). Your data is untouched, so try an earlier backup."))
         }
 
         let dbURL = URL(fileURLWithPath: dbPath)
@@ -372,7 +372,7 @@ enum DataBackup {
                     removeIfPresent(dbURL)
                     try? fm.copyItem(at: sidecar, to: dbURL)
                 }
-                return .failure(String(localized: "Import failed. Your existing data was kept. \(error.localizedDescription)"))
+                return .failure(String(localized: "Import failed and your existing data was kept. \(error.localizedDescription)"))
             }
 
             // #1014 defence-in-depth, post-swap: re-verify the file that actually LANDED at the

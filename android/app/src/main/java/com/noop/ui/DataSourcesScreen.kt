@@ -370,9 +370,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
         SourceCard(
             title = "WHOOP History",
             icon = Icons.Filled.MonitorHeart,
-            subtitle = "Recovery, strain, sleep and workouts, stored locally. Import a full " +
-                "WHOOP data export (.zip) from app.whoop.com → Data Management and it " +
-                "backfills your whole history in about a minute. Working now on Android.",
+            subtitle = "Import your full WHOOP history from a data export (.zip). Get one at app.whoop.com → Data " +
+                "Management.",
         ) {
             StatePill(
                 title = if (whoopHasHr) "Streaming locally" else "No samples yet",
@@ -398,9 +397,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
             title = "Apple Health",
             icon = Icons.Filled.FavoriteBorder,
             tint = Palette.metricCyan,
-            subtitle = "Import HR, HRV, sleep, SpO₂ and steps from an Apple Health export. On " +
-                "an iPhone: Health app → tap your photo → Export All Health Data, then " +
-                "import the .zip here. Working now on Android.",
+            subtitle = "Import an Apple Health export. On an iPhone: Health app → tap your photo → Export All Health " +
+                "Data, then import the .zip here.",
         ) {
             val hasApple = (appleDays ?: 0) > 0 || (appleWorkouts ?: 0) > 0
             StatePill(
@@ -439,9 +437,9 @@ fun DataSourcesScreen(vm: AppViewModel) {
         SourceCard(
             title = "Health Connect",
             icon = Icons.Filled.MonitorHeart,
-            subtitle = "Pull steps, heart rate, HRV, sleep, SpO₂, weight and workouts straight from " +
-                "Android's Health Connect. No file needed. On-device; it never overwrites richer " +
-                "WHOOP data, and writes nothing unless you opt in to sharing back below.",
+            subtitle = "Pull steps, heart rate, HRV, sleep, SpO₂, weight and workouts from Android's Health Connect, " +
+                "on-device. It never overwrites richer WHOOP data, and writes nothing unless you opt in " +
+                "below.",
         ) {
             val hasHc = (hcDays ?: 0) > 0 || (hcWorkouts ?: 0) > 0
             if (hasHc) {
@@ -527,10 +525,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Share back to Health Connect", style = NoopType.subhead, color = Palette.textPrimary)
                         Text(
-                            "Write the metrics NOOP computes from your strap (resting HR, HRV, SpO₂, " +
-                                "respiratory rate, heart rate, steps, active energy and sleep) into " +
-                                "Health Connect so other apps can use them. Only NOOP's own values are " +
-                                "shared. Imported data is never echoed back.",
+                            "Write the metrics NOOP computes from your strap into Health Connect so other apps can use " +
+                                "them. Imported data is never echoed back.",
                             style = NoopType.footnote,
                             color = Palette.textTertiary,
                         )
@@ -566,9 +562,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
             title = "Nutrition (CSV)",
             icon = Icons.Filled.Restaurant,
             tint = Palette.metricAmber,
-            subtitle = "Import daily calories, protein, carbs, fat and body weight from a " +
-                "nutrition CSV: a MyFitnessPal or Cronometer export, or any spreadsheet " +
-                "with a date column plus those values. Meal-level rows are summed per day.",
+            subtitle = "Import daily nutrition totals from a MyFitnessPal or Cronometer CSV export. Other trackers " +
+                "work if the file has a date column and daily totals.",
         ) {
             val hasNutrition = (nutritionDays ?: 0) > 0 || (nutritionWeighIns ?: 0) > 0
             StatePill(
@@ -595,10 +590,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
             title = "Xiaomi Mi Band",
             icon = Icons.Filled.Watch,
             tint = Palette.metricPurple,
-            subtitle = "Import a Mi Band / Smart Band 8, 9 or 10's full history (steps, heart rate, " +
-                "resting HR, sleep stages, SpO₂, stress and sleep score) straight from the Mi Fitness " +
-                "app's on-device database. Fully offline; no Xiaomi account or Bluetooth. Export the Mi " +
-                "Fitness folder (or its .db / a .zip of it) from your phone and choose it here.",
+            subtitle = "Import your Mi Band history (Smart Band 8/9/10) from the Mi Fitness app, fully offline. " +
+                "Export the Mi Fitness folder (or its .db / a .zip of it) from your phone and choose it here.",
         ) {
             val hasXiaomi = (xiaomiDays ?: 0) > 0
             StatePill(
@@ -625,10 +618,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
             title = "Lifting log (Hevy / Liftosaur)",
             icon = Icons.Filled.FitnessCenter,
             tint = DomainTheme.Effort.color,
-            subtitle = "Import your strength-training history from a Hevy CSV export or a Liftosaur " +
-                "JSON export. Each workout becomes a Strength session with a training-volume " +
-                "estimate (weight × reps). It's a volume figure, not a measured strain, so it never " +
-                "changes your Effort.",
+            subtitle = "Import your strength history from a Hevy CSV or Liftosaur JSON export. Each workout gets a " +
+                "training-volume estimate (weight × reps) that never changes your Effort.",
         ) {
             val hasLifting = (liftingWorkouts ?: 0) > 0
             StatePill(
@@ -655,9 +646,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
             title = "Workout file (GPX / TCX / FIT)",
             icon = Icons.Filled.Map,
             tint = Palette.metricAmber,
-            subtitle = "Import a single exported workout file from any brand (Garmin, Coros, Suunto, " +
-                "Wahoo, Polar, Strava, Apple) straight off your phone. GPS route, distance, heart rate " +
-                "and calories come in where the file has them. Fully offline; nothing leaves your phone.",
+            subtitle = "Import a single exported workout file from any brand (Garmin, Coros, Suunto, Wahoo, Polar, " +
+                "Strava, Apple). Fully offline; nothing leaves your phone.",
         ) {
             val hasFiles = (activityFiles ?: 0) > 0
             StatePill(
@@ -684,11 +674,9 @@ fun DataSourcesScreen(vm: AppViewModel) {
             title = "Oura / Fitbit / Garmin export",
             icon = Icons.Filled.Watch,
             tint = Palette.metricPurple,
-            subtitle = "Import your own data export from Oura, Fitbit or Garmin: sleep, resting heart " +
-                "rate, HRV, steps and more, where the export has them. Download it from the brand's app " +
-                "(Oura: Account → Export Data; Fitbit: Google Takeout; Garmin: Export Your Data), then " +
-                "choose the file here. Fully offline; nothing leaves your phone. Each brand's own " +
-                "readiness or sleep score is kept for reference only. Your scores stay yours.",
+            subtitle = "Import your data export from Oura (Account → Export Data), Fitbit (Google Takeout) or Garmin " +
+                "(Export Your Data), fully offline. Each brand's own readiness or sleep score is kept for " +
+                "reference only.",
         ) {
             val hasDays = (wearableDays ?: 0) > 0
             StatePill(
@@ -715,10 +703,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
             title = "Broadcast heart rate",
             icon = Icons.Filled.MonitorHeart,
             tint = DomainTheme.Effort.color,
-            subtitle = "Re-share your live strap heart rate over Bluetooth as a standard heart-rate " +
-                "sensor, so a gym treadmill, bike, Zwift, Peloton or any fitness app nearby can read " +
-                "it. Works on any WHOOP (4.0 or 5.0/MG) because your phone does the broadcasting. " +
-                "Local Bluetooth only. Nothing leaves your phone. Off by default.",
+            subtitle = "Re-share your live strap heart rate as a standard Bluetooth sensor, so a gym machine, Zwift " +
+                "or any fitness app nearby can read it. Local Bluetooth only, off by default.",
         ) {
             if (hrBroadcast) {
                 val (label, tone) =
@@ -793,9 +779,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        "Broadcast HR is ON. Your strap is advertising its heart rate continuously, " +
-                            "which keeps its radio hot and drains the battery faster. Turn it off when " +
-                            "you're not using it with another device.",
+                        "Broadcast HR is ON, which drains the strap battery faster. Turn it off when you're not using " +
+                            "it with another device.",
                         style = NoopType.caption,
                         color = Palette.statusWarning,
                     )
@@ -809,7 +794,7 @@ fun DataSourcesScreen(vm: AppViewModel) {
         SourceCard(
             title = "WHOOP Strap (Live BLE)",
             icon = Icons.Filled.Bluetooth,
-            subtitle = "Pairs directly with your strap over Bluetooth: no WHOOP app, no cloud.",
+            subtitle = "Pairs directly with your strap over Bluetooth, with no cloud.",
         ) {
             val (label, tone) = when {
                 live.bonded -> "Bonded, streaming." to StrandTone.Positive
@@ -825,9 +810,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
         SourceCard(
             title = "Backup & Move",
             icon = Icons.Filled.FileDownload,
-            subtitle = "Your whole history is one file on this phone. Export it to keep a copy " +
-                "or move to a new phone, then import it there. Nothing leaves the device " +
-                "except through the file you choose.",
+            subtitle = "Export your whole history as one file to keep a copy or move to a new phone. Nothing leaves " +
+                "the device except through that file.",
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -872,8 +856,8 @@ fun DataSourcesScreen(vm: AppViewModel) {
             },
             text = {
                 Text(
-                    "This permanently deletes everything imported from Apple Health: heart rate, HRV, " +
-                        "sleep, steps, workouts and more. Your live strap data is untouched. This can't be undone.",
+                    "This permanently deletes everything imported from Apple Health and can't be undone. Your " +
+                        "live strap data is untouched.",
                     style = NoopType.subhead,
                     color = Palette.textSecondary,
                 )

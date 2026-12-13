@@ -72,7 +72,7 @@ struct NotificationSettingsView: View {
                 .foregroundStyle(StrandPalette.accent)
                 .font(.system(size: 13))
                 .accessibilityHidden(true)
-            Text("Wrist delivery isn't live yet. It needs a small on-device watcher (coming in an update) to read macOS notifications. Everything stays on this Mac. Your choices are saved now and will apply automatically once delivery ships.")
+            Text("Wrist delivery isn't live yet. Your choices are saved now and will apply once it ships in an update.")
                 .font(StrandFont.footnote)
                 .foregroundStyle(StrandPalette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

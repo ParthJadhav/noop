@@ -396,7 +396,7 @@ private fun WhatItDoesStep() {
                 icon = Icons.Filled.MonitorHeart,
                 tint = Palette.accent,
                 title = "Watch your heart, live",
-                body = "Connect a WHOOP, a heart-rate strap or a gym machine and watch each beat in real time, with zones that match your profile. Already have history elsewhere? Import it from WHOOP, Apple Health, Oura, Fitbit or Garmin.",
+                body = "Connect a WHOOP, a heart-rate strap or a gym machine and watch each beat live. You can also import history from WHOOP, Apple Health, Oura, Fitbit or Garmin.",
             )
             FeatureRow(
                 icon = Icons.Filled.Lock,
@@ -438,7 +438,7 @@ private fun BluetoothStep() {
                 icon = Icons.Filled.Lock,
                 tint = Palette.statusPositive,
                 title = "Nothing leaves your phone",
-                message = "NOOP talks to your strap directly over Bluetooth Low Energy. There's no server in the middle. The connection is local, and so is every reading it pulls in.",
+                message = "NOOP talks to your strap directly over Bluetooth, with no server in the middle.",
             )
             Checkline("When Android asks, allow Bluetooth so NOOP can scan and connect.")
             Checkline("WHOOP 5.0/MG may need pairing mode the first time, with the official WHOOP app closed.")
@@ -594,9 +594,8 @@ private fun ConnectStep(viewModel: AppViewModel) {
             // they can continue now and pair a heart-rate strap or import data afterwards.
             if (!live.bonded) {
                 Text(
-                    "No WHOOP? You can still continue. Pair a heart-rate strap (Polar, Wahoo, Coospo, Garmin HRM…) " +
-                        "or a gym machine under Devices, or import from WHOOP, Apple Health, Oura, Fitbit, Garmin " +
-                        "and more under Data Sources. You can do either any time.",
+                    "No WHOOP? Pair a heart-rate strap or gym machine under Devices, or import your history under " +
+                        "Data Sources, any time.",
                     style = NoopType.footnote,
                     color = Palette.textTertiary,
                     textAlign = TextAlign.Center,
@@ -879,7 +878,7 @@ private fun NotificationsStep() {
                 icon = Icons.Filled.Bluetooth,
                 tint = Palette.statusPositive,
                 title = "A quiet, ongoing status",
-                message = "NOOP holds the Bluetooth link open in the background so your data stays current. One low-priority notification shows it's connected. Nothing noisy.",
+                message = "NOOP holds the Bluetooth link open in the background so your data stays current. One low-priority notification shows it's connected.",
             )
             Checkline("Wrist alerts (strain nudges and your smart alarm) arrive as notifications too.")
             Checkline("When Android asks, allow notifications so NOOP can keep you informed.")

@@ -244,8 +244,8 @@ private fun ExplainerCard() {
                 Text("How this works", style = NoopType.headline, color = Palette.textPrimary)
             }
             Text(
-                "NOOP estimates your steps from your WHOOP's motion, calibrated to your phone's step " +
-                    "count. It's an estimate, not a step counter. A WHOOP 4.0 doesn't transmit steps.",
+                "NOOP estimates your steps from your WHOOP's motion, calibrated to your phone's step count. A " +
+                    "WHOOP 4.0 doesn't transmit steps, so this is an estimate.",
                 style = NoopType.subhead,
                 color = Palette.textSecondary,
             )
@@ -279,9 +279,8 @@ private fun NoMotionNote() {
                 color = Palette.textSecondary,
             )
             Text(
-                "Open NOOP near your strap and let it catch up (a full history sync can take a while on " +
-                    "first run). Once a day or two of motion lands, your step estimate and the calibration " +
-                    "below will start to fill in.",
+                "Open NOOP near your strap and let it catch up. Your step estimate fills in once a day or two " +
+                    "of motion lands.",
                 style = NoopType.footnote,
                 color = Palette.textTertiary,
             )
@@ -408,9 +407,8 @@ private fun ManualAdjustCard(
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Overline("Adjust manually")
             Text(
-                "Override the automatic fit with your own steps-per-motion value. Useful if your phone " +
-                    "has no step history to learn from, or the estimate runs consistently high or low. " +
-                    "Set it back to auto by dragging to the far left.",
+                "Override the automatic fit with your own steps-per-motion value. Drag to the far left to set " +
+                    "it back to auto.",
                 style = NoopType.footnote,
                 color = Palette.textTertiary,
             )

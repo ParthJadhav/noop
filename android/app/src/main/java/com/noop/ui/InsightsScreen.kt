@@ -481,9 +481,8 @@ fun InsightsScreen(vm: AppViewModel, onOpenInsightsHub: () -> Unit = {}) {
             // No journal yet, explain, without dead-ending on a paid export.
             DataPendingNote(
                 title = "Insights read your journal and outcomes",
-                body = "Log behaviours above. After a few days of answers, NOOP ranks how each " +
-                    "one moves your recovery, HRV and sleep. Importing a WHOOP export (which " +
-                    "includes its journal) backfills history instantly.",
+                body = "Log behaviours above and, after a few days, NOOP ranks how each one moves your recovery, HRV " +
+                    "and sleep. A WHOOP export, which includes its journal, backfills history instantly.",
             )
         } else {
             BehaviourSection(
@@ -739,8 +738,8 @@ private fun BehaviourSection(
             NoopCard {
                 Text(
                     "Not enough overlap between your journal answers and " +
-                        "${outcome.outcomeName.lowercase(Locale.US)} to measure an effect yet. " +
-                        "Keep logging. Effects need days both with and without each behaviour.",
+                        "${outcome.outcomeName.lowercase(Locale.US)} to measure an effect yet. Keep logging: effects " +
+                        "need days both with and without each behaviour.",
                     style = NoopType.subhead,
                     color = Palette.textTertiary,
                 )

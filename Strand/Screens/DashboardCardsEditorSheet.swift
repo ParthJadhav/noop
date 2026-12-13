@@ -58,7 +58,7 @@ struct DashboardCardsEditorSheet: View {
                     Text("Show & reorder")
                         .strandOverline()
                 } footer: {
-                    Text("Drag to reorder. Toggle a card on or off. Cards with no value yet show a dash.")
+                    Text("Drag to reorder, and toggle a card on or off. Cards with no value yet show a dash.")
                         .font(StrandFont.footnote)
                         .foregroundStyle(StrandPalette.textTertiary)
                 }

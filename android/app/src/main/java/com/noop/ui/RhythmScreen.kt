@@ -153,7 +153,7 @@ fun RhythmConsentGate(
                     }
                 }
                 Text(
-                    "This is a wellness visualization, not a screening test. It does not tell you to see a clinician and it names no condition. This is not legal or medical advice.",
+                    "This is a wellness visualization, not a screening test, and it names no condition. This is not legal or medical advice.",
                     style = NoopType.footnote, color = Palette.textTertiary,
                 )
             }
@@ -450,7 +450,7 @@ private fun MethodologyCard() {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Overline("How this is measured")
             Text(
-                "During quiet, still, resting windows, NOOP looks at the timing between your heartbeats (R-R intervals) and draws their Poincaré scatter. From the cloud it computes its short and long axes (SD1, SD2) and a few plain regularity numbers. Movement and noisy windows are skipped, not shown. These are transparent, published descriptive statistics: a picture of your timing, never a clinical measurement.",
+                "In quiet, still moments NOOP plots the timing between your heartbeats (R-R intervals) as a Poincaré scatter and computes a few regularity numbers. They are descriptive statistics, never a clinical measurement.",
                 style = NoopType.footnote, color = Palette.textTertiary,
             )
         }
@@ -475,7 +475,7 @@ private fun RhythmDisclaimerNote() {
                 modifier = Modifier.size(18.dp),
             )
             Text(
-                "Experimental wellness visualization: not a diagnosis, not an ECG, and not a medical device. It cannot detect any heart condition. Beat-to-beat variation has many ordinary, benign causes. If you feel unwell or are worried, contact a qualified professional; in an emergency, your local emergency service. Everything is computed on your device.",
+                "Experimental wellness visualization: not a diagnosis, not an ECG, not a medical device, and it cannot detect any heart condition. If you feel unwell or are worried, contact a qualified professional; in an emergency, your local emergency service.",
                 style = NoopType.footnote, color = Palette.textTertiary,
             )
         }

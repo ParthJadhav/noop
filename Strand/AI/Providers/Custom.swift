@@ -35,10 +35,8 @@ struct CustomClient: AIProviderClient {
     /// IGNORES `num_ctx` on the `/v1` endpoint) truncate silently — no error, the text just stops
     /// mid-sentence. We can't raise the window over the OpenAI wire format, so we make the cutoff
     /// visible and tell the user exactly how to fix it.
-    static let truncationNote = "\n\n---\n*Reply cut off: the model hit its context-window limit. "
-        + "On a local server like Ollama (default 2048 tokens), raise it - create a Modelfile with "
-        + "`PARAMETER num_ctx 8192` and select that model, or set `OLLAMA_CONTEXT_LENGTH=8192` and "
-        + "relaunch Ollama - then ask again.*"
+    static let truncationNote = "\n\n---\n*Reply cut off: the model hit its context-window limit. On Ollama, set " +
+        "`OLLAMA_CONTEXT_LENGTH=8192`, relaunch it and ask again.*"
 
     /// Pure: unwrap an OpenAI-compatible chat-completions body into the assistant text. Appends
     /// `truncationNote` when the server stopped early (`finish_reason == "length"`) so a context-

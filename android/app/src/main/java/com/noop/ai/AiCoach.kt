@@ -643,10 +643,8 @@ class AiCoach(private val repo: WhoopRepository) {
          * visible and tell the user exactly how to fix it.
          */
         const val TRUNCATION_NOTE =
-            "\n\n---\n*Reply cut off: the model hit its context-window limit. " +
-                "On a local server like Ollama (default 2048 tokens), raise it - create a Modelfile " +
-                "with `PARAMETER num_ctx 8192` and select that model, or set " +
-                "`OLLAMA_CONTEXT_LENGTH=8192` and relaunch Ollama - then ask again.*"
+            "\n\n---\n*Reply cut off: the model hit its context-window limit. On Ollama, set " +
+                "`OLLAMA_CONTEXT_LENGTH=8192`, relaunch it and ask again.*"
 
         /**
          * Pure: sliding-window the chat. Returns everything when short; otherwise the first user turn

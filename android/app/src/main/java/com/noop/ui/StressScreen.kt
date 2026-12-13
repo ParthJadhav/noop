@@ -1013,11 +1013,8 @@ private fun StressMethodologyCard(model: StressModel, modifier: Modifier = Modif
                 color = Palette.textPrimary,
             )
             Text(
-                "We compare today's resting heart rate and HRV to your own 30-day " +
-                    "baseline. A higher-than-usual resting HR and a lower-than-usual HRV " +
-                    "both push the score up, classic signs the body is activated. The " +
-                    "combined shift is mapped onto a 0-3 scale: 0 is calm, 1.5 sits at " +
-                    "your baseline, 3 is highly activated.",
+                "Today's resting heart rate and HRV against your own 30-day baseline, on a 0-3 scale. 0 is " +
+                    "calm, 1.5 is your baseline and 3 is highly activated.",
                 style = NoopType.subhead,
                 color = Palette.textSecondary,
             )
@@ -1285,7 +1282,7 @@ internal class StressModel private constructor(
                 StressBand.High -> when {
                     rhrUp && hrvDn -> "Resting HR is elevated and HRV is below your baseline, both classic signs of high activation. Prioritise rest, hydration and an easy day."
                     hrvDn -> "HRV has dropped well below your baseline, pointing to elevated stress or fatigue. Ease off and give your body time to recover."
-                    rhrUp -> "Resting heart rate is running high versus your norm. Your body is under load today. Keep effort light."
+                    rhrUp -> "Resting heart rate is running high versus your norm. Keep effort light today."
                     else -> "Your autonomic markers are skewed toward stress today. Treat it as a recovery-focused day."
                 }
                 StressBand.Medium -> when {
@@ -1293,7 +1290,7 @@ internal class StressModel private constructor(
                     else -> "You're sitting around your typical autonomic baseline: moderate stress, a normal, balanced day."
                 }
                 StressBand.Low -> when {
-                    rhrDn && hrvUp -> "Resting heart rate is low and HRV is up. Your nervous system looks well-recovered and calm. A great day to push if you want to."
+                    rhrDn && hrvUp -> "Resting heart rate is low and HRV is up. A great day to push if you want to."
                     hrvUp -> "HRV is above baseline, a sign of a relaxed, well-recovered nervous system. Stress is low."
                     else -> "Resting heart rate and HRV are sitting at or below baseline: low physiological stress. You're in a calm, recovered state."
                 }

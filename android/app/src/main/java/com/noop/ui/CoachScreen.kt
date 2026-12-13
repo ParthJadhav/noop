@@ -761,8 +761,8 @@ private fun PrivacyNote(local: Boolean = false) {
         Icon(Icons.Filled.Lock, contentDescription = null, tint = Palette.textTertiary, modifier = Modifier.size(13.dp))
         Text(
             if (local)
-                "The coach talks only to the server URL you set. Point it at a local model to " +
-                    "keep everything on your device. Nothing is sent until you ask."
+                "Coach talks only to the server URL you set, and sends nothing until you ask. Point it at a " +
+                    "local model to keep everything on your device."
             else
                 "Private by default: only your question and a short metrics summary are sent, " +
                     "and only after you set a key.",

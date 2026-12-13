@@ -300,9 +300,9 @@ private struct WhatItDoesStep: View {
         .init(title: String(localized: "See recovery, beautifully"),
               body: String(localized: "A signature ring distils HRV, resting heart rate and sleep into one calm read on whether to push or rest.")),
         .init(title: String(localized: "Watch your heart, live"),
-              body: String(localized: "Connect a WHOOP, a heart-rate strap or a gym machine and watch each beat in real time: heart rate, variability and zones as they happen. Already have history elsewhere? Import it from WHOOP, Apple Health, Oura, Fitbit or Garmin.")),
+              body: String(localized: "Connect a WHOOP, a heart-rate strap or a gym machine and watch each beat live. You can also import history from WHOOP, Apple Health, Oura, Fitbit or Garmin.")),
         .init(title: String(localized: "Own your data, offline"),
-              body: String(localized: "Everything lives on \(Platform.deviceNounPhrase). No account, no sync, no cloud. Your thread is yours alone.")),
+              body: String(localized: "Everything lives on \(Platform.deviceNounPhrase): no account, no sync, no cloud.")),
     ]
 
     var body: some View {
@@ -375,7 +375,7 @@ private struct ExpectationsStep: View {
                 // expectation up front rather than letting it surprise people later (#222 / cert expiry).
                 expectationRow(
                     title: String(localized: "Installed outside the App Store"),
-                    body: String(localized: "On iPhone this is a sideloaded build. Re-sign it about every 7 days on a free Apple ID (longer on a paid account). After your phone reboots, unlock it once so NOOP can read and sync its data.")
+                    body: String(localized: "This sideloaded build needs re-signing about every 7 days on a free Apple ID. After a reboot, unlock your phone once so NOOP can sync.")
                 )
                 .opacity(shown ? 1 : 0)
                 .offset(y: shown ? 0 : 8)
@@ -416,7 +416,7 @@ private struct BluetoothStep: View {
 
                 InfoCard(
                     title: String(localized: "Nothing leaves your \(Platform.deviceNoun)"),
-                    message: String(localized: "NOOP talks to your strap directly over Bluetooth Low Energy. There's no server in the middle. The connection is local, and so is every reading it pulls in.")
+                    message: String(localized: "NOOP talks to your strap directly over Bluetooth, with no server in the middle.")
                 )
 
                 Text("When the system prompt appears, choose Allow so NOOP can find your strap.")
@@ -546,7 +546,7 @@ private struct ScanStep: View {
                     // WHOOP is NOOP's primary band, so onboarding leads with it — but it isn't required.
                     // Make that obvious so a non-WHOOP user doesn't feel stuck here: they can continue now
                     // and pair a heart-rate strap or import data afterwards (in Devices / Data Sources).
-                    Text("No WHOOP? You can still continue. Pair a heart-rate strap (Polar, Wahoo, Coospo, Garmin HRM…) or a gym machine under Devices, or import from WHOOP, Apple Health, Oura, Fitbit, Garmin and more under Data Sources. You can do either any time.")
+                    Text("No WHOOP? Pair a heart-rate strap or gym machine under Devices, or import your history under Data Sources, any time.")
                         .font(StrandFont.footnote)
                         .foregroundStyle(StrandPalette.textTertiary)
                         .multilineTextAlignment(.center)
@@ -605,7 +605,7 @@ private struct ScanStep: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
 
-                Text("WHOOP straps don't appear in your \(Platform.deviceNoun)'s Bluetooth settings. They advertise on a custom profile that only apps like NOOP can find, so there's nothing to pair there, and you shouldn't try.")
+                Text("WHOOP straps don't appear in your \(Platform.deviceNoun)'s Bluetooth settings, so there's nothing to pair there.")
                     .font(StrandFont.subhead)
                     .foregroundStyle(StrandPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -903,7 +903,7 @@ private struct NotificationsStep: View {
                 // directly over BLE.
                 InfoCard(
                     title: String(localized: "A buzz, not a banner"),
-                    message: String(localized: "NOOP taps your strap so an alert lands on your wrist instead of your screen. No need to reach for it. Everything stays on \(Platform.deviceNounPhrase).")
+                    message: String(localized: "NOOP taps your strap so an alert lands on your wrist instead of your screen. Everything stays on \(Platform.deviceNounPhrase).")
                 )
 
                 VStack(spacing: 12) {

@@ -831,7 +831,7 @@ struct SleepView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if napSuffix {
-                Text("Logged as a nap. Wrong? Tap Edit to adjust your sleep and wake times.")
+                Text("Logged as a nap. Tap Edit to adjust your sleep and wake times if that's wrong.")
                     .font(StrandFont.footnote)
                     .foregroundStyle(StrandPalette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1812,7 +1812,7 @@ struct SleepView: View {
         // SleepView (scroll-stutter isolation; identical output to the prior inline check).
         SleepSyncingNote()
         if repo.loaded {
-            ComingSoon(what: "No nights here yet. Import your WHOOP export in Data Sources to see every night, your sleep stages and trends straight away. Or open Intelligence to see last night computed from the strap after you wear it to bed.")
+            ComingSoon(what: "No nights here yet. Wear your strap to bed, or import your WHOOP export in Data Sources to see every night straight away.")
         } else {
             ComingSoon(what: "Loading your sleep history…")
         }
@@ -1908,9 +1908,9 @@ struct SleepView: View {
         }
         let mag = durationText(ledger.magnitudeMin)
         if ledger.isDebt {
-            return String(localized: "You've banked about \(mag) of sleep debt over \(span). Surplus nights count back against it. An earlier night or two would clear it.")
+            return String(localized: "You've banked about \(mag) of sleep debt over \(span). An earlier night or two would clear it.")
         }
-        return String(localized: "You're carrying about \(mag) of surplus over \(span). You've slept past your need on balance. Nicely ahead.")
+        return String(localized: "You're carrying about \(mag) of surplus over \(span), so you've slept past your need on balance.")
     }
 
     /// Color the balance by sign + size: surplus/within-band → positive green, modest
@@ -2049,7 +2049,7 @@ private struct SleepMarkCard: View {
             SectionHeader("Sleep marks", overline: "Tap to log", trailing: String(localized: "Phase 1"))
             NoopCard(tint: StrandPalette.restColor) {
                 VStack(alignment: .leading, spacing: NoopMetrics.cardInnerSpacing) {
-                    Text("Tap when you're heading to bed or when you wake. Each tap is logged with the time. It doesn't change tonight's detected sleep.")
+                    Text("Tap when you're heading to bed or when you wake. Each tap is logged with the time and doesn't change tonight's detected sleep.")
                         .font(StrandFont.footnote)
                         .foregroundStyle(StrandPalette.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -2542,7 +2542,7 @@ private struct SleepTimeEditor: View {
             // A detected night is tombstoned so it won't re-detect; a userEdited/nap row writes no
             // tombstone, so its copy drops that (false) promise. Mirrors the undo banner. (#65)
             Text(suppressesReDetection
-                 ? "Removes this recorded sleep and recomputes the day without it. NOOP won't re-detect sleep in this window. You can undo for a few seconds after."
+                 ? "Removes this recorded sleep and recomputes the day without it. You can undo for a few seconds after."
                  : "Removes this sleep and recomputes the day without it. You can undo for a few seconds after.")
         }
     }

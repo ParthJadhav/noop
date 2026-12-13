@@ -1054,10 +1054,8 @@ fun TodayScreen(
                 Box(modifier = Modifier.fillMaxWidth()) {
                     DataPendingNote(
                         title = "Live now. Your scores are building.",
-                        body = "Your live heart rate is working from the strap, and recovery, strain " +
-                            "and sleep build from it over your next few nights of wear, sharpening as it " +
-                            "learns your baseline. Want your full history instantly? Import your WHOOP " +
-                            "export in Data Sources and it backfills in about a minute.",
+                        body = "Recovery, strain and sleep build over your next few nights of wear. For your full history " +
+                            "now, import your WHOOP export in Data Sources.",
                     )
                     // The × is only meaningful for today's card (a past day's note isn't dismissed).
                     if (selectedDayOffset == 0 && updateStore != null) {
@@ -1237,8 +1235,8 @@ fun TodayScreen(
                     modifier = Modifier.size(Metrics.iconSmall),
                 )
                 Text(
-                    "No cardio load yet. Effort builds once your heart rate climbs into your effort " +
-                        "zone (around 50% of your heart-rate reserve). A calm day honestly reads near zero.",
+                    "No cardio load yet. Effort builds once your heart rate climbs to around 50% of your " +
+                        "heart-rate reserve.",
                     style = NoopType.footnote,
                     color = Palette.textTertiary,
                 )
@@ -1722,7 +1720,7 @@ private fun ScoringGuideIntroCard(onOpen: () -> Unit, onDismiss: () -> Unit) {
                 }
             }
             Text(
-                "See how Charge, Effort and Rest are calculated, and how they differ from WHOOP.",
+                "See how Charge, Effort and Rest are calculated.",
                 style = NoopType.subhead,
                 color = Palette.textSecondary,
             )

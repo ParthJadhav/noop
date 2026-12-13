@@ -99,9 +99,8 @@ object SpotHrvReading {
      */
     fun caveatFor(source: Source): String {
         val base =
-            "This is a spot reading over a short, still capture, not your overnight HRV baseline. " +
-                "Take it seated, still, and at a consistent time of day for comparable numbers, and " +
-                "only a reading with enough clean beats is shown."
+            "A spot reading from a short, still capture, not your overnight HRV baseline, so take it " +
+                "seated at a consistent time of day."
         return when (source) {
             Source.OPTICAL_PPG ->
                 base + " On a WHOOP 5.0/MG the intervals come from the optical pulse signal, which is " +
