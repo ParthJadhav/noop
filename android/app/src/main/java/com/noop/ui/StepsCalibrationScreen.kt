@@ -23,8 +23,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,7 +82,7 @@ fun StepsCalibrationScreen(
 ) {
     val scroll = rememberScrollState()
 
-    // The draft manual coefficient the slider edits, committed to ProfileStore on release. 0 = auto-fit.
+    // The draft manual coefficient the slider edits, saved to ProfileStore as it moves. 0 = auto-fit.
     var draftManual by remember { mutableStateOf(profile.stepsManualCoefficient.toFloat()) }
     // Recent days that have BOTH an estimate (reconstructed) and a phone count — the accuracy table.
     var comparison by remember { mutableStateOf<List<StepsComparisonRow>>(emptyList()) }
@@ -175,8 +173,7 @@ fun StepsCalibrationScreen(
                     sampleMotion = sampleMotion,
                     onDraftChange = { draftManual = it },
                     onCommit = {
-                        // Commit on release — snap a tiny drag back to 0 (auto) so "auto" is reachable,
-                        // and round to a 0.5 grid (the slider itself is continuous to bound tick count).
+                        // The slider already steps on a 0.5 grid; the snap here is the guard for a stored odd value.
                         val snapped = if (draftManual < 0.5f) 0.0 else (Math.round(draftManual / 0.5f) * 0.5).toDouble()
                         draftManual = snapped.toFloat()
                         profile.stepsManualCoefficient = snapped
@@ -393,7 +390,7 @@ private fun ComparisonCard(rows: List<StepsComparisonRow>) {
     }
 }
 
-/** Manual override: a slider bound to a draft, committed on release, with a live preview of what a
+/** Manual override: a slider bound to a draft, saved as it moves, with a live preview of what a
  *  typical recent day would estimate at the chosen coefficient. 0 returns to auto-fit. */
 @Composable
 private fun ManualAdjustCard(
@@ -429,27 +426,19 @@ private fun ManualAdjustCard(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Auto", style = NoopType.caption, color = Palette.textTertiary)
-                Slider(
-                    // Continuous (no discrete `steps`): the coefficient range can be large, so a 0.5-tick
-                    // grid would mean thousands of ticks. The commit rounds to 0.5 instead (see onCommit).
-                    value = draftManual,
-                    onValueChange = onDraftChange,
-                    onValueChangeFinished = onCommit,
-                    valueRange = 0f..sliderMax,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Palette.accent,
-                        activeTrackColor = Palette.accent,
-                        inactiveTrackColor = Palette.surfaceInset,
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics {
-                            contentDescription = if (draftManual > 0) {
-                                String.format(Locale.US, "Manual steps coefficient, %.1f steps per motion unit", draftManual)
-                            } else {
-                                "Manual steps coefficient, automatic"
-                            }
-                        },
+                SkinSlider(
+                    value = draftManual.toDouble(),
+                    // Saves as it moves, like the iOS one. The 0.5 grid keeps 0 (auto) reachable.
+                    onValueChange = { onDraftChange(it.toFloat()); onCommit() },
+                    range = 0.0..sliderMax.toDouble(),
+                    step = 0.5,
+                    label = "Manual steps coefficient",
+                    valueText = if (draftManual > 0) {
+                        String.format(Locale.US, "%.1f steps per motion unit", draftManual)
+                    } else {
+                        "Automatic"
+                    },
+                    modifier = Modifier.weight(1f),
                 )
                 Text("High", style = NoopType.caption, color = Palette.textTertiary)
             }

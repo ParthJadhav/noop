@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BatteryStd
 import androidx.compose.material.icons.filled.Bedtime
@@ -24,7 +22,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ButtonDefaults
@@ -231,31 +228,34 @@ fun AutomationsScreen(viewModel: AppViewModel) {
                     )
                 }
                 RowDivider()
-                StepperRow(
+                SliderField(
                     label = "Sitting for",
                     help = "Minutes seated before the first nudge.",
-                    value = inactivityThreshold, suffix = "min", range = 15..120, step = 15,
-                    onChange = {
+                    valueText = "$inactivityThreshold min", spokenValue = "$inactivityThreshold minutes",
+                    value = inactivityThreshold, range = 15..120, step = 15,
+                    onValueChange = {
                         inactivityThreshold = it
                         InactivityPrefs.setInt(ctx, InactivityPrefs.THRESHOLD_MIN, it)
                     },
                 )
                 RowDivider()
-                StepperRow(
+                SliderField(
                     label = "Re-nudge every",
                     help = "If you're still seated, buzz again this often.",
-                    value = inactivityReNudge, suffix = "min", range = 15..120, step = 15,
-                    onChange = {
+                    valueText = "$inactivityReNudge min", spokenValue = "$inactivityReNudge minutes",
+                    value = inactivityReNudge, range = 15..120, step = 15,
+                    onValueChange = {
                         inactivityReNudge = it
                         InactivityPrefs.setInt(ctx, InactivityPrefs.RENUDGE_MIN, it)
                     },
                 )
                 RowDivider()
-                StepperRow(
+                SliderField(
                     label = "Buzz strength",
                     help = "How strong the buzz is.",
-                    value = inactivityBuzzLoops, suffix = "×", range = 1..4, step = 1,
-                    onChange = {
+                    valueText = "$inactivityBuzzLoops ×", spokenValue = "$inactivityBuzzLoops of 4",
+                    value = inactivityBuzzLoops, range = 1..4,
+                    onValueChange = {
                         inactivityBuzzLoops = it
                         InactivityPrefs.setInt(ctx, InactivityPrefs.BUZZ_LOOPS, it)
                     },
@@ -686,55 +686,4 @@ private fun smartAlarmWeekdayInitial(dow: Int): String = when (dow) {
 
 private fun smartAlarmWeekdayName(dow: Int): String = when (dow) {
     1 -> "Sun"; 2 -> "Mon"; 3 -> "Tue"; 4 -> "Wed"; 5 -> "Thu"; 6 -> "Fri"; 7 -> "Sat"; else -> "?"
-}
-
-/** A label/help row with a −[value]+ stepper, clamped to [range] and moved by [step]. */
-@Composable
-private fun StepperRow(
-    label: String,
-    help: String,
-    value: Int,
-    suffix: String,
-    range: IntRange,
-    step: Int,
-    onChange: (Int) -> Unit,
-) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = NoopType.body, color = Palette.textPrimary)
-            Text(help, style = NoopType.footnote, color = Palette.textTertiary)
-        }
-        Spacer(Modifier.width(12.dp))
-        StepButton(Icons.Filled.Remove, "Decrease $label", enabled = value > range.first) {
-            onChange((value - step).coerceAtLeast(range.first))
-        }
-        Text(
-            "$value $suffix",
-            style = NoopType.body,
-            color = Palette.textPrimary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 8.dp).widthIn(min = 56.dp),
-        )
-        StepButton(Icons.Filled.Add, "Increase $label", enabled = value < range.last) {
-            onChange((value + step).coerceAtMost(range.last))
-        }
-    }
-}
-
-@Composable
-private fun StepButton(icon: ImageVector, contentDescription: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .background(Palette.surfaceInset)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            contentDescription = contentDescription,
-            tint = if (enabled) Palette.accent else Palette.textTertiary,
-        )
-    }
 }

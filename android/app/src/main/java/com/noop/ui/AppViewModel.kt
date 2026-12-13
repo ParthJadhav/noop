@@ -911,6 +911,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val liveStrain: Double = 0.0,
         val avgHr: Int = 0,
         val peakHr: Int = 0,
+        /** Strength Trainer log: sets the user logged by hand during the session. */
+        val sets: List<StrengthSet> = emptyList(),
+        /** Strength Trainer plan: the workout's sets in order. `plan[sets.size]` is the set to do next. */
+        val plan: List<StrengthSet> = emptyList(),
     )
 
     private val _activeWorkout = MutableStateFlow<ActiveWorkout?>(null)
@@ -961,11 +965,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Begin a workout for [sport]; start GPS route tracking when [gpsEnabled]. Single buzz confirms. */
-    fun startWorkout(sport: Sport = WorkoutSport.default, gpsEnabled: Boolean = false) {
+    fun startWorkout(
+        sport: Sport = WorkoutSport.default,
+        gpsEnabled: Boolean = false,
+        plan: List<StrengthSet> = emptyList(),
+    ) {
         if (_activeWorkout.value != null) return
         _lastWorkout.value = null
         val startMs = System.currentTimeMillis()
-        _activeWorkout.value = ActiveWorkout(startMs = startMs, sport = sport, gpsEnabled = gpsEnabled)
+        _activeWorkout.value = ActiveWorkout(startMs = startMs, sport = sport, gpsEnabled = gpsEnabled, plan = plan)
         buzz(1)
         // Workouts & GPS test mode (Test Centre): one session-start line tagged .workouts. Zero-cost when off.
         emitWorkoutsTrace {
@@ -1002,10 +1010,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     avgHr = w.avgHr,
                     peakHr = w.peakHr,
                     liveStrain = w.liveStrain,
+                    sets = w.sets,
+                    plan = w.plan,
                 ),
             )
         }
     }
+
+    /** Strength Trainer: change the active workout's sets or plan, and keep it across an app kill. */
+    private fun updateStrength(change: (ActiveWorkout) -> ActiveWorkout) {
+        val w = _activeWorkout.value ?: return
+        _activeWorkout.value = change(w)
+        persistNonGpsWorkout(_activeWorkout.value)
+    }
+
+    /** Strength Trainer: log one set on the active workout. */
+    fun logSet(set: StrengthSet) = updateStrength { it.copy(sets = it.sets + set) }
+
+    /** Strength Trainer: take back the last logged set, so it is the next one to do again. */
+    fun undoLastSet() = updateStrength { it.copy(sets = it.sets.dropLast(1)) }
+
+    /** Strength Trainer: replace the workout's planned sets (add an exercise, add or drop a set). */
+    fun setPlan(plan: List<StrengthSet>) = updateStrength { it.copy(plan = plan) }
 
     /** Mirror the process-level [GpsSession] route into [_activeWorkout] while the ViewModel is alive.
      *  Re-attachable: also used by [rehydrateActiveGpsWorkout] after a VM/process restart. */
@@ -1051,7 +1077,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _activeWorkout.value = ActiveWorkout(
             startMs = snap.startMs, sport = sport, gpsEnabled = false,
             samples = snap.samples, avgHr = snap.avgHr, peakHr = snap.peakHr, liveStrain = snap.liveStrain,
+            sets = snap.sets, plan = snap.plan,
         )
+    }
+
+    /** Throw the active workout away without saving (the Finish prompt's Discard). */
+    fun discardWorkout() {
+        val w = _activeWorkout.value ?: return
+        _activeWorkout.value = null
+        gpsJob?.cancel(); gpsJob = null
+        activeWorkoutStore.clear()
+        if (w.gpsEnabled) {
+            GpsSession.stop()
+            // Same teardown as endWorkout: drop the service if it was only up for the route (#215).
+            if (!NoopPrefs.backgroundConnection(appContext)) WhoopConnectionService.stop(appContext)
+        }
+        _lastWorkout.value = null
     }
 
     /** Finish the active workout: score the captured HR window + finalize the GPS route, save a
@@ -1077,7 +1118,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             WhoopConnectionService.stop(appContext)
         }
         val samples = w.samples
-        if (samples.size < 2 && track.size < 2) {
+        // A strength workout with a logged set saves even with no heart rate: the log is the session.
+        if (samples.size < 2 && track.size < 2 && w.sets.isEmpty()) {
             // Workouts & GPS test mode: record WHY a session vanished (too short / no track), tagged .workouts.
             emitWorkoutsTrace {
                 com.noop.analytics.WorkoutsTrace.sessionLine(
@@ -1105,6 +1147,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             energyKcal = energyKcal,
             avgHr = avg, maxHr = peak, strain = strain,
             distanceM = distanceM.takeIf { it > 0 },
+            notes = StrengthSet.notes(w.sets, UnitFormatter.massUnit(UnitPrefs.system(appContext))),
             routePolyline = if (track.size >= 2) RouteMath.encode(track) else null,
         )
         _lastWorkout.value = row

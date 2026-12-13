@@ -1,26 +1,47 @@
 package com.noop.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,12 +51,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.noop.analytics.Sport
 import com.noop.analytics.WorkoutSport
@@ -209,6 +242,344 @@ fun WorkoutStartSection(vm: AppViewModel) {
         ) {
             LiveWorkoutScreen(vm = vm, onClose = { showLiveWorkout = false })
         }
+    }
+}
+
+// MARK: - Start Activity (WHOOP-style entry: + button, pre-session screen, countdown)
+//
+// Shape taken from WHOOP's Android app 5.483.0 (string resources, read statically): a floating + that fans
+// out START ACTIVITY / STRENGTH TRAINER / ADD ACTIVITY, a pre-session screen (live heart rate, selected
+// activity, GPS), a 3-2-1 countdown, then the live screen. The structure is borrowed; colours, type and
+// icons are NOOP's own. Mirrors iOS ActivityFab / StartActivityView / ActivityPicker.
+
+private const val LAST_SPORT_KEY = "startActivity.lastSport"
+
+/** Up to four distinct sports from the latest workouts ([rows] newest first), for the top of the activity list. */
+internal fun recentSports(rows: List<com.noop.data.WorkoutRow>): List<String> =
+    rows.asSequence().map { WorkoutEditing.displaySport(it.sport) }.distinct().take(4).toList()
+
+/** The catalogue sport called [name], or that name as a sport of its own (typed "Other", no GPS). */
+private fun sportNamed(name: String): Sport =
+    WorkoutSport.all.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
+        ?: WorkoutSport.default.copy(name = name.trim())
+
+/**
+ * Choose an activity: the recent ones first, then the whole catalogue, with search. Tapping a row picks it
+ * and closes the sheet. With [allowCustom], what was typed is offered as an activity of its own when the
+ * catalogue has no such name.
+ */
+@Composable
+fun ActivityPicker(
+    selected: String,
+    recents: List<String>,
+    onDismiss: () -> Unit,
+    allowCustom: Boolean = false,
+    onPick: (String) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val typed = query.trim()
+    val row: @Composable (String, String?) -> Unit = { name, caption ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectable(selected = name == selected, role = Role.RadioButton) { onPick(name); onDismiss() }
+                .padding(vertical = 12.dp),
+        ) {
+            Text(name, style = NoopType.body, color = Palette.textPrimary)
+            if (caption != null) Text(caption, style = NoopType.footnote, color = Palette.textTertiary)
+            Spacer(Modifier.weight(1f))
+            if (name == selected) {
+                Icon(Icons.Filled.Check, contentDescription = null, tint = Palette.accent, modifier = Modifier.size(Metrics.iconSmall))
+            }
+        }
+    }
+    NoopSheet(onDismiss = onDismiss, fullHeight = true) {
+        Text("Activities", style = NoopType.title2, color = Palette.textPrimary)
+        Spacer(Modifier.height(16.dp))
+        SkinField(query, { query = it }, placeholder = "Search for activities")
+        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            if (typed.isEmpty()) {
+                if (recents.isNotEmpty()) {
+                    Overline("Most recent", modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+                    recents.forEach { row(it, null) }
+                }
+                Overline("All activities", modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+            } else if (allowCustom && WorkoutSport.all.none { it.name.equals(typed, ignoreCase = true) }) {
+                row(typed, "Use as typed")
+            }
+            WorkoutSport.all.filter { it.name.contains(typed, ignoreCase = true) }.forEach {
+                row(it.name, if (it.isDistanceSport) "GPS" else null)
+            }
+        }
+    }
+}
+
+// ponytail: one global flag, because the menu lives in Today's content while the tab bar and the status
+// bar strip belong to AppRoot's Scaffold. Hoist the menu into AppRoot if a second screen ever gets one.
+internal var activityMenuOpen by mutableStateOf(false)
+
+/**
+ * One piece of the + menu's scrim. Today's content, the tab bar and the status bar strip are separate
+ * layers, so each draws its own piece. It only takes touches while the menu is open: a disabled clickable
+ * would still block what is underneath.
+ */
+@Composable
+internal fun ActivityMenuScrim(modifier: Modifier = Modifier) {
+    val t by animateFloatAsState(if (activityMenuOpen) 1f else 0f, label = "activityMenuScrim")
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .graphicsLayer { alpha = t }
+            .background(Color.Black.copy(alpha = 0.86f))
+            .then(
+                if (activityMenuOpen) {
+                    Modifier.clickable(interactionSource = interaction, indication = null) { activityMenuOpen = false }
+                } else {
+                    Modifier
+                },
+            ),
+    )
+}
+
+/**
+ * The floating + on Today, filling its parent so the scrim can dim the screen. While a workout is recording
+ * the button is the way back into it instead of a menu.
+ */
+@Composable
+fun ActivityFab(vm: AppViewModel) {
+    val recording = vm.activeWorkout.collectAsStateWithLifecycle().value != null
+    val workouts by vm.workouts.collectAsStateWithLifecycle()
+    val recents = remember(workouts) { recentSports(workouts) }
+    var open by ::activityMenuOpen
+    DisposableEffect(Unit) { onDispose { activityMenuOpen = false } }
+    // The Start Activity flow, when it is up: true opens the Strength Trainer's workout library instead of
+    // the pre-session screen.
+    var strengthTrainer by remember { mutableStateOf<Boolean?>(null) }
+    var showAdd by remember { mutableStateOf(false) }
+    val t by animateFloatAsState(if (open) 1f else 0f, label = "activityFab")
+    val fabInteraction = remember { MutableInteractionSource() }
+    BackHandler(enabled = open) { open = false }
+    // The recent sports come from the workouts list, which nothing loads until the Workouts screen opens.
+    LaunchedEffect(open) { if (open && workouts.isEmpty()) vm.loadWorkouts() }
+
+    Box(Modifier.fillMaxSize()) {
+        // Scrim and actions stay composed and fade (iOS: inserting them on open swallowed the first tap).
+        ActivityMenuScrim(Modifier.fillMaxSize())
+        Column(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 16.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(
+                modifier = Modifier.graphicsLayer { alpha = t; translationY = (1f - t) * 20.dp.toPx() },
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                FabAction("ADD ACTIVITY", Icons.Filled.EditNote, open) { open = false; showAdd = true }
+                FabAction("STRENGTH TRAINER", Icons.Filled.FitnessCenter, open) { open = false; strengthTrainer = true }
+                FabAction("START ACTIVITY", Icons.AutoMirrored.Filled.DirectionsRun, open) { open = false; strengthTrainer = false }
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .liquidPress(fabInteraction)
+                    .size(56.dp)
+                    .shadow(8.dp, CircleShape)
+                    .background(Palette.accent, CircleShape)
+                    .clip(CircleShape)
+                    .clickable(interactionSource = fabInteraction, indication = null, role = Role.Button) {
+                        if (recording) { open = false; strengthTrainer = false } else open = !open
+                    }
+                    .semantics {
+                        contentDescription = when {
+                            recording -> "Open the workout in progress"
+                            open -> "Close"
+                            else -> "Start or add an activity"
+                        }
+                    },
+            ) {
+                Icon(
+                    if (recording) Icons.Filled.MonitorHeart else Icons.Filled.Add,
+                    contentDescription = null,
+                    tint = Palette.goldDeepText,
+                    modifier = Modifier.size(26.dp).graphicsLayer { rotationZ = t * 45f },
+                )
+            }
+        }
+    }
+
+    // One full-screen Dialog for the whole flow: pre-session (or the workout library), countdown, then the
+    // live workout. It closes with back; there is no close button.
+    strengthTrainer?.let { trainer ->
+        Dialog(
+            onDismissRequest = { strengthTrainer = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            StartActivityScreen(vm = vm, strengthTrainer = trainer, recents = recents, onClose = { strengthTrainer = null })
+        }
+    }
+    if (showAdd) {
+        ManualWorkoutDialog(
+            editing = null,
+            recents = recents,
+            onDismiss = { showAdd = false },
+            onSave = { row, replacing -> vm.saveManualWorkout(row, replacing); showAdd = false },
+        )
+    }
+}
+
+@Composable
+private fun FabAction(title: String, icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .liquidPress(interaction)
+            .then(
+                if (enabled) {
+                    Modifier.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier.clearAndSetSemantics {}
+                },
+            )
+            .padding(end = 8.dp),
+    ) {
+        Text(title, style = NoopType.overline, color = Palette.textPrimary)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(40.dp)
+                .background(Palette.surfaceRaised, CircleShape)
+                .border(1.dp, Palette.hairline, CircleShape),
+        ) {
+            Icon(icon, contentDescription = null, tint = Palette.textPrimary, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/**
+ * The Start Activity flow: the pre-session screen (or, with [strengthTrainer], the Strength Trainer's
+ * workout library), the countdown, then the live workout once it starts. [recents] heads the activity list.
+ */
+@Composable
+fun StartActivityScreen(vm: AppViewModel, strengthTrainer: Boolean, recents: List<String>, onClose: () -> Unit) {
+    // Live HR before the start needs the realtime stream armed (ref-counted in the ViewModel). Held for
+    // the whole screen so it doesn't drop for a beat when the pre-session hands over to the live workout.
+    DisposableEffect(Unit) {
+        vm.requestRealtimeHr()
+        onDispose { vm.releaseRealtimeHr() }
+    }
+    val activeWorkout by vm.activeWorkout.collectAsStateWithLifecycle()
+    if (activeWorkout != null) {
+        LiveWorkoutScreen(vm = vm, onClose = onClose)
+        return
+    }
+
+    val context = LocalContext.current
+    val prefs = remember { NoopPrefs.of(context) }
+    val profile = remember { ProfileStore.from(context.applicationContext) }
+    var sport by remember { mutableStateOf(prefs.getString(LAST_SPORT_KEY, null)?.let(::sportNamed) ?: WorkoutSport.default) }
+    // The Strength Trainer workout about to start (empty for every other activity).
+    var plan by remember { mutableStateOf(listOf<StrengthSet>()) }
+    val bpm by vm.bpm.collectAsStateWithLifecycle()
+    var showActivities by remember { mutableStateOf(false) }
+    // 3, 2, 1 while counting down; null otherwise.
+    var countdown by remember { mutableStateOf<Int?>(null) }
+    var gpsGranted by remember { mutableStateOf(false) }
+
+    fun begin() {
+        countdown = null
+        if (!strengthTrainer) prefs.edit().putString(LAST_SPORT_KEY, sport.name).apply()
+        vm.startWorkout(sport, gpsEnabled = gpsGranted, plan = plan) // the screen swaps to the live workout
+    }
+    LaunchedEffect(countdown) {
+        val n = countdown ?: return@LaunchedEffect
+        delay(1000)
+        if (n > 1) countdown = n - 1 else begin()
+    }
+    // Back during the countdown calls it off and stays here.
+    BackHandler(enabled = countdown != null) { countdown = null }
+    // GPS follows the activity. Location is asked for before the countdown; denied means no route (#101).
+    val startWithGps = rememberRequestLocation { granted -> gpsGranted = granted; countdown = 3 }
+
+    Box(Modifier.fillMaxSize().background(SkinSheet)) {
+        if (strengthTrainer) {
+            StrengthLibrary { sets ->
+                plan = sets
+                sport = sportNamed("Strength")
+                gpsGranted = false
+                countdown = 3
+            }
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(horizontal = Metrics.screenPadding)
+                    .padding(top = 24.dp, bottom = 16.dp),
+            ) {
+                Overline("Start activity")
+                HeartDial(bpm = bpm, hrMax = profile.hrMax, maxSide = 260.dp, modifier = Modifier.weight(1f).fillMaxWidth())
+                Text(
+                    "Waiting for heart rate. You can still start.",
+                    style = NoopType.footnote, color = Palette.textTertiary,
+                    modifier = Modifier.alpha(if (bpm == null) 1f else 0f).then(
+                        if (bpm == null) Modifier else Modifier.clearAndSetSemantics {},
+                    ),
+                )
+                SkinRow(
+                    label = "Activity", value = sport.name, chevron = true,
+                    modifier = Modifier.clickable(onClickLabel = "Choose a different activity", role = Role.Button) {
+                        showActivities = true
+                    },
+                )
+                // GPS follows the activity: on for route sports, off otherwise.
+                SkinRow(
+                    label = "GPS", value = if (sport.isDistanceSport) "On for this activity" else "Off",
+                    modifier = Modifier.semantics(mergeDescendants = true) {},
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .clip(CircleShape)
+                        .background(Palette.accent)
+                        .clickable(onClickLabel = "Start ${sport.name}", role = Role.Button) {
+                            if (sport.isDistanceSport) startWithGps() else { gpsGranted = false; countdown = 3 }
+                        },
+                ) {
+                    Text("START", style = NoopType.title2.copy(letterSpacing = 2.sp), color = Palette.goldDeepText)
+                }
+            }
+        }
+
+        // The 3-2-1. Tap anywhere to skip it and start now.
+        countdown?.let { n ->
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(SkinSheet)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { begin() }
+                    .clearAndSetSemantics { contentDescription = "Starting in $n. Tap to start now." },
+            ) {
+                Text("$n", style = NoopType.number(160f), color = Palette.textPrimary)
+                Text("Tap to skip", style = NoopType.footnote, color = Palette.textTertiary)
+            }
+        }
+    }
+
+    if (showActivities) {
+        ActivityPicker(
+            selected = sport.name, recents = recents, onDismiss = { showActivities = false },
+        ) { sport = sportNamed(it) }
     }
 }
 

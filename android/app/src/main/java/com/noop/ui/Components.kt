@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,12 +46,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 // MARK: - Locked component system (ported from StrandDesign/Components.swift + StrandCard.swift)
 //
@@ -856,53 +859,73 @@ fun LazyScreenScaffold(
     }
 }
 
-// MARK: - Stepper field (Compose has no Stepper — tabular value + round −/+ buttons)
+// MARK: - Slider field (label and value over the mark slider)
 //
-// The canonical profile editor in Settings. Onboarding uses sliders for the same fields.
+// The one editor for a bounded number: the label on the left, the value with its unit on the right, and
+// [SkinSlider] underneath. Settings, onboarding, alarms, intervals and automations all use it.
 
 @Composable
-fun StepperField(
-    value: String,
-    accessibility: String,
-    unit: String? = null,
+fun SliderField(
+    label: String,
+    valueText: String,
+    value: Double,
+    range: ClosedFloatingPointRange<Double>,
+    onValueChange: (Double) -> Unit,
+    modifier: Modifier = Modifier,
+    step: Double = 1.0,
+    tint: Color = Palette.accent,
+    /** What TalkBack reads as the value. Spell the unit out ("45 minutes"). */
+    spokenValue: String = valueText,
     valueColor: Color = Palette.textPrimary,
-    onMinus: () -> Unit,
-    onPlus: () -> Unit,
+    help: String? = null,
+    enabled: Boolean = true,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.semantics { contentDescription = accessibility },
+    Column(
+        modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else Palette.disabledOpacity),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            value,
-            style = NoopType.bodyNumber,
-            color = valueColor,
-            modifier = Modifier.widthIn(min = 44.dp),
-        )
-        if (unit != null) {
-            Text(unit, style = NoopType.caption, color = Palette.textTertiary)
+        // The slider already speaks the label and the value, so the header stays out of TalkBack's way.
+        Row(modifier = Modifier.clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
+            Overline(label, modifier = Modifier.weight(1f))
+            Text(valueText, style = NoopType.bodyNumber, color = valueColor)
         }
-        StepperButton(symbol = "−", onClick = onMinus, label = "Decrease $accessibility")
-        StepperButton(symbol = "+", onClick = onPlus, label = "Increase $accessibility")
+        SkinSlider(
+            value = value,
+            onValueChange = { if (enabled) onValueChange(it) },
+            range = range,
+            modifier = if (enabled) Modifier else Modifier.semantics { disabled() },
+            step = step,
+            tint = tint,
+            label = label,
+            valueText = spokenValue,
+        )
+        if (help != null) Text(help, style = NoopType.footnote, color = Palette.textTertiary)
     }
 }
 
+/** [SliderField] over whole numbers. */
 @Composable
-fun StepperButton(symbol: String, onClick: () -> Unit, label: String) {
-    Box(
-        modifier = Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Palette.surfaceInset)
-            .border(1.dp, Palette.hairline, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(symbol, style = NoopType.body.copy(fontWeight = FontWeight.SemiBold), color = Palette.textPrimary)
-    }
-}
+fun SliderField(
+    label: String,
+    valueText: String,
+    value: Int,
+    range: IntRange,
+    onValueChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    step: Int = 1,
+    tint: Color = Palette.accent,
+    spokenValue: String = valueText,
+    valueColor: Color = Palette.textPrimary,
+    help: String? = null,
+    enabled: Boolean = true,
+) = SliderField(
+    label = label, valueText = valueText,
+    value = value.toDouble(),
+    range = range.first.toDouble()..range.last.toDouble(),
+    onValueChange = { onValueChange(it.roundToInt()) },
+    modifier = modifier, step = step.toDouble(), tint = tint,
+    spokenValue = spokenValue, valueColor = valueColor, help = help, enabled = enabled,
+)
 
 // MARK: - Small interaction helper (clickable without ripple, for pill segments)
 

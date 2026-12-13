@@ -2,14 +2,22 @@ package com.noop.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import kotlin.math.roundToInt
 
 class ProfileSliderTest {
     @Test
     fun snapsToTheNearestStepInsideTheRange() {
-        assertEquals(74.5, snapToStep(74.6, 0.5, 30.0..250.0), 1e-9)
-        assertEquals(30.0, snapToStep(29.0, 0.5, 30.0..250.0), 1e-9)
-        assertEquals(250.0, snapToStep(251.0, 0.5, 30.0..250.0), 1e-9)
-        // 75 kg is 165.35 lb: one nudge in imperial lands on a whole pound.
-        assertEquals("165.0 lb", UnitFormatter.massFromKilograms(snapToStep(75.0, 0.45359237, 30.0..250.0), UnitSystem.IMPERIAL))
+        assertEquals(74.5, skinSliderSnap(74.6, 30.0..250.0, 0.5), 1e-9)
+        assertEquals(30.0, skinSliderSnap(29.0, 30.0..250.0, 0.5), 1e-9)
+        assertEquals(250.0, skinSliderSnap(251.0, 30.0..250.0, 0.5), 1e-9)
+    }
+
+    @Test
+    fun everyWholePoundSurvivesBeingStoredAsKilograms() {
+        // The imperial weight slider moves in pounds and stores kg as a float, clamped to 30..250 kg.
+        for (lb in 66..551) {
+            val storedKg = (lb / UnitFormatter.POUNDS_PER_KILOGRAM).coerceIn(30.0, 250.0).toFloat().toDouble()
+            assertEquals(lb, UnitFormatter.kgToPounds(storedKg).roundToInt())
+        }
     }
 }

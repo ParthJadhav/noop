@@ -6,13 +6,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.stateDescription
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.compose.animation.core.animateFloatAsState
@@ -669,13 +663,13 @@ private fun ProfileStep() {
     ) {
         NoopCard(padding = 18.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                ProfileSlider(
+                SliderField(
                     label = "Age",
-                    text = "${profile.age} yrs",
-                    value = profile.age.toDouble(),
-                    range = 13.0..100.0,
-                    step = 1.0,
-                    onChange = { mutate { profile.age = it.roundToInt() } },
+                    valueText = "${profile.age} yrs",
+                    spokenValue = "${profile.age} years",
+                    value = profile.age,
+                    range = 13..100,
+                    onValueChange = { mutate { profile.age = it } },
                 )
                 ThinDivider()
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -708,24 +702,51 @@ private fun ProfileStep() {
                     )
                 }
                 ThinDivider()
-                // Whole pounds and inches in imperial, so the value shown never lands between marks.
-                ProfileSlider(
-                    label = "Weight",
-                    text = UnitFormatter.massFromKilograms(profile.weightKg, unitSystem),
-                    value = profile.weightKg,
-                    range = 30.0..250.0,
-                    step = if (unitSystem == UnitSystem.IMPERIAL) 0.45359237 else 0.5,
-                    onChange = { mutate { profile.weightKg = it } },
-                )
+                // The same ranges and steps as Settings. Imperial slides in whole pounds and inches and
+                // stores the SI equivalent, so the value shown never lands between marks.
+                if (unitSystem == UnitSystem.IMPERIAL) {
+                    val lb = UnitFormatter.kgToPounds(profile.weightKg).roundToInt()
+                    SliderField(
+                        label = "Weight",
+                        valueText = "$lb lb",
+                        spokenValue = "$lb pounds",
+                        value = lb,
+                        range = UnitFormatter.kgToPounds(30.0).roundToInt()..UnitFormatter.kgToPounds(250.0).roundToInt(),
+                        onValueChange = { mutate { profile.weightKg = it / UnitFormatter.POUNDS_PER_KILOGRAM } },
+                    )
+                } else {
+                    SliderField(
+                        label = "Weight",
+                        valueText = UnitFormatter.massFromKilograms(profile.weightKg, unitSystem),
+                        spokenValue = "%.1f kilograms".format(profile.weightKg),
+                        value = profile.weightKg,
+                        range = 30.0..250.0,
+                        step = 0.5,
+                        onValueChange = { mutate { profile.weightKg = it } },
+                    )
+                }
                 ThinDivider()
-                ProfileSlider(
-                    label = "Height",
-                    text = UnitFormatter.heightFromCentimeters(profile.heightCm, unitSystem),
-                    value = profile.heightCm,
-                    range = 120.0..230.0,
-                    step = if (unitSystem == UnitSystem.IMPERIAL) 2.54 else 1.0,
-                    onChange = { mutate { profile.heightCm = it } },
-                )
+                if (unitSystem == UnitSystem.IMPERIAL) {
+                    val (ft, inch) = UnitFormatter.cmToFeetInches(profile.heightCm)
+                    SliderField(
+                        label = "Height",
+                        valueText = "$ft′ $inch″",
+                        spokenValue = "$ft feet $inch inches",
+                        value = UnitFormatter.cmToInches(profile.heightCm).roundToInt(),
+                        range = UnitFormatter.cmToInches(120.0).roundToInt()..UnitFormatter.cmToInches(230.0).roundToInt(),
+                        onValueChange = { mutate { profile.heightCm = it * UnitFormatter.CENTIMETERS_PER_INCH } },
+                    )
+                } else {
+                    val cm = profile.heightCm.roundToInt()
+                    SliderField(
+                        label = "Height",
+                        valueText = "$cm cm",
+                        spokenValue = "$cm centimetres",
+                        value = cm,
+                        range = 120..230,
+                        onValueChange = { mutate { profile.heightCm = it.toDouble() } },
+                    )
+                }
             }
         }
 
@@ -1047,54 +1068,6 @@ private fun ProfileFieldRow(label: String, control: @Composable () -> Unit) {
         control()
     }
 }
-
-/** A labelled slider, with a nudge at each end because a long range is hard to land exactly by finger. It
- *  rounds to [step] itself: Slider's own `steps` would draw a tick for every one. */
-@Composable
-private fun ProfileSlider(
-    label: String,
-    text: String,
-    value: Double,
-    range: ClosedFloatingPointRange<Double>,
-    step: Double,
-    onChange: (Double) -> Unit,
-) {
-    fun set(new: Double) = onChange(snapToStep(new, step, range))
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = NoopType.body, color = Palette.textPrimary, modifier = Modifier.weight(1f))
-            Text(text, style = NoopType.bodyNumber, color = Palette.textPrimary)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { set(value - step) }) {
-                Icon(Icons.Filled.Remove, contentDescription = "Decrease $label", tint = Palette.textSecondary, modifier = Modifier.size(18.dp))
-            }
-            Slider(
-                value = value.toFloat(),
-                onValueChange = { set(it.toDouble()) },
-                valueRange = range.start.toFloat()..range.endInclusive.toFloat(),
-                colors = SliderDefaults.colors(
-                    thumbColor = Palette.accent,
-                    activeTrackColor = Palette.accent,
-                    inactiveTrackColor = Palette.hairlineStrong,
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics {
-                        contentDescription = label
-                        stateDescription = text
-                    },
-            )
-            IconButton(onClick = { set(value + step) }) {
-                Icon(Icons.Filled.Add, contentDescription = "Increase $label", tint = Palette.textSecondary, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
-/** The nearest whole number of steps, kept inside the range. */
-internal fun snapToStep(value: Double, step: Double, range: ClosedFloatingPointRange<Double>): Double =
-    (Math.round(value / step) * step).coerceIn(range)
 
 @Composable
 private fun ThinDivider() {

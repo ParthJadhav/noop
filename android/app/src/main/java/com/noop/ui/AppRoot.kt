@@ -261,14 +261,19 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 // top-right (balancing the avatar), so the bar is clean tabs only. "More" navigates to
                 // its own page (mirroring the iOS More tab) that reaches every grouped destination, so no
                 // destination is lost without the drawer.
-                GlassBottomBar(
-                    current = current,
-                    onTabSelected = { dest ->
-                        if (dest.route != currentRoute) nav.navigateTopLevel(dest.route)
-                    },
-                )
+                Box {
+                    GlassBottomBar(
+                        current = current,
+                        onTabSelected = { dest ->
+                            if (dest.route != currentRoute) nav.navigateTopLevel(dest.route)
+                        },
+                    )
+                    // The Today + menu dims the bar too (its scrim comes in pieces, see ActivityMenuScrim).
+                    ActivityMenuScrim(Modifier.matchParentSize())
+                }
             },
         ) { inner ->
+            ActivityMenuScrim(Modifier.fillMaxWidth().height(inner.calculateTopPadding()))
             NavHost(
                 navController = nav,
                 startDestination = Destination.Today.route,

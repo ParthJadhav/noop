@@ -79,6 +79,17 @@ class StepCalibrationTest {
     }
 
     @Test
+    fun theSliderGridIsTheLadderTheButtonsWalked() {
+        // 0.5..2.0 by 0.1 (16), 2.5..5.0 by 0.5 (6), 6..30 by 1 (25).
+        val grid = ProfileStore.stepScaleGrid
+        assertEquals(47, grid.size)
+        assertEquals(0.5, grid.first(), EPS)
+        assertEquals(30.0, grid.last(), EPS)
+        assertEquals(2.5, grid[16], EPS)
+        assertEquals(6.0, grid[22], EPS)
+    }
+
+    @Test
     fun steppingNeverEscapesTheRange() {
         // Walk the whole ladder up from the floor and back down; every intermediate value stays in range.
         var v = 0.5
