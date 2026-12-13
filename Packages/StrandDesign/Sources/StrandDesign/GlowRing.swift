@@ -49,7 +49,7 @@ public struct GlowRing: View {
 
     public var body: some View {
         ZStack {
-            SkinDial(fraction: filled, tint: color)
+            SolidDial(fraction: filled, tint: color, lineWidth: lineWidth)
                 .animation(reduceMotion ? nil : drawSpring, value: filled)
 
             // Centred rolling number.

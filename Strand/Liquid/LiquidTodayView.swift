@@ -385,11 +385,11 @@ struct LiquidTodayView: View {
     private var heroCard: some View {
         HStack(alignment: .top, spacing: 4) {
             HeroScoreCell(label: "Charge", score: displayDay?.recovery, tint: StrandPalette.chargeColor,
-                          pill: "WHOOP", animated: dataLoaded, onGuide: { guideSection = .charge })
+                          pill: "WHOOP", onGuide: { guideSection = .charge })
             HeroScoreCell(label: "Effort", score: displayDay?.strain, tint: StrandPalette.effortColor,
-                          pill: nil, animated: dataLoaded, onGuide: { guideSection = .effort })
+                          pill: nil, onGuide: { guideSection = .effort })
             HeroScoreCell(label: "Rest", score: restScore, tint: StrandPalette.restColor,
-                          pill: "WHOOP", animated: dataLoaded, onGuide: { guideSection = .rest })
+                          pill: "WHOOP", onGuide: { guideSection = .rest })
         }
         .padding(.vertical, 16)
         .padding(.horizontal, 12)
@@ -1020,30 +1020,29 @@ private struct HeroScoreCell: View {
     let score: Double?            // 0–100 (nil = no data yet)
     let tint: Color
     let pill: String?
-    let animated: Bool
     let onGuide: () -> Void
 
-    @State private var shown: Double = 0
-
-    private var frac: Double? { score.map { max(0, min(1, $0 / 100)) } }
+    private var frac: Double { score.map { max(0, min(1, $0 / 100)) } ?? 0 }
 
     var body: some View {
         VStack(spacing: 7) {
-            ZStack {
-                LiquidVessel(value: frac, tint: tint, animated: animated)
-                    .frame(width: 96, height: 96)
-                Group {
-                    if score != nil {
-                        CountUpNumber(value: shown, font: StrandFont.rounded(26))
-                    } else {
-                        Text("–").font(StrandFont.rounded(26))
+            Group {
+                if let score {
+                    // The WHOOP-style solid arc, counting up from 12 o'clock (GlowRing draws its own centred
+                    // number). Replaces the liquid vessel so the three hero scores read as clean rings.
+                    GlowRing(fraction: frac, value: score, format: { "\(Int($0.rounded()))" },
+                             color: tint, diameter: 96, lineWidth: 96 * 0.11)
+                } else {
+                    ZStack {
+                        SolidDial(fraction: 0, tint: tint).frame(width: 96, height: 96)
+                        Text("–")
+                            .font(GlowRing.centerFont(diameter: 96))
+                            .foregroundStyle(StrandPalette.textSecondary)
                     }
                 }
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .allowsHitTesting(false)   // taps fall through to the vessel → splash
             }
+            .frame(width: 96, height: 96)
+            .allowsHitTesting(false)
             Button(action: onGuide) {
                 HStack(spacing: 3) {
                     Text(label.uppercased()).font(StrandFont.overline).tracking(1.6)
@@ -1065,13 +1064,6 @@ private struct HeroScoreCell: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .onAppear { rollTo(score) }
-        .onChangeCompat(of: score) { v in rollTo(v) }
-    }
-
-    private func rollTo(_ v: Double?) {
-        guard let v else { shown = 0; return }
-        withAnimation(.easeOut(duration: 0.9)) { shown = v }   // counts up in step with the vessel filling
     }
 }
 
