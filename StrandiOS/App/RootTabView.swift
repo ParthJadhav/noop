@@ -78,10 +78,13 @@ struct RootTabView: View, Equatable {
             // Swipe left/right anywhere to move between tabs (2026-07-02). Simultaneous so vertical
             // scrolling still works; only a decisive horizontal flick switches tabs.
             .simultaneousGesture(
-                DragGesture(minimumDistance: 24)
+                DragGesture(minimumDistance: 24, coordinateSpace: .global)
                     .onEnded { v in
                         // Today (tab 0) uses horizontal swipe to change DAYS, so tab-swipe is off there.
                         guard selectedTab != 0 else { return }
+                        // A swipe that began on a view that pages sideways itself (the Trends calendar)
+                        // is not a tab swipe.
+                        guard !HorizontalDragClaim.owns(v.startLocation) else { return }
                         let dx = v.translation.width, dy = v.translation.height
                         guard abs(dx) > 60, abs(dx) > abs(dy) * 1.6 else { return }
                         let next = min(3, max(0, selectedTab + (dx < 0 ? 1 : -1)))

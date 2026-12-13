@@ -66,6 +66,13 @@ public struct YearHeatStrip: View {
 
     /// Hovered cell as (weekIndex, row), or nil.
     @State private var hoverCell: (week: Int, row: Int)? = nil
+    /// iOS paging: the width the pages get (measured after the first layout) decides how many weeks fit
+    /// on one, and `page` counts back from the newest page, so 0 opens on the latest weeks.
+    @State private var width: CGFloat = 300
+    @State private var page = 0
+    /// Weeks on one page: as many whole columns as fit.
+    private var perPage: Int { max(1, Int((width + spacing) / (cellSize + spacing))) }
+    private var pageCount: Int { (weeks.count + perPage - 1) / perPage }
 
     // A fixed Monday-first Gregorian calendar, stored once as a constant rather than a computed
     // property. `buildWeeks()` runs on every render (including each hover, which mutates @State)
@@ -74,45 +81,53 @@ public struct YearHeatStrip: View {
     private static let calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)
         c.firstWeekday = 2 // Monday-first columns read nicely
+        // Day keys reach us as UTC midnights (the app-wide convention); reading them in the local zone
+        // puts every day on the previous weekday west of UTC.
+        c.timeZone = TimeZone(identifier: "UTC")!
         return c
     }()
 
     // Group days into week columns. weekday 0 = Monday ... 6 = Sunday.
-    private struct Week: Identifiable {
-        let id = UUID()
+    struct Week {
         var cells: [RecoveryDay?] // length 7, indexed by weekday row
         var monthLabel: String?
     }
 
     /// Pure: group the (already-sorted) days into Monday-first week columns. Static so it can run once
     /// from `init` (no instance state is read — only the static calendar + formatter cache).
-    private static func buildWeeks(from days: [RecoveryDay]) -> [Week] {
+    static func buildWeeks(from days: [RecoveryDay]) -> [Week] {
         guard let first = days.first?.date else { return [] }
+        // A day's column is the number of whole weeks since the Monday of the first week, so a missing
+        // day never pulls the days after it into the previous column.
+        let start = calendar.startOfDay(for: first)
+        let origin = calendar.date(byAdding: .day, value: -weekdayRow(first), to: start) ?? first
+        // A day with no entry at all still gets an empty square, so a stretch without data reads as
+        // empty days (with its month names) rather than a hole in the grid.
+        let known = Dictionary(days.map { (calendar.startOfDay(for: $0.date), $0) }, uniquingKeysWith: { _, new in new })
+        let span = calendar.dateComponents([.day], from: start, to: days[days.count - 1].date).day ?? 0
+        let filled = (0...max(span, 0)).map { offset -> RecoveryDay in
+            let date = calendar.date(byAdding: .day, value: offset, to: start) ?? first
+            return known[date] ?? RecoveryDay(date: date, score: nil)
+        }
         var weeks: [Week] = []
-        var current = Week(cells: Array(repeating: nil, count: 7), monthLabel: nil)
         var lastMonth = -1
-        // Pad the first week so the first day lands on its weekday row.
-        let firstRow = weekdayRow(first)
-        var filledThisWeek = 0
-        for _ in 0..<firstRow { filledThisWeek += 1 }
-
-        for day in days {
-            let row = weekdayRow(day.date)
-            if row == 0 && filledThisWeek > 0 {
-                weeks.append(current)
-                current = Week(cells: Array(repeating: nil, count: 7), monthLabel: nil)
-                filledThisWeek = 0
+        var lastLabelColumn: Int?
+        for day in filled {
+            let column = (calendar.dateComponents([.day], from: origin, to: day.date).day ?? 0) / 7
+            while weeks.count <= column {
+                weeks.append(Week(cells: Array(repeating: nil, count: 7), monthLabel: nil))
             }
-            current.cells[row] = day
+            weeks[column].cells[weekdayRow(day.date)] = day
             // tag month label at the first cell of a new month
             let month = calendar.component(.month, from: day.date)
             if month != lastMonth {
-                current.monthLabel = monthShort(day.date)
+                // A month that only gets one column (the tail of the first month) has no room for a name.
+                if let previous = lastLabelColumn, column - previous < 2 { weeks[previous].monthLabel = nil }
+                weeks[column].monthLabel = monthShort(day.date)
+                lastLabelColumn = column
                 lastMonth = month
             }
-            filledThisWeek += 1
         }
-        if filledThisWeek > 0 { weeks.append(current) }
         return weeks
     }
 
@@ -131,55 +146,73 @@ public struct YearHeatStrip: View {
 
     public var body: some View {
         // `weeks` is the layout built ONCE in init (see the stored property), not rebuilt per body eval.
-        // Total drawn size, so the hover overlay can be laid over the grid and
-        // a tooltip can be clamped within bounds.
-        let gridWidth = gridOriginX + CGFloat(weeks.count) * (cellSize + spacing) - spacing
-        let gridHeight = gridOriginY + 7 * (cellSize + spacing) - spacing
+        let stride = cellSize + spacing
+        let gridHeight = gridOriginY + 7 * stride - spacing
 
-        VStack(alignment: .leading, spacing: spacing) {
-            if showsMonthLabels {
-                HStack(spacing: spacing) {
-                    // align with the weekday-label gutter
-                    Color.clear.frame(width: gridOriginX - spacing, height: monthLabelHeight)
-                    ForEach(weeks) { week in
-                        Text(week.monthLabel ?? "")
-                            .font(.system(size: 8))
-                            .foregroundStyle(StrandPalette.textTertiary)
-                            .frame(width: cellSize, alignment: .leading)
-                    }
-                }
-            }
+        VStack(spacing: 10) {
+            // The weekday names stay put; the weeks sit beside them.
             HStack(alignment: .top, spacing: spacing) {
-                // weekday gutter
                 VStack(alignment: .trailing, spacing: spacing) {
-                    ForEach(0..<7, id: \.self) { r in
-                        Text(rowLabels[r])
-                            .font(.system(size: 8))
-                            .foregroundStyle(StrandPalette.textTertiary)
-                            .frame(width: gutterWidth, height: cellSize, alignment: .trailing)
+                    ForEach(0..<7, id: \.self) { row in
+                        label(rowLabels[row]).frame(width: gutterWidth, height: cellSize, alignment: .trailing)
                     }
                 }
-                // week columns
-                ForEach(Array(weeks.enumerated()), id: \.element.id) { weekIndex, week in
-                    VStack(spacing: spacing) {
-                        ForEach(0..<7, id: \.self) { row in
-                            cell(week.cells[row], isHovered: isHovered(weekIndex, row))
+                .padding(.top, gridOriginY)
+                #if os(iOS)
+                // A year is wider than a card. On a phone it is paged, opening on the newest page, with page
+                // dots: a plain sideways scroll gave no hint that older weeks were there.
+                TabView(selection: $page) {
+                    ForEach((0..<pageCount).reversed(), id: \.self) { fromEnd in
+                        let end = weeks.count - fromEnd * perPage
+                        // Every page is a full page wide, so the oldest (short) one keeps its weeks in the
+                        // same columns as the rest, against the right edge.
+                        grid(max(0, end - perPage)..<end, columns: perPage)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .tag(fromEnd)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .frame(height: gridHeight)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+                // Sideways drags here turn pages; tell the tab shell where, so it does not also switch tabs.
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { HorizontalDragClaim.region = $0 }
+                .onAppear { HorizontalDragClaim.isOnScreen = true }
+                .onDisappear { HorizontalDragClaim.isOnScreen = false }
+                #else
+                let all = grid(0..<weeks.count, columns: weeks.count)
+                    .overlay(hoverOverlay(weeks: weeks, gridSize: CGSize(width: CGFloat(weeks.count) * stride - spacing,
+                                                                         height: gridHeight)))
+                    .contentShape(Rectangle())
+                    .onContinuousHover(coordinateSpace: .local) { phase in
+                        guard showsHover else { return }
+                        switch phase {
+                        case .active(let location):
+                            hoverCell = cellIndex(at: location, weekCount: weeks.count)
+                        case .ended:
+                            hoverCell = nil
                         }
                     }
+                // On a Mac the whole run scrolls sideways, opening on the latest weeks.
+                let scroll = ScrollView(.horizontal, showsIndicators: false) { all }
+                if #available(macOS 14.0, *) {
+                    scroll.defaultScrollAnchor(.trailing)
+                } else {
+                    scroll
+                }
+                #endif
+            }
+            #if os(iOS)
+            // Our own page dots: the system ones cannot be made smaller, and sit off-centre beside the gutter.
+            if pageCount > 1 {
+                HStack(spacing: 6) {
+                    ForEach(0..<pageCount, id: \.self) { index in
+                        Circle()
+                            .fill(index == pageCount - 1 - page ? StrandPalette.textPrimary : StrandPalette.textTertiary.opacity(0.5))
+                            .frame(width: 5, height: 5)
+                    }
                 }
             }
-        }
-        .frame(width: gridWidth, height: gridHeight, alignment: .topLeading)
-        .overlay(hoverOverlay(weeks: weeks, gridSize: CGSize(width: gridWidth, height: gridHeight)))
-        .contentShape(Rectangle())
-        .onContinuousHover(coordinateSpace: .local) { phase in
-            guard showsHover else { return }
-            switch phase {
-            case .active(let location):
-                hoverCell = cellIndex(at: location, weekCount: weeks.count)
-            case .ended:
-                hoverCell = nil
-            }
+            #endif
         }
         // ONE collapsed VoiceOver element for the whole calendar. The 365 coloured cells are pure shapes
         // (hover is dead on touch), and emitting one a11y node PER scored day (the old `cell` did) built
@@ -187,6 +220,41 @@ public struct YearHeatStrip: View {
         // contributor. `children: .ignore` collapses the grid to this single summary at O(1) node cost.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(axSummary))
+    }
+
+    private func label(_ text: String) -> Text {
+        Text(text).font(.system(size: 8)).foregroundColor(StrandPalette.textTertiary)
+    }
+
+    /// One Canvas for a run of week columns. As ~365 cell views (re-identified on every rebuild) the strip
+    /// was the slowest part of Trends to build; month names also truncated in their one-cell slots.
+    private func grid(_ range: Range<Int>, columns: Int) -> some View {
+        let stride = cellSize + spacing
+        return Canvas { context, size in
+            for weekIndex in range {
+                let week = weeks[weekIndex]
+                let x = CGFloat(weekIndex - range.lowerBound + columns - range.count) * stride
+                if showsMonthLabels, let month = week.monthLabel {
+                    // A name on the last columns is wider than what is left of the run: pull it back in.
+                    let name = context.resolve(label(month))
+                    let nameX = min(x, size.width - name.measure(in: size).width)
+                    context.draw(name, at: CGPoint(x: nameX, y: monthLabelHeight / 2), anchor: .leading)
+                }
+                for row in 0..<7 {
+                    guard let day = week.cells[row] else { continue }
+                    let shape = Path(roundedRect: CGRect(x: x, y: gridOriginY + CGFloat(row) * stride,
+                                                         width: cellSize, height: cellSize), cornerRadius: 2.5)
+                    if let score = day.score {
+                        let dimmed = hoverCell != nil && !isHovered(weekIndex, row)
+                        context.fill(shape, with: .color(StrandPalette.recoveryColor(score).opacity(dimmed ? 0.78 : 1)))
+                    } else {
+                        context.fill(shape, with: .color(StrandPalette.surfaceInset))
+                        context.stroke(shape, with: .color(StrandPalette.hairline.opacity(0.6)), lineWidth: 0.5)
+                    }
+                }
+            }
+        }
+        .frame(width: max(0, CGFloat(columns) * stride - spacing), height: gridOriginY + 7 * stride - spacing)
     }
 
     /// A spoken one-line summary of the whole strip for VoiceOver.
@@ -201,8 +269,6 @@ public struct YearHeatStrip: View {
 
     // MARK: Grid geometry
 
-    /// x of the first week column (after the weekday gutter + HStack spacing).
-    private var gridOriginX: CGFloat { gutterWidth + spacing }
     /// y of the first cell row (below the optional month-label row).
     private var gridOriginY: CGFloat { showsMonthLabels ? monthLabelHeight + spacing : 0 }
 
@@ -215,7 +281,7 @@ public struct YearHeatStrip: View {
     /// grid or in the inter-cell gaps.
     private func cellIndex(at point: CGPoint, weekCount: Int) -> (week: Int, row: Int)? {
         let stride = cellSize + spacing
-        let lx = point.x - gridOriginX
+        let lx = point.x
         let ly = point.y - gridOriginY
         guard lx >= 0, ly >= 0 else { return nil }
         let week = Int(lx / stride)
@@ -232,7 +298,7 @@ public struct YearHeatStrip: View {
     private func cellCenter(week: Int, row: Int) -> CGPoint {
         let stride = cellSize + spacing
         return CGPoint(
-            x: gridOriginX + CGFloat(week) * stride + cellSize / 2,
+            x: CGFloat(week) * stride + cellSize / 2,
             y: gridOriginY + CGFloat(row) * stride + cellSize / 2
         )
     }
@@ -265,39 +331,24 @@ public struct YearHeatStrip: View {
             .allowsHitTesting(false)
         }
     }
+}
 
-    @ViewBuilder
-    private func cell(_ day: RecoveryDay?, isHovered: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 2.5)
-        if let day, let score = day.score {
-            shape
-                .fill(StrandPalette.recoveryColor(score))
-                .frame(width: cellSize, height: cellSize)
-                .opacity(isHovered ? 1.0 : (hoverCell == nil ? 1.0 : 0.78))
-                .help("\(DateFormatterCache.day.string(from: day.date)) · recovery \(Int(score.rounded()))")
-                // No per-cell a11y element: the whole strip is one collapsed VoiceOver element (see the
-                // `children: .ignore` summary on the body), so per-day detail no longer builds an O(days)
-                // semantics subtree. The `.help` above stays — it's a macOS pointer tooltip, not an a11y node.
-        } else if day != nil {
-            shape
-                .fill(StrandPalette.surfaceInset)
-                .overlay(shape.stroke(StrandPalette.hairline.opacity(0.6), lineWidth: 0.5))
-                .frame(width: cellSize, height: cellSize)
-        } else {
-            shape
-                .fill(Color.clear)
-                .frame(width: cellSize, height: cellSize)
-        }
-    }
+/// The screen area of a view that pages sideways by itself. The iOS tab shell switches tabs on a sideways
+/// swipe anywhere; it skips a swipe that begins in this area.
+/// ponytail: one area, enough for the single pager in the app; make it a set when a second one appears.
+public enum HorizontalDragClaim {
+    @MainActor public static var region = CGRect.null
+    @MainActor public static var isOnScreen = false
+    @MainActor public static func owns(_ point: CGPoint) -> Bool { isOnScreen && region.contains(point) }
 }
 
 // Small cached formatters (creating DateFormatter is expensive).
 private enum DateFormatterCache {
     static let month: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "MMM"; return f
+        let f = DateFormatter(); f.dateFormat = "MMM"; f.timeZone = TimeZone(identifier: "UTC"); return f
     }()
     static let day: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "EEE d MMM"; return f
+        let f = DateFormatter(); f.dateFormat = "EEE d MMM"; f.timeZone = TimeZone(identifier: "UTC"); return f
     }()
 }
 

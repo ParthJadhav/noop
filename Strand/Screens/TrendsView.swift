@@ -74,7 +74,14 @@ struct TrendsView: View {
         f.dateFormat = "yyyy-MM-dd"
         return f
     }()
-    private func date(_ day: String) -> Date? { Self.dayParser.date(from: day) }
+    /// Parsed day keys. Every rebuild asks for the same year of days, and DateFormatter is slow.
+    private static var parsedDays: [String: Date] = [:]
+    private func date(_ day: String) -> Date? {
+        if let cached = Self.parsedDays[day] { return cached }
+        let parsed = Self.dayParser.date(from: day)
+        Self.parsedDays[day] = parsed
+        return parsed
+    }
 
     // MARK: Window selection (relative to the LATEST day, with auto-expand)
 
@@ -703,16 +710,17 @@ struct TrendsView: View {
             guard let dt = date(d.day) else { return nil }
             return RecoveryDay(date: dt, score: d.recovery)
         }
-        let title = (range == .all && repo.days.count > 365) ? String(localized: "Charge (all history)") : String(localized: "Charge (past year)")
+        let subtitle = (range == .all && repo.days.count > 365) ? String(localized: "All history") : String(localized: "Past year")
         return NoopCard(tint: StrandPalette.chargeColor) {
             VStack(alignment: .leading, spacing: NoopMetrics.cardInnerSpacing) {
-                SectionHeader("\(title)", overline: "Calendar", trailing: String(localized: "\(recoveryDays.filter { $0.score != nil }.count) days"))
+                VStack(alignment: .leading, spacing: 2) {
+                    SectionHeader("Charge", overline: "Calendar", trailing: String(localized: "\(recoveryDays.filter { $0.score != nil }.count) days"))
+                    Text(subtitle).font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
+                }
                 if recoveryDays.isEmpty {
                     sparsePlaceholder.frame(height: 120)
                 } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        YearHeatStrip(days: recoveryDays).padding(.vertical, NoopMetrics.space1 / 2)
-                    }
+                    YearHeatStrip(days: recoveryDays).padding(.vertical, NoopMetrics.space1 / 2)
                     Divider().overlay(StrandPalette.hairline)
                     legend
                 }
