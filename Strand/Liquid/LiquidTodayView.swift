@@ -43,7 +43,7 @@ struct LiquidTodayView: View {
     @State private var showLiveSession = false
 
     /// Live Sessions (silent guardian) beta gate — the SAME key the Settings toggle writes. Default ON
-    /// (the entry is BETA-labelled in-UI); off removes the Start-session control entirely.
+    /// (the entry is BETA-labelled in-UI); off removes it from the + menu.
     @AppStorage(LiveSessionPrefs.betaKey) private var liveSessionsBeta = true
 
     // day navigation (0 = today, 1 = yesterday, …)
@@ -200,6 +200,12 @@ struct LiquidTodayView: View {
         .coordinateSpace(name: Self.pullSpace)
         .onPreferenceChange(PullOffsetKey.self) { handlePull($0) }
         .background(SkinBackdrop())
+        // WHOOP-style floating + : Start Activity / Strength Trainer / Add Activity (and the beta Live
+        // Session while its Settings toggle is on).
+        .overlay(alignment: .bottomTrailing) {
+            ActivityFab(recents: recentSports,
+                        onLiveSession: liveSessionsBeta ? { showLiveSession = true } : nil)
+        }
         // Swipe left/right to change DAYS (WHOOP-style). Tab-swipe is disabled on Today in RootTabView so
         // this owns the horizontal gesture here.
         .simultaneousGesture(daySwipeGesture)
@@ -340,40 +346,7 @@ struct LiquidTodayView: View {
             LiquidWordmark()
                 .padding(.top, 30)
             heroCard.padding(.top, 22)
-            if liveSessionsBeta {
-                liveSessionStartRow.padding(.top, 10)
-            }
         }
-    }
-
-    /// One-tap Live Session start (silent guardian, beta) — sits directly under the hero scores, the
-    /// Charge its band is gated on. Same translucent chrome as the hero card so it reads as part of the
-    /// sky scene, quiet by design.
-    private var liveSessionStartRow: some View {
-        Button { showLiveSession = true } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "shield.lefthalf.filled")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(StrandPalette.metricCyan)
-                Text("Start session")
-                    .font(StrandFont.subhead)
-                    .foregroundStyle(StrandPalette.textPrimary)
-                Text("BETA")
-                    .font(StrandFont.overlineScaled(8.5)).tracking(1.2)
-                    .foregroundStyle(StrandPalette.textSecondary)
-                    .padding(.horizontal, 8).padding(.vertical, 2.5)
-                    .background(Capsule().fill(.white.opacity(0.05))
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 1)))
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(StrandPalette.textTertiary)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .frostedCardSurface()
-        }
-        .buttonStyle(LiquidPressStyle())
-        .accessibilityLabel("Start a live session. Beta. Silent strap coaching against today's Charge.")
     }
 
     private var heroCard: some View {
@@ -515,7 +488,7 @@ struct LiquidTodayView: View {
                                       value: String, tint: Color, frac: Double?) -> some View {
         NavigationLink { dest } label: {
             HStack(spacing: 12) {
-                SolidDial(fraction: frac ?? 0, tint: tint).frame(width: 30, height: 30)
+                SkinDial(fraction: frac ?? 0, tint: tint).frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title.uppercased()).font(StrandFont.overlineScaled(11)).tracking(1.0)
                         .foregroundStyle(StrandPalette.textPrimary)
@@ -634,6 +607,17 @@ struct LiquidTodayView: View {
     }
 
     // MARK: - Last workouts
+
+    /// Up to four distinct sports from the latest workouts, for the Start Activity shortcuts.
+    private var recentSports: [String] {
+        var seen: [String] = []
+        for w in workouts {
+            let name = WorkoutSource.displaySport(w.sport)
+            if !seen.contains(name) { seen.append(name) }
+            if seen.count == 4 { break }
+        }
+        return seen
+    }
 
     private var lastWorkoutsSection: some View {
         VStack(spacing: 8) {
@@ -966,13 +950,12 @@ private struct HeroScoreCell: View {
         VStack(spacing: 7) {
             Group {
                 if let score {
-                    // The WHOOP-style solid arc, counting up from 12 o'clock (GlowRing draws its own centred
-                    // number). Replaces the liquid vessel so the three hero scores read as clean rings.
+                    // The dial, counting up from 12 o'clock (GlowRing draws its own centred number).
                     GlowRing(fraction: frac, value: score, format: { "\(Int($0.rounded()))" },
                              color: tint, diameter: 96, lineWidth: 96 * 0.11)
                 } else {
                     ZStack {
-                        SolidDial(fraction: 0, tint: tint).frame(width: 96, height: 96)
+                        SkinDial(fraction: 0, tint: tint).frame(width: 96, height: 96)
                         Text("—")
                             .font(GlowRing.centerFont(diameter: 96))
                             .foregroundStyle(StrandPalette.textSecondary)

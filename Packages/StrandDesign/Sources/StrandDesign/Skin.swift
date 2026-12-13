@@ -71,7 +71,7 @@ struct SkinMarks: Shape {
     }
 }
 
-/// A gauge as a ring of marks, lit in `tint`. Fills whatever square it is given.
+/// A gauge as a ring of marks, lit in `tint` with a soft glow. Fills whatever square it is given.
 public struct SkinDial: View {
     public var fraction: Double
     public var tint: Color
@@ -90,42 +90,7 @@ public struct SkinDial: View {
             ZStack {
                 SkinMarks(count: count, fraction: 1, length: width * 1.8).stroke(.white.opacity(0.28), style: line)
                 SkinMarks(count: count, fraction: fraction, length: width * 1.8).stroke(tint, style: line)
-            }
-            .padding(width / 2)
-            .frame(width: geo.size.width, height: geo.size.height)
-        }
-        .aspectRatio(1, contentMode: .fit)
-    }
-}
-
-/// A solid continuous arc gauge (the WHOOP-style read): one thick rounded-cap arc in `tint`, swept from
-/// 12 o'clock clockwise over a faint full-circle track. The companion to `SkinDial`'s tick look — same
-/// fraction/tint contract, so either can back a gauge. A tight glow hugs the arc on dark; never a wide
-/// bloom. Fills whatever square it is given; pass `lineWidth` to match a caller's band, else it self-sizes.
-public struct SolidDial: View {
-    public var fraction: Double
-    public var tint: Color
-    public var lineWidth: CGFloat?
-
-    public init(fraction: Double, tint: Color = .white, lineWidth: CGFloat? = nil) {
-        self.fraction = fraction
-        self.tint = tint
-        self.lineWidth = lineWidth
-    }
-
-    public var body: some View {
-        GeometryReader { geo in
-            let size = min(geo.size.width, geo.size.height)
-            let width = lineWidth ?? max(3, size / 11)
-            let style = StrokeStyle(lineWidth: width, lineCap: .round)
-            ZStack {
-                Circle()
-                    .stroke(.white.opacity(0.14), style: StrokeStyle(lineWidth: width))
-                Circle()
-                    .trim(from: 0, to: min(1, max(0, fraction)))   // exactly 0 → no arc (no floating cap)
-                    .stroke(tint, style: style)
-                    .rotationEffect(.degrees(-90))
-                    .shadow(color: tint.opacity(0.35), radius: width * 0.5)
+                    .shadow(color: tint.opacity(0.7), radius: width)   // the lit marks glow in their own colour
             }
             .padding(width / 2)
             .frame(width: geo.size.width, height: geo.size.height)

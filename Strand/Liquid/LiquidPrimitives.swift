@@ -8,7 +8,7 @@ import StrandDesign
 
 // MARK: - Views
 
-/// A solid arc gauge. `value` is 0...1 (nil = no data). `animated` lets it fill on a change of value.
+/// A ring of marks. `value` is 0...1 (nil = no data). `animated` lets it fill on a change of value.
 struct LiquidVessel: View {
     let value: Double?
     let tint: Color
@@ -17,7 +17,7 @@ struct LiquidVessel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        SolidDial(fraction: value ?? 0, tint: tint)
+        SkinDial(fraction: value ?? 0, tint: tint)
             .animation(animated && !reduceMotion ? .easeOut(duration: 0.9) : nil, value: value)
     }
 }

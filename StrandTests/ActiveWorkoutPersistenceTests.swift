@@ -30,6 +30,26 @@ final class ActiveWorkoutPersistenceTests: XCTestCase {
         return d
     }
 
+    // MARK: - Strength Trainer log
+
+    func testStrengthSetsRoundTripAndOldSnapshotsStillDecode() {
+        var withSets = snapshot()
+        withSets.sets = [StrengthSet(exercise: "Bench Press", reps: 8, weight: 60)]
+        XCTAssertEqual(ActiveWorkoutPersistence.decode(ActiveWorkoutPersistence.encode(withSets)), withSets)
+        // A snapshot written before the log existed has no "sets" key.
+        let old = #"{"startSec":1700000000,"sport":"Tennis","samples":[],"avgHr":0,"peakHr":0,"liveStrain":0}"#
+        XCTAssertNil(ActiveWorkoutPersistence.decode(Data(old.utf8))?.sets)
+    }
+
+    func testStrengthNotesGroupByExerciseInLoggedOrder() {
+        let sets = [StrengthSet(exercise: "Bench Press", reps: 8, weight: 60),
+                    StrengthSet(exercise: "Pull-Up", reps: 10, weight: 0),
+                    StrengthSet(exercise: "Bench Press", reps: 6, weight: 62.5)]
+        XCTAssertEqual(StrengthSet.notes(sets, unit: "kg"),
+                       "Bench Press: 8 × 60 kg, 6 × 62.5 kg\nPull-Up: 10 reps")
+        XCTAssertNil(StrengthSet.notes([], unit: "kg"))
+    }
+
     // MARK: - pure codec round-trip
 
     func testEncodeDecodeRoundTripsEveryField() {

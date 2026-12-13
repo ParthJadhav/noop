@@ -78,6 +78,11 @@ enum WorkoutCatalog {
     /// this is only the manual-start fallback.)
     static let defaultSportName = "Other"
 
+    /// Sports that get the Strength Trainer set log in the live workout screen.
+    static func isStrength(_ name: String) -> Bool {
+        ["strength", "bodybuilding", "weightlifting"].contains(name.lowercased())
+    }
+
     /// Case-insensitive lookup of the suggestion matching a (possibly free-typed) label, or nil for
     /// an off-catalogue sport , which is still valid, just not in the suggestion set.
     static func sport(named name: String) -> Sport? {

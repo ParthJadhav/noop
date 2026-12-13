@@ -62,6 +62,20 @@ struct WorkoutDetailView: View {
                        lazy: true) {
             headerCard
             statStrip
+            // Strength Trainer log (or any notes) saved with the session.
+            if let notes = row.notes, !notes.isEmpty {
+                NoopCard(padding: NoopMetrics.cardInnerPadding) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("LOG")
+                            .font(StrandFont.overline).tracking(StrandFont.overlineTracking)
+                            .foregroundStyle(StrandPalette.textSecondary)
+                        Text(verbatim: notes)
+                            .font(StrandFont.body).foregroundStyle(StrandPalette.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
             routeCard
             hrCurveCard
             zonesCard

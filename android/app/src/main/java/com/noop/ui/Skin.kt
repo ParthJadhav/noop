@@ -1,5 +1,6 @@
 package com.noop.ui
 
+import android.graphics.BlurMaskFilter
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.aspectRatio
@@ -11,6 +12,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
@@ -50,7 +54,8 @@ internal fun skinLitMarks(fraction: Float, count: Int): Int = when {
     else -> (fraction * count).roundToInt().coerceIn(1, count - 1)
 }
 
-/** A gauge as a ring of marks, clockwise from the top, lit in [tint]. Draws in the square it is given. */
+/** A gauge as a ring of marks, clockwise from the top, lit in [tint] with a soft glow. Draws in the square
+ *  it is given. */
 @Composable
 fun SkinDial(fraction: Float, tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.aspectRatio(1f)) {
@@ -61,9 +66,23 @@ fun SkinDial(fraction: Float, tint: Color, modifier: Modifier = Modifier) {
         val outer = (side / 2f - width / 2f).dp.toPx()
         val inner = outer - (width * 1.8f).dp.toPx()
         val lit = skinLitMarks(fraction, count)
+        // The lit marks glow in their own colour, as SkinDial's shadow does on Apple platforms. A blurred
+        // stroke needs API 28 under hardware acceleration; older phones draw the marks without it.
+        val glow = android.graphics.Paint().apply {
+            isAntiAlias = true
+            color = tint.copy(alpha = 0.7f).toArgb()
+            strokeWidth = stroke
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            maskFilter = BlurMaskFilter(width.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+        }
         for (mark in 0 until count) {
             val angle = mark.toFloat() / count * 2f * PI.toFloat() - PI.toFloat() / 2f
             val ray = Offset(cos(angle), sin(angle))
+            if (mark < lit) {
+                val from = center + ray * inner
+                val to = center + ray * outer
+                drawIntoCanvas { it.nativeCanvas.drawLine(from.x, from.y, to.x, to.y, glow) }
+            }
             drawLine(
                 color = if (mark < lit) tint else Color.White.copy(alpha = 0.28f),
                 start = center + ray * inner,
