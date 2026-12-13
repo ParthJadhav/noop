@@ -626,7 +626,21 @@ public final class BLEManager: NSObject, ObservableObject {
     public func flushPuffinCaptures() { puffinRecorder.flush() }
 
     // MARK: CoreBluetooth
-    private var central: CBCentralManager!
+    /// Created on first use, because creating it is what raises the system Bluetooth prompt. `init` opens it
+    /// straight away for anyone past onboarding; a new user reaches it through `startBluetooth()`, once
+    /// onboarding has explained why NOOP needs it.
+    private lazy var central: CBCentralManager = {
+        #if os(iOS)
+        // iOS background state preservation/restoration: the restore identifier is what makes
+        // CoreBluetooth relaunch the app into the background and deliver willRestoreState after
+        // a suspend-then-jettison. Without it, willRestoreState is never called.
+        return CBCentralManager(delegate: self, queue: .main,
+                                options: [CBCentralManagerOptionRestoreIdentifierKey: BLEManager.restoreID])
+        #else
+        // Strand (macOS desktop): no state-restoration identifier (iOS background feature).
+        return CBCentralManager(delegate: self, queue: .main)
+        #endif
+    }()
     private var peripheral: CBPeripheral?
     /// Multi-WHOOP: when non-nil, the scan/discover path connects ONLY to the peripheral whose
     /// `identifier == preferredPeripheralUUID` and ignores every other discovered WHOOP. When nil
@@ -765,21 +779,22 @@ public final class BLEManager: NSObject, ObservableObject {
         self.collector = nil
         super.init()
         state.lastSyncedAt = UserDefaults.standard.object(forKey: "lastSyncedAt") as? Double
-        // Restore identifier + background-capable central (foundation for M3 state restoration).
-        #if os(iOS)
-        // iOS background state preservation/restoration: the restore identifier is what makes
-        // CoreBluetooth relaunch the app into the background and deliver willRestoreState after
-        // a suspend-then-jettison. Without it, willRestoreState is never called.
-        central = CBCentralManager(delegate: self, queue: .main,
-                                   options: [CBCentralManagerOptionRestoreIdentifierKey: BLEManager.restoreID])
-        #else
-        // Strand (macOS desktop): no state-restoration identifier (iOS background feature).
-        central = CBCentralManager(delegate: self, queue: .main)
-        #endif
+        startBluetoothIfExplained()
         // Strap-as-clock: an incoming EVENT packet kicks a rate-limited catch-up sync.
         router.onSyncTrigger = { [weak self] in self?.requestSync(.strap) }
         // #78 hole-4: a paused-for-bond-loop strap gets one bounded salvage attempt per app-foreground.
         installForegroundSalvageProbe()
+    }
+
+    /// Open Bluetooth, which raises the system prompt the first time. Safe to call again.
+    public func startBluetooth() { _ = central }
+
+    /// At launch, open Bluetooth only if that can't surprise anyone: the prompt was already answered, or
+    /// onboarding (which explains it) is done.
+    private func startBluetoothIfExplained() {
+        if CBCentralManager.authorization != .notDetermined || UserDefaults.standard.bool(forKey: "noop.onboarded") {
+            startBluetooth()
+        }
     }
 
     /// Build the WhoopStore + Collector + Backfiller asynchronously. Safe to call multiple
@@ -894,15 +909,7 @@ public final class BLEManager: NSObject, ObservableObject {
         self.collector = collector
         super.init()
         state.lastSyncedAt = UserDefaults.standard.object(forKey: "lastSyncedAt") as? Double
-        // Restore identifier + background-capable central (mirrors the production initializer
-        // so a restored manager matches by identifier; only exercised by tests/previews).
-        #if os(iOS)
-        central = CBCentralManager(delegate: self, queue: .main,
-                                   options: [CBCentralManagerOptionRestoreIdentifierKey: BLEManager.restoreID])
-        #else
-        // Strand (macOS desktop): no state-restoration identifier (iOS background feature).
-        central = CBCentralManager(delegate: self, queue: .main)
-        #endif
+        startBluetoothIfExplained()
         // Strap-as-clock: an incoming EVENT packet kicks a rate-limited catch-up sync.
         router.onSyncTrigger = { [weak self] in self?.requestSync(.strap) }
         // #78 hole-4: a paused-for-bond-loop strap gets one bounded salvage attempt per app-foreground.

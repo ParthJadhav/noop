@@ -98915,6 +98915,52 @@
         }
       }
     },
+    "When the system prompt appears, choose Allow so alarm and battery alerts reach you too.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn die Systemabfrage erscheint, wähle „Erlauben“, damit dich auch Wecker- und Akku-Hinweise erreichen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando aparezca el aviso del sistema, elige Permitir para que también te lleguen las alertas de alarma y batería."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand la demande système apparaît, choisissez Autoriser pour recevoir aussi les alertes d’alarme et de batterie."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quando appare la richiesta di sistema, scegli Consenti per ricevere anche gli avvisi di sveglia e batteria."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда появится системный запрос, выберите «Разрешить», чтобы получать также уведомления будильника и заряда."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统提示出现时，请选择「允许」，这样你也能收到闹钟和电量提醒。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統提示出現時，請選擇「允許」，這樣你也能收到鬧鐘和電量提醒。"
+          }
+        }
+      }
+    },
     "When the system prompt appears, choose Allow so NOOP can find your strap.": {
       "localizations": {
         "de": {

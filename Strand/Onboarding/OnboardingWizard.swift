@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UserNotifications
 import StrandDesign
 import WhoopStore
 
@@ -191,9 +192,18 @@ public struct OnboardingWizard: View {
     private func primaryAction() {
         if step.isLast {
             onFinished()
-        } else {
-            advance()
+            return
         }
+        #if os(iOS)
+        // Ask on the way out of the step that explains it, and move on once it's answered, whatever the answer.
+        if step == .notifications {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in
+                DispatchQueue.main.async { if step == .notifications { advance() } }
+            }
+            return
+        }
+        #endif
+        advance()
     }
 
     // MARK: Navigation
@@ -416,11 +426,18 @@ private struct BluetoothStep: View {
 // MARK: - Step 4 · Wear & wake
 
 private struct WearStep: View {
+    @EnvironmentObject private var model: AppModel
     var body: some View {
         StepShell(title: String(localized: "Put your strap on"),
                   subtitle: String(localized: "And make sure it's charged.")) {
             VStack(spacing: 22) {
-                StepDial(systemImage: "applewatch.side.right")
+                ZStack {
+                    SkinDial(fraction: 1)
+                    StrapGlyph()
+                        .foregroundStyle(StrandPalette.textPrimary)
+                        .frame(height: 56)
+                }
+                .frame(width: 132, height: 132)
 
                 VStack(spacing: 12) {
                     Checkline(text: String(localized: "Wear it snug on your wrist or bicep, sensor against skin."))
@@ -430,6 +447,29 @@ private struct WearStep: View {
                 .frame(maxWidth: 440)
             }
         }
+        // The step before explained why, so this is the moment for the system's Bluetooth prompt.
+        .onAppear { model.ble.startBluetooth() }
+    }
+}
+
+/// A screenless strap: a wide band, its sensor pod and the clasp.
+private struct StrapGlyph: View {
+    var body: some View {
+        Canvas { context, size in
+            let h = size.height, w = size.width
+            let band = CGRect(x: w / 2 - h * 0.23, y: 0, width: h * 0.46, height: h)
+            let pod = CGRect(x: w / 2 - h * 0.26, y: h * 0.33, width: h * 0.52, height: h * 0.34)
+            let clasp = CGRect(x: w / 2 - h * 0.15, y: h * 0.57, width: h * 0.3, height: h * 0.03)
+            var strap = context
+            strap.clip(to: Path(pod), options: .inverse)
+            strap.opacity = 0.45
+            strap.fill(Path(roundedRect: band, cornerRadius: h * 0.09), with: .foreground)
+            var podShape = Path(roundedRect: pod, cornerRadius: h * 0.07)
+            podShape.addRoundedRect(in: clasp, cornerSize: CGSize(width: h * 0.015, height: h * 0.015))
+            context.fill(podShape, with: .foreground, style: FillStyle(eoFill: true))
+        }
+        .aspectRatio(0.6, contentMode: .fit)
+        .accessibilityHidden(true)
     }
 }
 
@@ -453,6 +493,11 @@ private struct ScanStep: View {
             VStack(spacing: 24) {
                 RadarSweep(active: scanning && !live.bonded, bonded: live.bonded)
                     .frame(width: 160, height: 160)
+                    .overlay {
+                        StrapGlyph()
+                            .foregroundStyle(StrandPalette.textPrimary)
+                            .frame(height: 68)
+                    }
 
                 statusLine
 
@@ -633,8 +678,8 @@ private struct BondedStep: View {
 private struct ProfileStep: View {
     @EnvironmentObject private var profile: ProfileStore
 
-    // Imperial/Metric display preference (D#103). The stored profile is always SI; the steppers keep
-    // operating in SI (0.5 kg / 1 cm) and only the DISPLAYED value re-labels to lb / ft-in.
+    // Imperial/Metric display preference (D#103). The stored profile is always SI; the sliders keep
+    // writing SI and only the DISPLAYED value re-labels to lb / ft-in.
     @AppStorage(UnitPrefs.systemKey) private var unitSystemRaw = UnitSystem.metric.rawValue
     private var unitSystem: UnitSystem { UnitSystem(rawValue: unitSystemRaw) ?? .metric }
 
@@ -649,9 +694,9 @@ private struct ProfileStep: View {
             VStack(spacing: 16) {
                 StrandCard {
                     VStack(spacing: 18) {
-                        Stepper(value: $profile.age, in: 13...100) {
-                            FieldRow(label: String(localized: "Age"), value: String(localized: "\(profile.age) yrs"))
-                        }
+                        ProfileSlider(label: String(localized: "Age"), text: String(localized: "\(profile.age) yrs"),
+                                      value: Binding(get: { Double(profile.age) }, set: { profile.age = Int($0) }),
+                                      range: 13...100, step: 1)
 
                         Divider().overlay(StrandPalette.hairline)
 
@@ -687,20 +732,18 @@ private struct ProfileStep: View {
 
                         Divider().overlay(StrandPalette.hairline)
 
-                        // Steppers, not sliders — matches the Age row above and the macOS Settings
-                        // profile editor (same ranges/steps), so every numeric profile field is
-                        // consistent across onboarding and Settings on both platforms.
-                        Stepper(value: $profile.weightKg, in: 30...250, step: 0.5) {
-                            FieldRow(label: String(localized: "Weight"),
-                                     value: UnitFormatter.massFromKilograms(profile.weightKg, system: unitSystem))
-                        }
+                        // Whole pounds and inches in imperial, so the value shown never lands between marks.
+                        ProfileSlider(label: String(localized: "Weight"),
+                                      text: UnitFormatter.massFromKilograms(profile.weightKg, system: unitSystem),
+                                      value: $profile.weightKg, range: 30...250,
+                                      step: unitSystem == .imperial ? 0.45359237 : 0.5)
 
                         Divider().overlay(StrandPalette.hairline)
 
-                        Stepper(value: $profile.heightCm, in: 120...230, step: 1) {
-                            FieldRow(label: String(localized: "Height"),
-                                     value: UnitFormatter.heightFromCentimeters(profile.heightCm, system: unitSystem))
-                        }
+                        ProfileSlider(label: String(localized: "Height"),
+                                      text: UnitFormatter.heightFromCentimeters(profile.heightCm, system: unitSystem),
+                                      value: $profile.heightCm, range: 120...230,
+                                      step: unitSystem == .imperial ? 2.54 : 1)
                     }
                 }
 
@@ -859,6 +902,7 @@ private struct NotificationsStep: View {
                 VStack(spacing: 12) {
                     Checkline(text: String(localized: "Strain nudges and your smart alarm tap your wrist the moment they fire."))
                     Checkline(text: String(localized: "It all stays on your strap and \(Platform.deviceNounPhrase): no account, no cloud."))
+                    Checkline(text: String(localized: "When the system prompt appears, choose Allow so alarm and battery alerts reach you too."))
                 }
                 .frame(maxWidth: 460)
                 #else
@@ -1037,6 +1081,53 @@ private struct Checkline: View {
             Spacer(minLength: 0)
         }
     }
+}
+
+/// A labelled slider, with a nudge at each end because a long range is hard to land exactly by finger.
+/// It rounds to `step` itself: the stepped `Slider` draws a tick for every step.
+private struct ProfileSlider: View {
+    let label: String
+    let text: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+
+    var body: some View {
+        VStack(spacing: 8) {
+            FieldRow(label: label, value: text)
+            HStack(spacing: 8) {
+                nudge("minus", by: -step)
+                Slider(value: Binding(get: { value }, set: set), in: range)
+                    .tint(StrandPalette.accent)
+                    .accessibilityLabel(label)
+                    .accessibilityValue(text)
+                    .accessibilityAdjustableAction { set(value + ($0 == .increment ? step : -step)) }
+                nudge("plus", by: step)
+            }
+        }
+    }
+
+    private func nudge(_ icon: String, by amount: Double) -> some View {
+        Button { set(value + amount) } label: {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(StrandPalette.textSecondary)
+                .frame(width: 32, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHidden(true)
+    }
+
+    private func set(_ new: Double) {
+        let snapped = snapToStep(new, step: step, range: range)
+        if snapped != value { value = snapped }
+    }
+}
+
+/// The nearest whole number of steps, kept inside the range.
+func snapToStep(_ value: Double, step: Double, range: ClosedRange<Double>) -> Double {
+    min(max((value / step).rounded() * step, range.lowerBound), range.upperBound)
 }
 
 private struct FieldRow: View {
