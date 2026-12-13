@@ -89,6 +89,15 @@ private fun ByteArray.histU32(off: Int): Long? {
         ((this[off + 3].toLong() and 0xFFL) shl 24)
 }
 
+/** Signed little-endian i32 (two's complement) -> Int. null when out of range. Mirrors Swift `readI32`. */
+private fun ByteArray.histI32(off: Int): Int? {
+    if (off + 4 > size) return null
+    return (this[off].toInt() and 0xFF) or
+        ((this[off + 1].toInt() and 0xFF) shl 8) or
+        ((this[off + 2].toInt() and 0xFF) shl 16) or
+        ((this[off + 3].toInt() and 0xFF) shl 24)
+}
+
 /**
  * IEEE-754 float32 LE -> Double (exact, NO rounding). null when out of range.
  * Port of PostHooks.swift `f32`: read the 4 bytes as a u32 bit-pattern, reinterpret as Float,
@@ -266,12 +275,16 @@ fun decodeHistorical(frame: ByteArray, family: DeviceFamily = DeviceFamily.WHOOP
  * to a physical range so a wrong offset on unmapped firmware stores nothing; further fields (aux thermal
  * @69/71, status words @75/77/79, the @81 band-flag nibbles, aux byte @82) are read off the same real
  * frames. Mirrors Swift `decodeWhoop5Historical`, and emits the same keys [extractHistoricalStreams] reads.
- * v26 (PPG) and other
- * versions aren't stored, so they return null here (skipped), matching the Swift raw-region treatment.
+ *
+ * v20/v21 (the bulk multi-channel sensor stream) decode via [decodeWhoop5HistoricalV2021] to their raw
+ * channel arrays, matching Swift. They store no rows, so [rejectedHistoricalRecords] still archives them.
+ * v26 (raw PPG) is decoded for HR on its own offload path, so it returns null here (skipped), as does any
+ * other unmapped version — matching the Swift raw-region treatment.
  */
 private fun decodeWhoop5Historical(frame: ByteArray): Map<String, Any?>? {
     if (frame.histU8(8) != PacketType.HISTORICAL_DATA.rawValue) return null
     val version = frame.histU8(9) ?: return null
+    if (version == 20 || version == 21) return decodeWhoop5HistoricalV2021(frame, version)
     if (version != 18) return null
 
     val out = LinkedHashMap<String, Any?>()
@@ -351,6 +364,70 @@ private fun decodeWhoop5Historical(frame: ByteArray): Map<String, Any?>? {
 }
 
 /**
+ * WHOOP 5.0/MG type-47 **version-20 / version-21** decode (issue #344) — the bulk multi-channel sensor
+ * stream the strap serves alongside the v18 per-second summary. These are large records (v20 = 2140 B,
+ * v21 = 1244 B). Byte-for-byte Android twin of Swift `decodeWhoop5HistoricalV2021` (Interpreter.swift).
+ *
+ * Both versions reuse the v18 header: layout version @9, a marker @10 (0x81 on v20, 0x80 on v21), the
+ * monotonic u32 record index @11, the u32 unix second @15. Bodies are blocks of fixed-length sample
+ * channels, established from captured frames:
+ *   • v21: three 100-sample i16 channels at @28 / @228 / @428 (200 B apart).
+ *   • v20: five blocks, each gated by a presence byte (0x19 active / 0x00 empty); an active block holds
+ *     two 50-sample i32 channels. Presence @0x1a/0x1c0/0x366/0x50c/0x6b2; channel slots start at
+ *     @0x2f/0xf7/0x1d5/0x29d/0x37b/0x443/0x521/0x5e9/0x6c7/0x78f.
+ *
+ * Channels are raw sample arrays with NO invented scale or unit (an optical waveform has no absolute
+ * unit); [extractHistoricalStreams] reads none of them, so a v20/v21 record stores no biometric rows and
+ * its raw frame is still archived by [rejectedHistoricalRecords] before the trim is acked.
+ */
+private fun decodeWhoop5HistoricalV2021(frame: ByteArray, version: Int): Map<String, Any?> {
+    val out = LinkedHashMap<String, Any?>()
+    out["hist_version"] = version
+    frame.histU8(10)?.let { out["layout_marker"] = it }
+    frame.histU32(11)?.let { out["record_index"] = it.toInt() }
+    frame.histU32(15)?.let { out["unix"] = it.toInt() }
+
+    if (version == 21) {
+        // Three 100-sample i16 channels, 200 B apart.
+        for ((ch, start) in listOf(0 to 28, 1 to 228, 2 to 428)) {
+            val samples = ArrayList<Int>(100)
+            for (i in 0 until 100) {
+                val v = frame.histI16(start + i * 2) ?: break
+                samples.add(v)
+            }
+            if (samples.size == 100) out["optical_ch$ch"] = samples
+        }
+        out["sensor_channel_samples"] = 100
+        return out
+    }
+
+    // version == 20: five blocks of two 50-sample i32 channels, each block gated by a presence byte.
+    val blocks = listOf(
+        Triple(0x1a, 0x2f, 0xf7), Triple(0x1c0, 0x1d5, 0x29d), Triple(0x366, 0x37b, 0x443),
+        Triple(0x50c, 0x521, 0x5e9), Triple(0x6b2, 0x6c7, 0x78f),
+    )
+    var present = 0
+    for ((b, blk) in blocks.withIndex()) {
+        val (presentOff, ch0, ch1) = blk
+        if ((frame.histU8(presentOff) ?: 0) == 0) continue
+        for ((half, start) in listOf(0 to ch0, 1 to ch1)) {
+            val samples = ArrayList<Int>(50)
+            for (i in 0 until 50) {
+                val v = frame.histI32(start + i * 4) ?: break
+                samples.add(v)
+            }
+            if (samples.size == 50) {
+                out["channel_b${b}_$half"] = samples
+                present += 1
+            }
+        }
+    }
+    out["sensor_channel_samples"] = 50
+    out["sensor_channels_present"] = present
+    return out
+}
+
+/**
  * WHOOP 5.0/MG type-47 **layout v26** PPG-waveform decode (#156). Mirror of Swift
  * `decodeWhoop5HistoricalV26`. v26 is NOT a per-second biometric summary like v18 — it is a 24 Hz
  * optical PPG buffer: **24 little-endian i16 samples at frame bytes [27:75]**, one record per second,
@@ -410,6 +487,10 @@ fun rejectedHistoricalRecords(
         if (t != PacketType.HISTORICAL_DATA.rawValue) return@filter false // type-50 console / metadata / etc.
         // WHOOP 5/MG v26 = raw PPG block, deliberately not stored — known-skipped, not lost data.
         if (family == DeviceFamily.WHOOP5 && frame.histU8(9) == 26) return@filter false
+        // WHOOP 5/MG v20/v21 decode to raw channels only — no HR, no gravity, nothing stored — so the raw
+        // frame is still the user's only copy once the trim is acked. Always archive it, as Swift does
+        // (its filter rejects any record with neither heart_rate nor gravity_x).
+        if (family == DeviceFamily.WHOOP5 && frame.histU8(9).let { it == 20 || it == 21 }) return@filter true
         // A type-47 record that [decodeHistorical] cannot turn into usable biometrics — CRC failure or
         // an unmapped layout the v24-fallback plausibility gate rejected. This is precisely what
         // [extractHistoricalStreams] drops (`decodeHistorical(...) ?: continue`), so the rejected set
