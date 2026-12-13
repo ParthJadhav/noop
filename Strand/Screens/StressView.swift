@@ -461,10 +461,10 @@ struct StressView: View {
 
     @ViewBuilder
     private func trendSection(_ model: StressModel) -> some View {
-        let points = windowedTrend(model)
+        let (points, window) = windowedTrend(model)
         VStack(alignment: .leading, spacing: NoopMetrics.gap) {
             SectionHeader("Stress Trend", overline: "History", trailing: range.name)
-            if points.count >= 2 {
+            if !points.isEmpty {
                 let avg = points.map(\.value).reduce(0, +) / Double(points.count)
                 // Axis top = highest reading rounded up, plus a little headroom, so a peak curve and
                 // the top axis label clear the plot clip (#974). Floor of 1 keeps a flat calm history
@@ -486,7 +486,8 @@ struct StressView: View {
                         height: NoopMetrics.chartHeight,
                         valueFormat: { String(format: "%.1f", $0) },
                         accessibilityLabel: String(localized: "Stress trend"),
-                        yDomain: 0...yTop
+                        yDomain: 0...yTop,
+                        xDomain: window
                     )
                 } footer: {
                     ChartFooter([
@@ -494,11 +495,6 @@ struct StressView: View {
                         ("Average", String(format: "%.1f", avg)),
                         ("Days", "\(points.count)"),
                     ])
-                }
-                // The one segmented control — full width, right-aligned.
-                HStack {
-                    Spacer()
-                    SegmentedPillControl(ExploreRange.allCases, selection: $range) { $0.label }
                 }
             } else {
                 NoopCard(tint: StressRamp.calm) {
@@ -509,17 +505,24 @@ struct StressView: View {
                         .multilineTextAlignment(.center)
                 }
             }
+            // The one segmented control — full width, right-aligned. Always shown, so a window
+            // with no readings can still be changed.
+            HStack {
+                Spacer()
+                SegmentedPillControl(ExploreRange.allCases, selection: $range) { $0.label }
+            }
         }
     }
 
-    /// The full daily proxy trend, sliced to the selected trailing window. Falls
-    /// back to ALL when the trailing slice holds < 2 points.
-    private func windowedTrend(_ model: StressModel) -> [TrendPoint] {
+    /// The daily proxy trend inside the selected window, and that window. The window ends today and
+    /// is never swapped for a wider one: a quiet month shows as a quiet month.
+    private func windowedTrend(_ model: StressModel) -> (points: [TrendPoint], window: ClosedRange<Date>?) {
         let all = model.fullTrend
-        guard let days = range.days, let last = all.last?.date else { return all }
-        let cutoff = last.addingTimeInterval(-Double(days - 1) * 86_400)
-        let slice = all.filter { $0.date >= cutoff }
-        return slice.count >= 2 ? slice : all
+        guard let days = range.days else { return (all, nil) }
+        let end = max(Date(), all.last?.date ?? .distantPast)
+        let start = Calendar.current.startOfDay(for: end.addingTimeInterval(-Double(days - 1) * 86_400))
+        // Half a day of room before the first day so its dot is not cut by the plot edge.
+        return (all.filter { $0.date >= start }, start.addingTimeInterval(-43_200)...end)
     }
 
     // MARK: 4 · Methodology (transparency)

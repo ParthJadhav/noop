@@ -76,7 +76,7 @@ struct FullDayChartView: View {
             dayNav
             sourcePill
             chartCard
-            zoomHint
+            zoomRow
         }
         .task(id: taskKey) { await reload() }
         .task(id: annotationKey) { await reloadAnnotations() }
@@ -264,29 +264,38 @@ struct FullDayChartView: View {
         .padding(.horizontal, NoopMetrics.space6)
     }
 
-    @ViewBuilder private var zoomHint: some View {
-        HStack(spacing: NoopMetrics.space2) {
-            Image(systemName: zoomDomain == nil ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
-                .font(StrandFont.footnote.weight(.semibold))
-            #if os(macOS)
-            Text(zoomDomain == nil ? "Scroll to zoom · drag to pan" : "Zoomed in. Drag to pan")
-            #else
-            // #979 spin-off: name the hold-to-scrub affordance — a hidden gesture nobody tries is a
-            // feature that doesn't exist. (On the Mac the pointer hover is self-discovering.)
-            Text(zoomDomain == nil ? "Pinch to zoom · drag to pan · hold to read" : "Zoomed in. Drag to pan · hold to read")
-            #endif
-            Spacer()
-            if zoomDomain != nil {
-                Button("Reset") { withAnimation(StrandMotion.interactive) { zoomDomain = nil } }
-                    .font(StrandFont.footnote)
-                    .foregroundStyle(StrandPalette.accent)
-                    .buttonStyle(.plain)
+    /// How much time the chart shows. Whole day first; the rest zoom in on the latest reading.
+    private static let zoomLevels: [TimeInterval] = [86_400, 21_600, 3_600, 600]
+    private static let spanFormatter: DateComponentsFormatter = {
+        let f = DateComponentsFormatter(); f.unitsStyle = .abbreviated; f.allowedUnits = [.hour, .minute]; return f
+    }()
+
+    /// The zoom level nearest the visible window (a pinch can land between levels).
+    private var zoomLevel: Binding<TimeInterval> {
+        Binding(
+            get: {
+                let span = visibleWindow.upperBound.timeIntervalSince(visibleWindow.lowerBound)
+                return Self.zoomLevels.min { abs(log($0 / span)) < abs(log($1 / span)) } ?? 86_400
+            },
+            set: { span in
+                withAnimation(StrandMotion.interactive) {
+                    guard span < 86_400 else { zoomDomain = nil; return }
+                    // Already zoomed: keep the centre. From the whole day: end on the latest reading.
+                    let centre = zoomDomain.map { $0.lowerBound.addingTimeInterval($0.upperBound.timeIntervalSince($0.lowerBound) / 2) }
+                        ?? (series.points.last?.date ?? Date()).addingTimeInterval(-span / 2)
+                    let lo = min(max(centre.addingTimeInterval(-span / 2), panBounds.lowerBound),
+                                 panBounds.upperBound.addingTimeInterval(-span))
+                    zoomDomain = lo...lo.addingTimeInterval(span)
+                }
             }
+        )
+    }
+
+    private var zoomRow: some View {
+        HStack {
+            Spacer()
+            SegmentedPillControl(Self.zoomLevels, selection: zoomLevel) { Self.spanFormatter.string(from: $0) ?? "" }
         }
-        .font(StrandFont.footnote)
-        .foregroundStyle(StrandPalette.textTertiary)
-        .padding(.horizontal, NoopMetrics.space1)
-        .padding(.top, NoopMetrics.space1 / 2)
     }
 
     private var statsFooter: some View {
