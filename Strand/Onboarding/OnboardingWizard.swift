@@ -94,6 +94,10 @@ public struct OnboardingWizard: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(SkinBackdrop())
+        #if os(iOS)
+        .contentShape(Rectangle())
+        .simultaneousGesture(swipeBack)
+        #endif
         // Isolated live observation — a hidden watcher slides Scan → celebration on bond
         // without subscribing the whole wizard to per-tick updates.
         .background(BondWatcher(onBonded: handleBond))
@@ -205,6 +209,18 @@ public struct OnboardingWizard: View {
         goingBack = true
         withAnimation(StrandMotion.gentle) { step = prev }
     }
+
+    #if os(iOS)
+    /// The system back swipe: from the left edge, mostly sideways. Starting at the edge keeps it clear
+    /// of the pickers and scrolling inside a step.
+    private var swipeBack: some Gesture {
+        DragGesture(minimumDistance: 20, coordinateSpace: .global)
+            .onEnded { drag in
+                let moved = drag.translation
+                if drag.startLocation.x < 30, moved.width > 60, moved.width > 2 * abs(moved.height) { back() }
+            }
+    }
+    #endif
 
     private var stepTransition: AnyTransition {
         .asymmetric(
