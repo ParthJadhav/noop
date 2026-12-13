@@ -277,17 +277,9 @@ struct SettingsView: View {
             blurb: "These power your heart-rate zones, calorie estimates and recovery baselines. Keep them accurate."
         ) {
             VStack(spacing: 0) {
-                FormRow(label: "Age") {
-                    HStack(spacing: 12) {
-                        Text("\(profile.age)")
-                            .font(StrandFont.bodyNumber)
-                            .foregroundStyle(StrandPalette.textPrimary)
-                            .frame(minWidth: 28, alignment: .trailing)
-                        Stepper("Age", value: $profile.age, in: 13...100)
-                            .labelsHidden()
-                            .accessibilityLabel("Age, \(profile.age) years")
-                    }
-                }
+                sliderRow("Age", text: "\(profile.age)",
+                          value: Binding(get: { Double(profile.age) }, set: { profile.age = Int($0) }),
+                          range: 13...100, step: 1)
                 rowDivider
                 FormRow(label: "Sex") {
                     Picker("Sex", selection: $profile.sex) {
@@ -301,82 +293,68 @@ struct SettingsView: View {
                     .accessibilityLabel("Sex")
                 }
                 rowDivider
-                FormRow(label: "Weight") {
-                    // Imperial mode steps in pounds and stores the kg equivalent; metric steps in kg.
-                    if unitSystem == .imperial {
-                        poundsField(weightKg: $profile.weightKg)
-                    } else {
-                        measureField(value: $profile.weightKg, unit: "kg",
-                                     range: 30...250, step: 0.5, format: "%.1f",
-                                     accessibility: String(localized: "Weight in kilograms"))
-                    }
+                // Imperial mode slides in pounds / inches and stores the SI equivalent.
+                if unitSystem == .imperial {
+                    let lb = converted($profile.weightKg, by: UnitFormatter.poundsPerKilogram)
+                    sliderRow("Weight", text: "\(Int(lb.wrappedValue)) lb", value: lb, range: 66...551, step: 1)
+                } else {
+                    sliderRow("Weight", text: String(format: "%.1f kg", profile.weightKg),
+                              value: $profile.weightKg, range: 30...250, step: 0.5)
                 }
                 rowDivider
-                FormRow(label: "Height") {
-                    // Imperial mode steps in whole inches and stores the cm equivalent; metric steps in cm.
-                    if unitSystem == .imperial {
-                        feetInchesField(heightCm: $profile.heightCm)
-                    } else {
-                        measureField(value: $profile.heightCm, unit: "cm",
-                                     range: 120...230, step: 1, format: "%.0f",
-                                     accessibility: String(localized: "Height in centimetres"))
-                    }
+                if unitSystem == .imperial {
+                    let parts = UnitFormatter.cmToFeetInches(profile.heightCm)
+                    sliderRow("Height", text: "\(parts.feet)′ \(parts.inches)″",
+                              value: converted($profile.heightCm, by: 1 / UnitFormatter.centimetersPerInch),
+                              range: 47...91, step: 1)
+                } else {
+                    sliderRow("Height", text: String(format: "%.0f cm", profile.heightCm),
+                              value: $profile.heightCm, range: 120...230, step: 1)
                 }
                 rowDivider
                 // Waist (optional). Unlike the rows above it, an empty waist is valid (0 = unset) —
                 // it's the ONE measurement that ADDS the VO₂max estimate alongside Fitness Age. It does
                 // NOT sharpen the Fitness Age itself (the body term cancels in the Nes model), so it sits
                 // apart with an honest "adds your VO₂max estimate" note rather than implying it tunes the age.
-                FormRow(label: "Waist (optional)") {
-                    // Imperial mode steps in whole inches and stores the cm equivalent; metric steps in cm.
-                    if unitSystem == .imperial {
-                        waistInchesField(waistCm: $profile.waistCm)
-                    } else {
-                        waistCentimetresField(waistCm: $profile.waistCm)
-                    }
+                // The slider's far left is "Not set".
+                if unitSystem == .imperial {
+                    let inches = converted(optional($profile.waistCm, floor: 23 * UnitFormatter.centimetersPerInch),
+                                           by: 1 / UnitFormatter.centimetersPerInch)
+                    sliderRow("Waist (optional)",
+                              text: profile.waistCm > 0 ? "\(Int(inches.wrappedValue)) in" : String(localized: "Not set"),
+                              muted: profile.waistCm <= 0, value: inches, range: 23...63, step: 1)
+                } else {
+                    sliderRow("Waist (optional)",
+                              text: profile.waistCm > 0 ? String(format: "%.0f cm", profile.waistCm) : String(localized: "Not set"),
+                              muted: profile.waistCm <= 0,
+                              value: optional($profile.waistCm, floor: 59), range: 59...160, step: 1)
                 }
                 Text("Optional: adds your VO₂max estimate. The Fitness Age itself doesn't need it. Measure around your middle, at the navel.")
                     .font(StrandFont.footnote)
                     .foregroundStyle(StrandPalette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
                 rowDivider
-                FormRow(label: "Max heart rate") {
-                    VStack(alignment: .trailing, spacing: 6) {
-                        HStack(spacing: 8) {
-                            hrMaxField
-                            Text("bpm")
-                                .font(StrandFont.caption)
-                                .foregroundStyle(StrandPalette.textTertiary)
-                        }
-                        Text(profile.hrMaxOverride > 0
-                             ? "Manual override"
-                             : "Auto · \(profile.hrMax) bpm (Tanaka)")
-                            .font(StrandFont.footnote)
-                            .foregroundStyle(profile.hrMaxOverride > 0
-                                             ? StrandPalette.accent
-                                             : StrandPalette.textTertiary)
-                    }
-                }
+                // Max heart rate: the slider's far left is Auto (0 stored).
+                sliderRow("Max heart rate",
+                          text: profile.hrMaxOverride > 0 ? "\(profile.hrMaxOverride) bpm" : String(localized: "Auto"),
+                          muted: profile.hrMaxOverride == 0,
+                          value: Binding(get: { Double(max(profile.hrMaxOverride, 99)) },
+                                         set: { profile.hrMaxOverride = $0 <= 99 ? 0 : Int($0) }),
+                          range: 99...230, step: 1)
+                Text(profile.hrMaxOverride > 0
+                     ? "Manual override"
+                     : "Auto · \(profile.hrMax) bpm (Tanaka)")
+                    .font(StrandFont.footnote)
+                    .foregroundStyle(profile.hrMaxOverride > 0
+                                     ? StrandPalette.accent
+                                     : StrandPalette.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 rowDivider
                 // Step calibration (#139/#132): daily steps = @57 counter ticks ÷ this divisor.
                 // 1.0 = raw pass-through until the true 5/MG tick rate is known. The divisor goes
-                // up to 30 because a 5/MG motion counter can overcount by ~24×; the stepper uses a
-                // variable increment (fine near 1.0, coarse up top) so high values stay reachable.
-                FormRow(label: "Step calibration") {
-                    HStack(spacing: 10) {
-                        Text(String(format: "%.1f", profile.stepTicksPerStep))
-                            .font(StrandFont.bodyNumber)
-                            .foregroundStyle(StrandPalette.textPrimary)
-                            .frame(minWidth: 44, alignment: .trailing)
-                        Stepper("Step calibration") {
-                            profile.stepTicksPerStep = ProfileStore.steppedStepScale(profile.stepTicksPerStep, up: true)
-                        } onDecrement: {
-                            profile.stepTicksPerStep = ProfileStore.steppedStepScale(profile.stepTicksPerStep, up: false)
-                        }
-                            .labelsHidden()
-                            .accessibilityLabel("Step calibration, \(String(format: "%.1f", profile.stepTicksPerStep)) counter ticks per step")
-                    }
-                }
+                // up to 30 because a 5/MG motion counter can overcount by ~24×.
+                sliderRow("Step calibration", text: String(format: "%.1f", profile.stepTicksPerStep),
+                          value: $profile.stepTicksPerStep, range: ProfileStore.stepScaleRange, step: 0.1)
                 Text("Counter ticks per step. Leave at 1.0 unless your steps run high. On a WHOOP 5/MG they can run very high (10× or more), so this goes up to 30. Walk a known 1,000 steps and divide NOOP's count by the real count to get your value.")
                     .font(StrandFont.footnote)
                     .foregroundStyle(StrandPalette.textTertiary)
@@ -422,142 +400,30 @@ struct SettingsView: View {
         return String(localized: "Not calibrated")
     }
 
-    /// Numeric weight/height field: tabular value + small +/- stepper.
-    private func measureField(value: Binding<Double>, unit: String,
-                              range: ClosedRange<Double>, step: Double,
-                              format: String, accessibility: String) -> some View {
-        HStack(spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(String(format: format, value.wrappedValue))
+    /// Label and value on one line, the dial-style slider beneath. Every number in Settings is set this way.
+    private func sliderRow(_ label: LocalizedStringKey, text: String, muted: Bool = false,
+                           value: Binding<Double>, range: ClosedRange<Double>, step: Double) -> some View {
+        VStack(spacing: 4) {
+            FormRow(label: label) {
+                Text(text)
                     .font(StrandFont.bodyNumber)
-                    .foregroundStyle(StrandPalette.textPrimary)
-                    .frame(minWidth: 48, alignment: .trailing)
-                Text(unit)
-                    .font(StrandFont.caption)
-                    .foregroundStyle(StrandPalette.textTertiary)
+                    .foregroundStyle(muted ? StrandPalette.textTertiary : StrandPalette.textPrimary)
             }
-            Stepper(accessibility, value: value, in: range, step: step)
-                .labelsHidden()
-                .accessibilityLabel(accessibility)
+            SkinSlider(value: value, in: range, step: step, tint: StrandPalette.accent)
+                .accessibilityLabel(label)
+                .accessibilityValue(text)
         }
     }
 
-    /// Imperial weight entry: shows pounds, steps in 1-lb increments, and writes the kg equivalent back
-    /// to the SI-stored profile. Range mirrors the metric 30…250 kg (≈66…551 lb).
-    private func poundsField(weightKg: Binding<Double>) -> some View {
-        let lb = Binding<Double>(
-            get: { UnitFormatter.kgToPounds(weightKg.wrappedValue) },
-            set: { weightKg.wrappedValue = $0 / UnitFormatter.poundsPerKilogram }
-        )
-        return HStack(spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(String(format: "%.0f", lb.wrappedValue))
-                    .font(StrandFont.bodyNumber)
-                    .foregroundStyle(StrandPalette.textPrimary)
-                    .frame(minWidth: 48, alignment: .trailing)
-                Text("lb")
-                    .font(StrandFont.caption)
-                    .foregroundStyle(StrandPalette.textTertiary)
-            }
-            Stepper("Weight in pounds", value: lb, in: 66...551, step: 1)
-                .labelsHidden()
-                .accessibilityLabel("Weight, \(Int(lb.wrappedValue.rounded())) pounds")
-        }
+    /// A stored-in-SI measurement shown and stepped in another unit (pounds, inches).
+    private func converted(_ si: Binding<Double>, by factor: Double) -> Binding<Double> {
+        Binding(get: { (si.wrappedValue * factor).rounded() }, set: { si.wrappedValue = $0 / factor })
     }
 
-    /// Imperial height entry: shows feet′ inches″, steps in whole inches, and writes the cm equivalent
-    /// back to the SI-stored profile. Range mirrors the metric 120…230 cm (≈47…91 in).
-    private func feetInchesField(heightCm: Binding<Double>) -> some View {
-        let inches = Binding<Double>(
-            get: { UnitFormatter.cmToInches(heightCm.wrappedValue).rounded() },
-            set: { heightCm.wrappedValue = $0 * UnitFormatter.centimetersPerInch }
-        )
-        let parts = UnitFormatter.cmToFeetInches(heightCm.wrappedValue)
-        return HStack(spacing: 10) {
-            Text("\(parts.feet)′ \(parts.inches)″")
-                .font(StrandFont.bodyNumber)
-                .foregroundStyle(StrandPalette.textPrimary)
-                .frame(minWidth: 56, alignment: .trailing)
-            Stepper("Height in inches", value: inches, in: 47...91, step: 1)
-                .labelsHidden()
-                .accessibilityLabel("Height, \(parts.feet) feet \(parts.inches) inches")
-        }
-    }
-
-    /// Metric waist entry: 0 = unset (shows a muted "Not set" rather than a misleading 0 cm). Steps in
-    /// 1-cm increments; the first increment from unset lands at a sensible 80 cm so the stepper doesn't
-    /// crawl up from the range floor. Mirrors `measureField` but tolerant of the optional empty state.
-    private func waistCentimetresField(waistCm: Binding<Double>) -> some View {
-        let set = waistCm.wrappedValue > 0
-        return HStack(spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(set ? String(format: "%.0f", waistCm.wrappedValue) : String(localized: "Not set"))
-                    .font(StrandFont.bodyNumber)
-                    .foregroundStyle(set ? StrandPalette.textPrimary : StrandPalette.textTertiary)
-                    .frame(minWidth: 48, alignment: .trailing)
-                if set {
-                    Text("cm")
-                        .font(StrandFont.caption)
-                        .foregroundStyle(StrandPalette.textTertiary)
-                }
-            }
-            Stepper("Waist in centimetres") {
-                waistCm.wrappedValue = min(160, (set ? waistCm.wrappedValue : 79) + 1)
-            } onDecrement: {
-                // Stepping below the 60-cm floor clears it back to unset (optional).
-                let next = waistCm.wrappedValue - 1
-                waistCm.wrappedValue = next < 60 ? 0 : next
-            }
-                .labelsHidden()
-                .accessibilityLabel(set ? "Waist, \(Int(waistCm.wrappedValue.rounded())) centimetres" : "Waist not set")
-        }
-    }
-
-    /// Imperial waist entry: 0 = unset (muted "Not set"); otherwise shows whole inches and stores the cm
-    /// equivalent — the same metric/imperial treatment as Height. First increment from unset lands near a
-    /// sensible 31″. Range mirrors the metric 60…160 cm (≈24…63 in).
-    private func waistInchesField(waistCm: Binding<Double>) -> some View {
-        let set = waistCm.wrappedValue > 0
-        let inches = set ? UnitFormatter.cmToInches(waistCm.wrappedValue).rounded() : 0
-        return HStack(spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(set ? "\(Int(inches))" : "Not set")
-                    .font(StrandFont.bodyNumber)
-                    .foregroundStyle(set ? StrandPalette.textPrimary : StrandPalette.textTertiary)
-                    .frame(minWidth: 48, alignment: .trailing)
-                if set {
-                    Text("in")
-                        .font(StrandFont.caption)
-                        .foregroundStyle(StrandPalette.textTertiary)
-                }
-            }
-            Stepper("Waist in inches") {
-                let nextIn = (set ? inches : 30) + 1
-                waistCm.wrappedValue = min(160, nextIn * UnitFormatter.centimetersPerInch)
-            } onDecrement: {
-                let nextIn = inches - 1
-                // Stepping below the ~24″ floor clears it back to unset (optional).
-                waistCm.wrappedValue = nextIn < 24 ? 0 : nextIn * UnitFormatter.centimetersPerInch
-            }
-                .labelsHidden()
-                .accessibilityLabel(set ? "Waist, \(Int(inches)) inches" : "Waist not set")
-        }
-    }
-
-    /// HR-max override: 0 = auto. Shown as a compact tabular value with a stepper.
-    private var hrMaxField: some View {
-        HStack(spacing: 10) {
-            Text(profile.hrMaxOverride > 0 ? "\(profile.hrMaxOverride)" : "Auto")
-                .font(StrandFont.bodyNumber)
-                .foregroundStyle(profile.hrMaxOverride > 0
-                                 ? StrandPalette.textPrimary
-                                 : StrandPalette.textTertiary)
-                .frame(minWidth: 44, alignment: .trailing)
-            Stepper("Max heart rate override",
-                    value: $profile.hrMaxOverride, in: 0...230, step: 1)
-                .labelsHidden()
-                .accessibilityLabel("Max heart rate override, \(profile.hrMaxOverride == 0 ? "automatic" : "\(profile.hrMaxOverride) bpm")")
-        }
+    /// An optional measurement: 0 means unset, and the slider's lowest stop (`floor`) is that unset state.
+    private func optional(_ value: Binding<Double>, floor: Double) -> Binding<Double> {
+        Binding(get: { value.wrappedValue > 0 ? value.wrappedValue : floor },
+                set: { value.wrappedValue = $0 < floor + 0.5 ? 0 : $0 })
     }
 
     // MARK: - Units
@@ -955,7 +821,6 @@ struct SettingsView: View {
     /// model — a 4.0 owner still needs the export to share decoded streams.
     @ViewBuilder private var experimentalCard: some View {
         liquidTodayCard
-        liveSessionsCard
         if showFiveMGControls { fiveMGCard }
         sleepStagingCard
         rawSensorDiagnosticsCard
@@ -979,32 +844,6 @@ struct SettingsView: View {
                 .toggleStyle(.switch)
                 .tint(StrandPalette.switchOn)
                 Text("Turn it off to go back to the classic dashboard.")
-                    .font(StrandFont.caption)
-                    .foregroundStyle(StrandPalette.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    /// Live Sessions (beta) — the silent-guardian in-workout coach. Default ON (the entry itself is
-    /// BETA-labelled on the Liquid Today); off removes the Start-session control entirely. Same key the
-    /// Today entry reads (`LiveSessionPrefs.betaKey`).
-    @AppStorage(LiveSessionPrefs.betaKey) private var liveSessionsBeta = true
-    private var liveSessionsCard: some View {
-        SettingsSection(
-            icon: "shield.lefthalf.filled",
-            title: "Experimental · Live Sessions",
-            blurb: "A one-tap guarded workout: the strap watches your heart rate against a band gated on today's Charge, and only ever buzzes to correct course. Silence means you're on track."
-        ) {
-            VStack(alignment: .leading, spacing: NoopMetrics.rowSpacing) {
-                Toggle(isOn: $liveSessionsBeta) {
-                    Text("Live Sessions (beta)")
-                        .font(StrandFont.subhead)
-                        .foregroundStyle(StrandPalette.textPrimary)
-                }
-                .toggleStyle(.switch)
-                .tint(StrandPalette.switchOn)
-                Text("Silence-first strap coaching during workouts.")
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -2484,17 +2323,10 @@ struct StepsCalibrationSheet: View {
                     Spacer()
                 }
 
-                Slider(value: $draftManual, in: 0...sliderMax, step: 0.5) {
-                    Text("Manual steps coefficient")
-                } minimumValueLabel: {
-                    Text("Auto").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
-                } maximumValueLabel: {
-                    Text("High").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
-                } onEditingChanged: { editing in
-                    // Commit on release — snap a tiny drag back to 0 (auto) so "auto" is reachable.
-                    if !editing { profile.stepsManualCoefficient = draftManual < 0.5 ? 0 : draftManual }
-                }
-                .tint(StrandPalette.accent)
+                // Far left is Auto. Saved as it moves; a tiny drag snaps back to 0 (auto).
+                SkinSlider(value: $draftManual, in: 0...sliderMax, step: 0.5, tint: StrandPalette.accent)
+                    .onChangeCompat(of: draftManual) { profile.stepsManualCoefficient = $0 < 0.5 ? 0 : $0 }
+                    .accessibilityLabel("Manual steps coefficient")
                 .accessibilityValue(draftManual > 0
                                     ? "\(String(format: "%.1f", draftManual)) steps per motion unit"
                                     : "Automatic")

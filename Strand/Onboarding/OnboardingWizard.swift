@@ -1090,8 +1090,7 @@ private struct Checkline: View {
     }
 }
 
-/// A labelled slider, with a nudge at each end because a long range is hard to land exactly by finger.
-/// It rounds to `step` itself: the stepped `Slider` draws a tick for every step.
+/// A labelled slider in the dial's style. Drag to fine-tune, so a long range still lands exactly.
 private struct ProfileSlider: View {
     let label: String
     let text: String
@@ -1102,28 +1101,10 @@ private struct ProfileSlider: View {
     var body: some View {
         VStack(spacing: 8) {
             FieldRow(label: label, value: text)
-            HStack(spacing: 8) {
-                nudge("minus", by: -step)
-                Slider(value: Binding(get: { value }, set: set), in: range)
-                    .tint(StrandPalette.accent)
-                    .accessibilityLabel(label)
-                    .accessibilityValue(text)
-                    .accessibilityAdjustableAction { set(value + ($0 == .increment ? step : -step)) }
-                nudge("plus", by: step)
-            }
+            SkinSlider(value: Binding(get: { value }, set: set), in: range, step: step, tint: StrandPalette.accent)
+                .accessibilityLabel(label)
+                .accessibilityValue(text)
         }
-    }
-
-    private func nudge(_ icon: String, by amount: Double) -> some View {
-        Button { set(value + amount) } label: {
-            Image(systemName: icon)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(StrandPalette.textSecondary)
-                .frame(width: 32, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHidden(true)
     }
 
     private func set(_ new: Double) {

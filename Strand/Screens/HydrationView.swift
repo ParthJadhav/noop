@@ -408,13 +408,9 @@ private struct HydrationAmountSheet: View {
                     .foregroundStyle(StrandPalette.textPrimary)
                     .monospacedDigit()
             }
-            Stepper(value: $ml, in: Self.minML...Self.maxML, step: Self.stepML) {
-                Text("Adjust amount")
-                    .font(StrandFont.footnote)
-                    .foregroundStyle(StrandPalette.textTertiary)
-            }
-            .accessibilityLabel("Amount in millilitres")
-            .accessibilityValue("\(ml) millilitres")
+            SkinSlider(value: $ml, in: Self.minML...Self.maxML, step: Self.stepML, tint: StrandPalette.accent)
+                .accessibilityLabel("Amount in millilitres")
+                .accessibilityValue("\(ml) millilitres")
             HStack(spacing: NoopMetrics.gap) {
                 NoopButton("Cancel", kind: .secondary, fullWidth: true) { onCancel() }
                 NoopButton("Save", kind: .primary, fullWidth: true) { onSave(Self.clamp(ml)) }

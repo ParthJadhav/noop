@@ -113,6 +113,10 @@ final class AppModel: ObservableObject {
         var liveStrain: Double = 0
         var avgHr: Int = 0
         var peakHr: Int = 0
+        /// Strength Trainer log: sets the user logged by hand during the session.
+        var sets: [StrengthSet] = []
+        /// Strength Trainer plan: the workout's sets in order. `plan[sets.count]` is the set to do next.
+        var plan: [StrengthSet] = []
     }
     /// Illness/strain early-warning (recent RHR up + HRV down + skin-temp up vs baseline). nil = clear.
     @Published var healthAlert: String?
@@ -526,13 +530,14 @@ final class AppModel: ObservableObject {
     /// name; callers that don't pick a sport get the catalogue default "Other", parity with Android's
     /// `startWorkout(sport:)`). The active card on Live then shows elapsed time, live HR and strain
     /// building; End scores + saves it under this sport. Confirms with a single buzz. (#519)
-    func startWorkout(sport: String = WorkoutCatalog.defaultSportName) {
+    func startWorkout(sport: String = WorkoutCatalog.defaultSportName, plan: [StrengthSet] = []) {
         guard activeWorkout == nil else { return }
         lastWorkout = nil
         let name = sport.trimmingCharacters(in: .whitespaces)
         let resolved = name.isEmpty ? WorkoutCatalog.defaultSportName : name
         let started = Date()
         activeWorkout = ActiveWorkout(start: started, sport: resolved)
+        activeWorkout?.plan = plan
         // #524: arm GPS route recording for a distance-type sport (run / ride / walk / hike), mirroring
         // Android, which defaults GPS on for `isDistanceSport`. Manual-first / opt-in: only these sports
         // record a route, and the recorder still captures nothing unless the user grants When-In-Use
@@ -600,7 +605,9 @@ final class AppModel: ObservableObject {
                 samples: w.samples,
                 avgHr: w.avgHr,
                 peakHr: w.peakHr,
-                liveStrain: w.liveStrain))
+                liveStrain: w.liveStrain,
+                sets: w.sets.isEmpty ? nil : w.sets,
+                plan: w.plan.isEmpty ? nil : w.plan))
     }
 
     /// If a manual workout was in flight when iOS killed the app, rebuild `activeWorkout` from the durable
@@ -615,7 +622,40 @@ final class AppModel: ObservableObject {
         w.avgHr = snap.avgHr
         w.peakHr = snap.peakHr
         w.liveStrain = snap.liveStrain
+        w.sets = snap.sets ?? []
+        w.plan = snap.plan ?? []
         activeWorkout = w
+    }
+
+    /// Strength Trainer: log one set on the active workout (and keep it across an app kill).
+    func logSet(_ set: StrengthSet) {
+        guard activeWorkout != nil else { return }
+        activeWorkout?.sets.append(set)
+        persistActiveWorkout()
+    }
+
+    /// Strength Trainer: take back the last logged set, so it is the next one to do again.
+    func undoLastSet() {
+        guard let w = activeWorkout, !w.sets.isEmpty else { return }
+        activeWorkout?.sets.removeLast()
+        persistActiveWorkout()
+    }
+
+    /// Strength Trainer: replace the workout's planned sets (add an exercise, add or drop a set).
+    func setPlan(_ plan: [StrengthSet]) {
+        guard activeWorkout != nil else { return }
+        activeWorkout?.plan = plan
+        persistActiveWorkout()
+    }
+
+    /// Throw the active workout away without saving (the Finish prompt's Discard).
+    func discardWorkout() {
+        guard activeWorkout != nil else { return }
+        activeWorkout = nil
+        if activeWorkoutIsGps { gpsRecorder.stop() }
+        activeWorkoutIsGps = false
+        ActiveWorkoutPersistence.clear()
+        lastWorkout = nil
     }
 
     /// Finish the active workout: finalize the GPS route (#524), score the captured HR window, and save it
@@ -641,7 +681,7 @@ final class AppModel: ObservableObject {
         let samples = w.samples
         // Save when there's an HR window OR a real GPS route , a GPS-only walk (HR not streaming) is
         // still a workout (parity with Android's `samples.size < 2 && track.size < 2` discard gate).
-        guard samples.count >= 2 || route != nil else {
+        guard samples.count >= 2 || route != nil || !w.sets.isEmpty else {
             // Workouts & GPS test mode: record WHY a session vanished (too short / no route), tagged `.workouts`.
             emitWorkoutsTrace(WorkoutsTrace.sessionLine(
                 event: "discarded", sportKey: WorkoutSource.traceSportKey(w.sport),
@@ -670,7 +710,9 @@ final class AppModel: ObservableObject {
             // GPS distance rides the shared row so the Workouts list / detail show it like any other
             // distance workout; the polyline itself is persisted alongside in RouteStore (the shared
             // WorkoutRow has no route column on Apple). Only a real route sets distance , honest ",".
-            distanceM: route?.distanceM, zonesJSON: nil, notes: nil)
+            distanceM: route?.distanceM, zonesJSON: nil,
+            notes: StrengthSet.notes(w.sets, unit: UnitFormatter.massUnit(
+                UnitSystem(rawValue: UserDefaults.standard.string(forKey: UnitPrefs.systemKey) ?? "") ?? .metric)))
         // Persist the route polyline under the row's natural key so WorkoutDetailView can draw it. On
         // device only; mirrors the moments / sleepMarks UserDefaults persistence. (#524)
         if let route { RouteStore.store(route, startTs: startTs, sport: w.sport) }

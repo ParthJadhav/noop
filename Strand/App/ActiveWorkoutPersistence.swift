@@ -14,6 +14,66 @@ import WhoopProtocol
 /// On-device only; mirrors the existing `moments` / `sleepMarks` `UserDefaults` persistence in `AppModel`.
 /// The encode/decode is pure (no `UserDefaults` dependency on the codec itself) so the persist/rehydrate
 /// round-trip is unit-testable — `store(into:)` / `load(from:)` just thread a `UserDefaults` through it.
+/// One logged strength set (Strength Trainer). `weight` is in the unit the user had selected when they
+/// logged it; 0 means bodyweight.
+// ponytail: sets are saved as readable text in `WorkoutRow.notes`, not their own table. Add a
+// strength-set table (both platforms) when per-exercise history or volume charts are wanted.
+struct StrengthSet: Codable, Equatable {
+    var exercise: String
+    var reps: Int
+    var weight: Double
+
+    /// "8 × 60 kg", or just "8 reps" for bodyweight.
+    func label(unit: String) -> String {
+        weight > 0 ? "\(reps) × \(weight.formatted(.number.precision(.fractionLength(0...1)))) \(unit)"
+                   : "\(reps) reps"
+    }
+
+    /// The saved workout's notes: one line per exercise, in the order each was first logged.
+    static func notes(_ sets: [StrengthSet], unit: String) -> String? {
+        guard !sets.isEmpty else { return nil }
+        var order: [String] = []
+        var lines: [String: [String]] = [:]
+        for s in sets {
+            if lines[s.exercise] == nil { order.append(s.exercise) }
+            lines[s.exercise, default: []].append(s.label(unit: unit))
+        }
+        return order.map { "\($0): \(lines[$0]!.joined(separator: ", "))" }.joined(separator: "\n")
+    }
+
+    /// Runs of consecutive sets of the same exercise, as index ranges: the exercise blocks of a workout.
+    static func runs(_ sets: [StrengthSet]) -> [Range<Int>] {
+        var runs: [Range<Int>] = []
+        for i in sets.indices {
+            if let last = runs.last, sets[last.lowerBound].exercise == sets[i].exercise {
+                runs[runs.count - 1] = last.lowerBound..<(i + 1)
+            } else {
+                runs.append(i..<(i + 1))
+            }
+        }
+        return runs
+    }
+}
+
+/// A saved strength workout: its sets in order (WHOOP's Workout Library).
+// ponytail: routines live in UserDefaults as JSON, on this device only. Move them to the store when
+// they should sync or ride along in a backup.
+struct StrengthRoutine: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var sets: [StrengthSet]
+
+    static let defaultsKey = "strength.routines"
+
+    static func decode(_ data: Data) -> [StrengthRoutine] {
+        (try? JSONDecoder().decode([StrengthRoutine].self, from: data)) ?? []
+    }
+
+    static func encode(_ routines: [StrengthRoutine]) -> Data {
+        (try? JSONEncoder().encode(routines)) ?? Data()
+    }
+}
+
 enum ActiveWorkoutPersistence {
 
     /// The durable shape of an in-flight manual workout. A small, self-contained `Codable` value — the
@@ -26,6 +86,10 @@ enum ActiveWorkoutPersistence {
         var avgHr: Int
         var peakHr: Int
         var liveStrain: Double
+        /// Strength Trainer log. Optional so a snapshot written before the log existed still decodes.
+        var sets: [StrengthSet]? = nil
+        /// Strength Trainer plan (the sets still to do follow `sets.count`). Optional for the same reason.
+        var plan: [StrengthSet]? = nil
     }
 
     /// The single `UserDefaults` key (JSON-encoded `Snapshot`). Namespaced like `moments`/`sleepMarks`.
@@ -54,6 +118,8 @@ enum ActiveWorkoutPersistence {
             avgHr: max(0, raw.avgHr),
             peakHr: max(0, raw.peakHr),
             liveStrain: raw.liveStrain.isFinite ? max(0, raw.liveStrain) : 0,
+            sets: raw.sets?.filter { $0.reps > 0 && $0.weight.isFinite && $0.weight >= 0 },
+            plan: raw.plan?.filter { $0.reps > 0 && $0.weight.isFinite && $0.weight >= 0 }
         )
     }
 

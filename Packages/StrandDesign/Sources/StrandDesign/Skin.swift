@@ -99,6 +99,90 @@ public struct SkinDial: View {
     }
 }
 
+// MARK: - The slider
+
+/// The dial's marks laid out in a row: marks `0...through` of `count`, the one at `tall` drawn longer.
+struct SkinTicks: Shape {
+    var count: Int
+    var through: Int
+    var tall: Int
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard count > 1 else { return path }
+        let inset: CGFloat = 2
+        let gap = (rect.width - inset * 2) / CGFloat(count - 1)
+        for mark in 0...min(through, count - 1) {
+            let x = rect.minX + inset + CGFloat(mark) * gap
+            let half = rect.height * (mark == tall ? 0.5 : 0.24)
+            path.move(to: CGPoint(x: x, y: rect.midY - half))
+            path.addLine(to: CGPoint(x: x, y: rect.midY + half))
+        }
+        return path
+    }
+}
+
+/// A slider drawn like the dial: a row of marks, lit up to the value and glowing in `tint`.
+/// Tap to jump; drag to fine-tune. A drag never moves faster than one step per 4 points, so a long
+/// range (pounds, max heart rate) still lands on the exact value.
+public struct SkinSlider: View {
+    @Binding private var value: Double
+    private let range: ClosedRange<Double>
+    private let step: Double
+    private let tint: Color
+
+    /// The value when a sideways drag began; nil while not dragging (or the drag is a vertical scroll).
+    @State private var origin: Double?
+    @State private var scrolling = false
+
+    public init(value: Binding<Double>, in range: ClosedRange<Double>, step: Double = 1, tint: Color = .white) {
+        _value = value
+        self.range = range
+        self.step = step
+        self.tint = tint
+    }
+
+    public init<V: BinaryInteger>(value: Binding<V>, in range: ClosedRange<V>, step: V = 1, tint: Color = .white) {
+        self.init(value: Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = V($0.rounded()) }),
+                  in: Double(range.lowerBound)...Double(range.upperBound), step: Double(step), tint: tint)
+    }
+
+    private var span: Double { range.upperBound - range.lowerBound }
+
+    public var body: some View {
+        GeometryReader { geo in
+            let count = max(2, Int(geo.size.width / 8))
+            let thumb = span > 0 ? Int(((value - range.lowerBound) / span * Double(count - 1)).rounded()) : 0
+            let line = StrokeStyle(lineWidth: 2, lineCap: .round)
+            ZStack {
+                SkinTicks(count: count, through: count - 1, tall: thumb).stroke(.white.opacity(0.28), style: line)
+                SkinTicks(count: count, through: thumb, tall: thumb).stroke(tint, style: line)
+                    .shadow(color: tint.opacity(0.7), radius: 3)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { point in set(range.lowerBound + span * Double(point.x / geo.size.width)) }
+            // Simultaneous, and deaf to vertical drags, so a list still scrolls from on top of a slider.
+            .simultaneousGesture(DragGesture(minimumDistance: 4)
+                .onChanged { drag in
+                    if origin == nil && !scrolling {
+                        if abs(drag.translation.width) > abs(drag.translation.height) { origin = value } else { scrolling = true }
+                    }
+                    guard let origin else { return }
+                    set(origin + Double(drag.translation.width) * min(span / Double(geo.size.width), step / 4))
+                }
+                .onEnded { _ in origin = nil; scrolling = false })
+        }
+        .frame(height: 36)
+        .accessibilityRepresentation { Slider(value: $value, in: range, step: step) }
+    }
+
+    private func set(_ raw: Double) {
+        let snapped = range.lowerBound + ((raw - range.lowerBound) / step).rounded() * step
+        let next = min(max(snapped, range.lowerBound), range.upperBound)
+        if next != value { value = next }
+    }
+}
+
 /// A text field on a tile.
 public struct SkinFieldStyle: TextFieldStyle {
     public init() {}
