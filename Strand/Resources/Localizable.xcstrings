@@ -26983,6 +26983,40 @@
         }
       }
     },
+    "Collapsed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingeklappt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraído"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compresso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已折叠"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已收合"
+          }
+        }
+      }
+    },
     "Collect a few logged intervention days before reading the effect. Baseline and imported metrics stay in place.": {
       "localizations": {
         "de": {
@@ -37228,6 +37262,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "展開以查看完整解讀"
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeklappt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandido"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espanso"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已展开"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已展開"
           }
         }
       }
@@ -73238,36 +73306,36 @@
         }
       }
     },
-    "Recovery, Test Centre, experimental probes, and backup.": {
+    "Recovery, Test Centre, experimental probes, and backup. Tucked away to keep the everyday screen tidy.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erholung, Testzentrum, experimentelle Sonden und Sicherung."
+            "value": "Erholung, Testzentrum, experimentelle Sonden und Sicherung. Verstaut, damit der Alltags-Bildschirm aufgeräumt bleibt."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recuperación, Test Centre, pruebas experimentales y respaldo."
+            "value": "Recuperación, Test Centre, pruebas experimentales y respaldo. Guardado aparte para mantener ordenada la pantalla de uso diario."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recupero, Centro test, sonde sperimentali e backup."
+            "value": "Recupero, Centro test, sonde sperimentali e backup. Messi da parte per mantenere ordinata la schermata di tutti i giorni."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "恢复、测试中心、实验性探测和备份。"
+            "value": "恢复、测试中心、实验性探测和备份。收纳于此，让日常界面保持整洁。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "恢復、測試中心、實驗性探測和備份。"
+            "value": "恢復、測試中心、實驗性探測和備份。收納於此，讓日常畫面保持整潔。"
           }
         }
       }
@@ -80877,6 +80945,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "顯示 Apple 健康權限面板"
+          }
+        }
+      }
+    },
+    "Shows the advanced settings sections": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt die erweiterten Einstellungsbereiche"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra las secciones de ajustes avanzados"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra le sezioni delle impostazioni avanzate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示高级设置的各部分"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示進階設定的各部分"
           }
         }
       }
