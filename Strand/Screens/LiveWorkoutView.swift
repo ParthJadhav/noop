@@ -34,43 +34,26 @@ struct LiveWorkoutView: View {
     /// the moment it leaves, which is exactly the bounded usage Apple asks for. iOS-only (no-op on Mac).
     @AppStorage("workoutKeepScreenOn") private var keepScreenOn = false
 
-    /// Strength sports get a second tab: the set log (WHOOP's Live Workout / Log split).
-    @State private var showLog = false
-    @State private var confirmFinish = false
-    private var isStrength: Bool { WorkoutCatalog.isStrength(model.activeWorkout?.sport ?? "") }
-
     private var zoneSet: HRZoneSet { HRZones.zones(maxHR: Double(model.profile.hrMax)) }
     private var zone: Int { model.bpm.map { zoneSet.zoneNumber(forBPM: Double($0)) } ?? 0 }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
-                header
-                if isStrength {
-                    Picker("View", selection: $showLog) {
-                        Text("Live Workout").tag(false)
-                        Text("Log").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                let cards: [AnyView] = [
+                    AnyView(header),
+                    AnyView(heroHeartRate),
+                    AnyView(effortGauge),
+                    AnyView(zoneRail),
+                    AnyView(statsGrid),
+                ]
+                ForEach(Array(cards.enumerated()), id: \.offset) { index, card in
+                    card.staggeredAppear(index: index)
                 }
-                if isStrength && showLog {
-                    StrengthLogView()
-                } else {
-                    let cards: [AnyView] = [
-                        AnyView(heroHeartRate),
-                        AnyView(effortGauge),
-                        AnyView(zoneRail),
-                        AnyView(statsGrid),
-                    ]
-                    ForEach(Array(cards.enumerated()), id: \.offset) { index, card in
-                        card.staggeredAppear(index: index + 1)
-                    }
-                    // Live-observing leaf: renders the sensor row (and its entrance stagger) only when a
-                    // standard fitness sensor is feeding metrics, refreshing on its own packets without
-                    // re-rendering the HR hero / effort gauge above (scroll-stutter isolation).
-                    SensorRowIfPresent()
-                }
+                // Live-observing leaf: renders the sensor row (and its entrance stagger) only when a
+                // standard fitness sensor is feeding metrics, refreshing on its own packets without
+                // re-rendering the HR hero / effort gauge above (scroll-stutter isolation).
+                SensorRowIfPresent()
                 Spacer(minLength: NoopMetrics.space3)
                 endButton
             }
@@ -112,8 +95,7 @@ struct LiveWorkoutView: View {
                 Text("RECORDING WORKOUT")
                     .font(StrandFont.overline).tracking(StrandFont.overlineTracking)
                     .foregroundStyle(StrandPalette.metricRose)
-                // The sport label is stored data, never localised.
-                Text(verbatim: model.activeWorkout?.sport ?? "Workout")
+                Text("Workout")
                     .font(StrandFont.title1).foregroundStyle(StrandPalette.textPrimary)
             }
             Spacer()
@@ -238,15 +220,9 @@ struct LiveWorkoutView: View {
     }
 
     private var endButton: some View {
-        // Finish asks first: save, discard, or carry on.
-        NoopButton("Finish", systemImage: "stop.fill", kind: .destructive, fullWidth: true) {
-            confirmFinish = true
-        }
-        .confirmationDialog("Do you want to save or discard this workout?",
-                            isPresented: $confirmFinish, titleVisibility: .visible) {
-            Button("Save") { model.endWorkout(); onClose() }
-            Button("Discard", role: .destructive) { model.discardWorkout(); onClose() }
-            Button("Resume", role: .cancel) {}
+        NoopButton("End workout", systemImage: "stop.fill", kind: .destructive, fullWidth: true) {
+            model.endWorkout()
+            onClose()
         }
     }
 
@@ -320,264 +296,5 @@ private struct SensorRowIfPresent: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-}
-
-// MARK: - Strength Trainer log
-
-/// The Log tab for a strength workout: pick an exercise, set weight and reps, Log Set, rest, repeat.
-/// Sets live on `AppModel.activeWorkout`, so they survive an app kill and save with the workout.
-private struct StrengthLogView: View {
-    @EnvironmentObject private var model: AppModel
-    @AppStorage(UnitPrefs.systemKey) private var unitRaw = UnitSystem.metric.rawValue
-    @AppStorage("strength.restSeconds") private var restSeconds = 90
-
-    @State private var exercise = ""
-    @State private var reps = 8
-    @State private var weight = 20.0
-    @State private var restEnds: Date?
-    @State private var showPicker = false
-
-    private var unit: String { UnitFormatter.massUnit(UnitSystem(rawValue: unitRaw) ?? .metric) }
-    private var weightStep: Double { unit == "lb" ? 5 : 2.5 }
-    private var sets: [StrengthSet] { model.activeWorkout?.sets ?? [] }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
-            if let restEnds { restCard(until: restEnds) }
-            entryCard
-            logList
-        }
-        .sheet(isPresented: $showPicker) {
-            ExercisePickerSheet { name in
-                exercise = name
-                // Start from what was last logged for this exercise.
-                if let last = sets.last(where: { $0.exercise == name }) {
-                    reps = last.reps; weight = last.weight
-                }
-            }
-        }
-        // Rest over: one buzz on the wrist, so the phone can stay face down.
-        .task(id: restEnds) {
-            guard let end = restEnds else { return }
-            try? await Task.sleep(nanoseconds: UInt64(max(0, end.timeIntervalSinceNow) * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            model.buzz(loops: 1)
-            restEnds = nil
-        }
-    }
-
-    // MARK: Set entry
-
-    private var entryCard: some View {
-        NoopCard(padding: NoopMetrics.cardInnerPadding, tint: StrandPalette.effortColor) {
-            VStack(alignment: .leading, spacing: NoopMetrics.rowSpacing) {
-                Button { showPicker = true } label: {
-                    HStack {
-                        Text(verbatim: exercise.isEmpty ? String(localized: "Add exercise") : exercise)
-                            .font(StrandFont.title2).foregroundStyle(StrandPalette.textPrimary)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(StrandPalette.textSecondary)
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                if let last = sets.last(where: { $0.exercise == exercise }) {
-                    Text("Last logged: \(last.label(unit: unit))")
-                        .font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
-                }
-                HStack(spacing: NoopMetrics.gap) {
-                    stepper(String(localized: "WEIGHT (\(unit))"),
-                            value: weight.formatted(.number.precision(.fractionLength(0...1))),
-                            minus: { weight = max(0, weight - weightStep) },
-                            plus: { weight += weightStep })
-                    stepper(String(localized: "REPS"), value: "\(reps)",
-                            minus: { reps = max(1, reps - 1) },
-                            plus: { reps += 1 })
-                }
-                NoopButton("Log Set", systemImage: "checkmark", kind: .primary, fullWidth: true) {
-                    model.logSet(StrengthSet(exercise: exercise, reps: reps, weight: weight))
-                    restEnds = Date().addingTimeInterval(Double(restSeconds))
-                }
-                .disabled(exercise.isEmpty)
-                .opacity(exercise.isEmpty ? 0.45 : 1)
-            }
-        }
-    }
-
-    private func stepper(_ title: String, value: String,
-                         minus: @escaping () -> Void, plus: @escaping () -> Void) -> some View {
-        VStack(spacing: 6) {
-            Text(title)
-                .font(StrandFont.overline).tracking(StrandFont.overlineTracking)
-                .foregroundStyle(StrandPalette.textSecondary)
-            HStack(spacing: 0) {
-                stepButton("minus", action: minus)
-                Text(value)
-                    .font(StrandFont.number(26)).monospacedDigit()
-                    .foregroundStyle(StrandPalette.textPrimary)
-                    .frame(maxWidth: .infinity)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                stepButton("plus", action: plus)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .contain)
-    }
-
-    private func stepButton(_ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(StrandPalette.textPrimary)
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(StrandPalette.surfaceInset))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(icon == "plus" ? "Increase" : "Decrease")
-    }
-
-    // MARK: Rest timer
-
-    private func restCard(until end: Date) -> some View {
-        NoopCard(padding: NoopMetrics.cardInnerPadding, tint: StrandPalette.metricCyan) {
-            HStack(spacing: NoopMetrics.space4) {
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    let left = max(0, end.timeIntervalSinceNow)
-                    ZStack {
-                        Circle().stroke(StrandPalette.hairline, lineWidth: 6)
-                        Circle()
-                            .trim(from: 0, to: min(1, left / Double(max(restSeconds, 1))))
-                            .stroke(StrandPalette.metricCyan, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                        Text(String(format: "%d:%02d", Int(left.rounded(.up)) / 60, Int(left.rounded(.up)) % 60))
-                            .font(StrandFont.number(20)).monospacedDigit()
-                            .foregroundStyle(StrandPalette.textPrimary)
-                    }
-                    .frame(width: 76, height: 76)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("REST")
-                        .font(StrandFont.overline).tracking(StrandFont.overlineTracking)
-                        .foregroundStyle(StrandPalette.metricCyan)
-                    HStack(spacing: NoopMetrics.space2) {
-                        NoopButton("−15s", kind: .secondary) { adjustRest(-15, end: end) }
-                        NoopButton("+15s", kind: .secondary) { adjustRest(15, end: end) }
-                    }
-                    NoopButton("Skip Rest", kind: .tertiary) { restEnds = nil }
-                }
-                Spacer(minLength: 0)
-            }
-        }
-    }
-
-    /// ±15 s moves this rest and becomes the default for the next one.
-    private func adjustRest(_ delta: Int, end: Date) {
-        restSeconds = min(600, max(15, restSeconds + delta))
-        restEnds = end.addingTimeInterval(Double(delta))
-    }
-
-    // MARK: Logged sets
-
-    @ViewBuilder private var logList: some View {
-        if sets.isEmpty {
-            Text("Workout log is empty.")
-                .font(StrandFont.subhead).foregroundStyle(StrandPalette.textTertiary)
-                .frame(maxWidth: .infinity, alignment: .center)
-        } else {
-            // Group by exercise in first-logged order, keeping each set's index for delete.
-            let indexed = Array(sets.enumerated())
-            let names = indexed.reduce(into: [String]()) { if !$0.contains($1.element.exercise) { $0.append($1.element.exercise) } }
-            ForEach(names, id: \.self) { name in
-                NoopCard(padding: 14) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(verbatim: name)
-                            .font(StrandFont.subhead).foregroundStyle(StrandPalette.textPrimary)
-                        let rows = indexed.filter { $0.element.exercise == name }
-                        ForEach(Array(rows.enumerated()), id: \.offset) { n, row in
-                            HStack {
-                                Text("Set \(n + 1)")
-                                    .font(StrandFont.footnote).foregroundStyle(StrandPalette.textSecondary)
-                                Spacer()
-                                Text(verbatim: row.element.label(unit: unit))
-                                    .font(StrandFont.captionNumber).foregroundStyle(StrandPalette.textPrimary)
-                                Button { model.removeSet(at: row.offset) } label: {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(StrandPalette.textTertiary)
-                                        .frame(width: 28, height: 28)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Delete set")
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-    }
-}
-
-/// Pick or type an exercise for the strength log. The list is a suggestion set, not a whitelist.
-private struct ExercisePickerSheet: View {
-    let onPick: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-
-    private static let common = [
-        "Back Squat", "Front Squat", "Deadlift", "Romanian Deadlift", "Bench Press", "Incline Bench Press",
-        "Overhead Press", "Barbell Row", "Dumbbell Row", "Pull-Up", "Chin-Up", "Lat Pulldown", "Push-Up",
-        "Dip", "Bicep Curl", "Tricep Extension", "Lateral Raise", "Face Pull", "Leg Press", "Lunge",
-        "Leg Curl", "Leg Extension", "Hip Thrust", "Calf Raise", "Plank", "Kettlebell Swing",
-    ]
-    private var typed: String { query.trimmingCharacters(in: .whitespaces) }
-    private var matches: [String] {
-        typed.isEmpty ? Self.common : Self.common.filter { $0.range(of: typed, options: .caseInsensitive) != nil }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: NoopMetrics.space4) {
-            Text("Add Exercises")
-                .font(StrandFont.title2).foregroundStyle(StrandPalette.textPrimary)
-            TextField("Search for an exercise…", text: $query)
-                .textFieldStyle(.plain)
-                .font(StrandFont.body).foregroundStyle(StrandPalette.textPrimary)
-                .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(StrandPalette.surfaceInset, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !typed.isEmpty && !Self.common.contains(where: { $0.caseInsensitiveCompare(typed) == .orderedSame }) {
-                        row(typed, caption: String(localized: "Custom"))
-                    }
-                    ForEach(matches, id: \.self) { row($0, caption: nil) }
-                }
-            }
-        }
-        .padding(NoopMetrics.space6)
-        #if os(macOS)
-        .frame(width: 420, height: 480)
-        #else
-        .frame(maxWidth: .infinity)
-        .noopSheetPresentation(largeFirst: false)
-        #endif
-        .background(StrandPalette.surfaceOverlay)
-    }
-
-    private func row(_ name: String, caption: String?) -> some View {
-        Button { onPick(name); dismiss() } label: {
-            HStack {
-                Text(verbatim: name).font(StrandFont.body).foregroundStyle(StrandPalette.textPrimary)
-                if let caption {
-                    Text(verbatim: "· \(caption)").font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
-                }
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-            .padding(.vertical, 10)
-        }
-        .buttonStyle(.plain)
     }
 }

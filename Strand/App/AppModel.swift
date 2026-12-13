@@ -113,8 +113,6 @@ final class AppModel: ObservableObject {
         var liveStrain: Double = 0
         var avgHr: Int = 0
         var peakHr: Int = 0
-        /// Strength Trainer log: sets the user logged by hand during the session.
-        var sets: [StrengthSet] = []
     }
     /// Illness/strain early-warning (recent RHR up + HRV down + skin-temp up vs baseline). nil = clear.
     @Published var healthAlert: String?
@@ -602,8 +600,7 @@ final class AppModel: ObservableObject {
                 samples: w.samples,
                 avgHr: w.avgHr,
                 peakHr: w.peakHr,
-                liveStrain: w.liveStrain,
-                sets: w.sets.isEmpty ? nil : w.sets))
+                liveStrain: w.liveStrain))
     }
 
     /// If a manual workout was in flight when iOS killed the app, rebuild `activeWorkout` from the durable
@@ -618,31 +615,7 @@ final class AppModel: ObservableObject {
         w.avgHr = snap.avgHr
         w.peakHr = snap.peakHr
         w.liveStrain = snap.liveStrain
-        w.sets = snap.sets ?? []
         activeWorkout = w
-    }
-
-    /// Strength Trainer: log one set on the active workout (and keep it across an app kill).
-    func logSet(_ set: StrengthSet) {
-        guard activeWorkout != nil else { return }
-        activeWorkout?.sets.append(set)
-        persistActiveWorkout()
-    }
-
-    func removeSet(at index: Int) {
-        guard let w = activeWorkout, w.sets.indices.contains(index) else { return }
-        activeWorkout?.sets.remove(at: index)
-        persistActiveWorkout()
-    }
-
-    /// Throw the active workout away without saving (the Finish prompt's Discard).
-    func discardWorkout() {
-        guard activeWorkout != nil else { return }
-        activeWorkout = nil
-        if activeWorkoutIsGps { gpsRecorder.stop() }
-        activeWorkoutIsGps = false
-        ActiveWorkoutPersistence.clear()
-        lastWorkout = nil
     }
 
     /// Finish the active workout: finalize the GPS route (#524), score the captured HR window, and save it
@@ -668,7 +641,7 @@ final class AppModel: ObservableObject {
         let samples = w.samples
         // Save when there's an HR window OR a real GPS route , a GPS-only walk (HR not streaming) is
         // still a workout (parity with Android's `samples.size < 2 && track.size < 2` discard gate).
-        guard samples.count >= 2 || route != nil || !w.sets.isEmpty else {
+        guard samples.count >= 2 || route != nil else {
             // Workouts & GPS test mode: record WHY a session vanished (too short / no route), tagged `.workouts`.
             emitWorkoutsTrace(WorkoutsTrace.sessionLine(
                 event: "discarded", sportKey: WorkoutSource.traceSportKey(w.sport),
@@ -697,9 +670,7 @@ final class AppModel: ObservableObject {
             // GPS distance rides the shared row so the Workouts list / detail show it like any other
             // distance workout; the polyline itself is persisted alongside in RouteStore (the shared
             // WorkoutRow has no route column on Apple). Only a real route sets distance , honest ",".
-            distanceM: route?.distanceM, zonesJSON: nil,
-            notes: StrengthSet.notes(w.sets, unit: UnitFormatter.massUnit(
-                UnitSystem(rawValue: UserDefaults.standard.string(forKey: UnitPrefs.systemKey) ?? "") ?? .metric)))
+            distanceM: route?.distanceM, zonesJSON: nil, notes: nil)
         // Persist the route polyline under the row's natural key so WorkoutDetailView can draw it. On
         // device only; mirrors the moments / sleepMarks UserDefaults persistence. (#524)
         if let route { RouteStore.store(route, startTs: startTs, sport: w.sport) }
