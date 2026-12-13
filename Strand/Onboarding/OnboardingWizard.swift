@@ -44,6 +44,8 @@ public struct OnboardingWizard: View {
     }
 
     @State private var step: Step = .welcome
+    /// The way the last move went, so Back slides the opposite way to Continue.
+    @State private var goingBack = false
     @State private var glow = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -97,7 +99,9 @@ public struct OnboardingWizard: View {
     }
 
     private func handleBond() {
-        if step == .scan { withAnimation(StrandMotion.hero) { step = .bonded } }
+        guard step == .scan else { return }
+        goingBack = false
+        withAnimation(StrandMotion.hero) { step = .bonded }
     }
 
     // MARK: Backgrounds
@@ -214,18 +218,20 @@ public struct OnboardingWizard: View {
 
     private func advance() {
         guard let next = Step(rawValue: step.rawValue + 1) else { onFinished(); return }
+        goingBack = false
         withAnimation(StrandMotion.gentle) { step = next }
     }
 
     private func back() {
         guard let prev = Step(rawValue: step.rawValue - 1) else { return }
+        goingBack = true
         withAnimation(StrandMotion.gentle) { step = prev }
     }
 
     private var stepTransition: AnyTransition {
         .asymmetric(
-            insertion: .move(edge: .trailing).combined(with: .opacity),
-            removal: .move(edge: .leading).combined(with: .opacity)
+            insertion: .move(edge: goingBack ? .leading : .trailing).combined(with: .opacity),
+            removal: .move(edge: goingBack ? .trailing : .leading).combined(with: .opacity)
         )
     }
 }
@@ -276,7 +282,8 @@ private struct WelcomeStep: View {
 
 private struct WhatItDoesStep: View {
     private struct Slide: Identifiable {
-        let id = UUID()
+        // Stable: a fresh UUID per redraw made every card a new view, replaying the fade-in.
+        var id: String { title }
         let icon: String
         let tint: Color
         let title: String
