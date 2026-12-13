@@ -133,20 +133,17 @@ fun SmartAlarmScreen(vm: AppViewModel) {
                 }
 
                 RowDividerLocal()
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Window length", style = NoopType.body, color = Palette.textPrimary)
-                        Text(
-                            "The guaranteed alarm fires this long after your earliest time.",
-                            style = NoopType.footnote, color = Palette.textTertiary,
-                        )
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    WindowStepper(
-                        windowMinutes = windowMinutes,
-                        onChange = { vm.setPhoneAlarmWindowMinutes(it) },
-                    )
-                }
+                // 5 to 60 minutes in 5-minute steps.
+                SliderField(
+                    label = "Window length",
+                    valueText = "$windowMinutes min",
+                    spokenValue = "$windowMinutes minutes",
+                    value = windowMinutes,
+                    range = 5..60,
+                    step = 5,
+                    help = "The guaranteed alarm fires this long after your earliest time.",
+                    onValueChange = { vm.setPhoneAlarmWindowMinutes(it) },
+                )
             }
 
             // #536: companion strap-buzz, always visible so it's discoverable. Arms the strap's own firmware
@@ -378,20 +375,6 @@ private fun ExplanationCard() {
                 style = NoopType.footnote, color = Palette.textTertiary,
             )
         }
-    }
-}
-
-// MARK: - Window stepper (5–60 min in 5-min steps)
-
-@Composable
-private fun WindowStepper(windowMinutes: Int, onChange: (Int) -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        StepperButton(symbol = "−", onClick = { onChange((windowMinutes - 5).coerceAtLeast(5)) }, label = "Shorten window")
-        Text("$windowMinutes min", style = NoopType.bodyNumber, color = Palette.textPrimary)
-        StepperButton(symbol = "+", onClick = { onChange((windowMinutes + 5).coerceAtMost(60)) }, label = "Lengthen window")
     }
 }
 

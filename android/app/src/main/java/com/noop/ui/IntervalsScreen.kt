@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -103,7 +101,7 @@ fun IntervalsScreen(vm: AppViewModel) {
     }
 
     // Editing config while paused snaps the run state back to a clean start, matching
-    // the macOS onChange handlers. While running, config is locked (steppers disabled).
+    // the macOS onChange handlers. While running, config is locked (sliders disabled).
     LaunchedEffect(workSeconds, restSeconds, rounds) {
         if (currentRound > rounds) currentRound = rounds
         if (!running) resetToStart()
@@ -380,22 +378,25 @@ fun IntervalsScreen(vm: AppViewModel) {
         NoopCard {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Overline("Configure")
-                ConfigStepper(
-                    title = "Work", unit = "sec", value = workSeconds,
-                    range = 5..600, step = 5, tint = Palette.effortColor, enabled = !running,
-                    onChange = { workSeconds = it },
+                SliderField(
+                    label = "Work", valueText = "$workSeconds sec", spokenValue = "$workSeconds seconds",
+                    value = workSeconds, range = 5..600, step = 5,
+                    tint = Palette.effortColor, enabled = !running,
+                    onValueChange = { workSeconds = it },
                 )
                 Divider()
-                ConfigStepper(
-                    title = "Rest", unit = "sec", value = restSeconds,
-                    range = 5..600, step = 5, tint = Palette.restColor, enabled = !running,
-                    onChange = { restSeconds = it },
+                SliderField(
+                    label = "Rest", valueText = "$restSeconds sec", spokenValue = "$restSeconds seconds",
+                    value = restSeconds, range = 5..600, step = 5,
+                    tint = Palette.restColor, enabled = !running,
+                    onValueChange = { restSeconds = it },
                 )
                 Divider()
-                ConfigStepper(
-                    title = "Rounds", unit = null, value = rounds,
-                    range = 1..30, step = 1, tint = Palette.textPrimary, enabled = !running,
-                    onChange = { rounds = it },
+                SliderField(
+                    label = "Rounds", valueText = rounds.toString(),
+                    value = rounds, range = 1..30,
+                    tint = Palette.textPrimary, enabled = !running,
+                    onValueChange = { rounds = it },
                 )
                 if (running) {
                     Text(
@@ -461,96 +462,6 @@ private fun OverviewStat(
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(label.uppercase(), style = NoopType.footnote, color = Palette.textTertiary)
         Text(value, style = NoopType.number(18f), color = color, maxLines = 1)
-    }
-}
-
-// MARK: - Config stepper (mirrors IntervalTimerView.configStepper)
-//
-// A titled row with the current value and -/+ steppers, clamped to `range`. Disabled
-// (dimmed, non-interactive) while a session is running.
-
-@Composable
-private fun ConfigStepper(
-    title: String,
-    unit: String?,
-    value: Int,
-    range: IntRange,
-    step: Int,
-    tint: Color,
-    enabled: Boolean,
-    onChange: (Int) -> Unit,
-) {
-    val dim = if (enabled) 1f else Palette.disabledOpacity
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = NoopType.headline, color = Palette.textPrimary.copy(alpha = dim))
-            Text(
-                "${range.first} - ${range.last}${unit?.let { " $it" } ?: ""} · step $step",
-                style = NoopType.footnote,
-                color = Palette.textTertiary.copy(alpha = dim),
-            )
-        }
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                value.toString(),
-                style = NoopType.number(24f),
-                color = tint.copy(alpha = dim),
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(44.dp),
-            )
-            if (unit != null) {
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    unit,
-                    style = NoopType.caption,
-                    color = Palette.textTertiary.copy(alpha = dim),
-                )
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        StepperButton(
-            icon = Icons.Filled.Remove,
-            description = "Decrease $title",
-            enabled = enabled && value > range.first,
-            tint = tint,
-        ) { onChange((value - step).coerceIn(range.first, range.last)) }
-        Spacer(Modifier.width(8.dp))
-        StepperButton(
-            icon = Icons.Filled.Add,
-            description = "Increase $title",
-            enabled = enabled && value < range.last,
-            tint = tint,
-        ) { onChange((value + step).coerceIn(range.first, range.last)) }
-    }
-}
-
-@Composable
-private fun StepperButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
-    enabled: Boolean,
-    tint: Color,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(10.dp)
-    val content = if (enabled) tint else Palette.textTertiary.copy(alpha = Palette.disabledOpacity)
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        shape = shape,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-        colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = content,
-            disabledContentColor = Palette.textTertiary.copy(alpha = Palette.disabledOpacity),
-        ),
-        modifier = Modifier
-            .size(40.dp)
-            .semantics { contentDescription = description },
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
     }
 }
 
