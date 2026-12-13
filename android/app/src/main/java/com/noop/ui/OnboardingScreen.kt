@@ -348,7 +348,12 @@ private fun WelcomeStep() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            BrandMark(size = 120.dp)
+            Box(
+                modifier = Modifier.size(120.dp).frostedCardSurface(cornerRadius = 60.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BrandMark(size = 66.dp)
+            }
             Spacer(Modifier.height(18.dp))
             Text(
                 "all your data, none of the cloud",
