@@ -1332,9 +1332,7 @@ fun LazyScreenScaffold(
 
 // MARK: - Stepper field (Compose has no Stepper — tabular value + round −/+ buttons)
 //
-// The canonical profile editor used by both Settings and onboarding. Reuse this
-// rather than forking sliders or bespoke button sizes, so every numeric profile
-// field reads and behaves identically across the app.
+// The canonical profile editor in Settings. Onboarding uses sliders for the same fields.
 
 @Composable
 fun StepperField(

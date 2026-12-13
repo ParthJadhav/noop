@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UserNotifications
 import StrandDesign
 import WhoopStore
 
@@ -44,6 +45,10 @@ public struct OnboardingWizard: View {
     }
 
     @State private var step: Step = .welcome
+    /// The way the last move went, so Back slides the opposite way to Continue.
+    @State private var goingBack = false
+    /// Kept by BondWatcher. The bonded celebration is skipped, both ways, while this is false.
+    @State private var bonded = false
     @State private var glow = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -91,13 +96,20 @@ public struct OnboardingWizard: View {
         .background(StrandPalette.surfaceBase.ignoresSafeArea())
         // Reduce Motion: leave the ambient bloom at its resting frame (no breathing).
         .onAppear { if !reduceMotion { glow = true } }
+        #if os(iOS)
+        .contentShape(Rectangle())
+        .simultaneousGesture(swipeBack)
+        #endif
         // Isolated live observation — a hidden watcher slides Scan → celebration on bond
         // without subscribing the whole wizard to per-tick updates.
-        .background(BondWatcher(onBonded: handleBond))
+        .background(BondWatcher(onChange: handleBond))
     }
 
-    private func handleBond() {
-        if step == .scan { withAnimation(StrandMotion.hero) { step = .bonded } }
+    private func handleBond(_ isBonded: Bool) {
+        bonded = isBonded
+        guard isBonded, step == .scan else { return }
+        goingBack = false
+        withAnimation(StrandMotion.hero) { step = .bonded }
     }
 
     // MARK: Backgrounds
@@ -205,39 +217,66 @@ public struct OnboardingWizard: View {
     private func primaryAction() {
         if step.isLast {
             onFinished()
-        } else {
-            advance()
+            return
         }
+        #if os(iOS)
+        // Ask on the way out of the step that explains it, and move on once it's answered, whatever the answer.
+        if step == .notifications {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in
+                DispatchQueue.main.async { if step == .notifications { advance() } }
+            }
+            return
+        }
+        #endif
+        advance()
     }
 
     // MARK: Navigation
 
     private func advance() {
-        guard let next = Step(rawValue: step.rawValue + 1) else { onFinished(); return }
+        guard var next = Step(rawValue: step.rawValue + 1) else { onFinished(); return }
+        if next == .bonded, !bonded { next = .profile }
+        goingBack = false
         withAnimation(StrandMotion.gentle) { step = next }
     }
 
     private func back() {
-        guard let prev = Step(rawValue: step.rawValue - 1) else { return }
+        guard var prev = Step(rawValue: step.rawValue - 1) else { return }
+        if prev == .bonded, !bonded { prev = .scan }
+        goingBack = true
         withAnimation(StrandMotion.gentle) { step = prev }
     }
 
+    #if os(iOS)
+    /// The system back swipe: from the left edge, mostly sideways. Starting at the edge keeps it clear
+    /// of the pickers and scrolling inside a step.
+    private var swipeBack: some Gesture {
+        DragGesture(minimumDistance: 20, coordinateSpace: .global)
+            .onEnded { drag in
+                let moved = drag.translation
+                if drag.startLocation.x < 30, moved.width > 60, moved.width > 2 * abs(moved.height) { back() }
+            }
+    }
+    #endif
+
     private var stepTransition: AnyTransition {
         .asymmetric(
-            insertion: .move(edge: .trailing).combined(with: .opacity),
-            removal: .move(edge: .leading).combined(with: .opacity)
+            insertion: .move(edge: goingBack ? .leading : .trailing).combined(with: .opacity),
+            removal: .move(edge: goingBack ? .trailing : .leading).combined(with: .opacity)
         )
     }
 }
 
 /// Hidden, isolated observer — re-renders on live updates (it's just Color.clear, so no
-/// visible cost) and fires `onBonded` when the strap bonds, keeping the main wizard body
+/// visible cost) and reports when the strap bonds or drops, keeping the main wizard body
 /// out of the per-tick re-render path that caused flicker.
 private struct BondWatcher: View {
     @EnvironmentObject private var live: LiveState
-    let onBonded: () -> Void
+    let onChange: (Bool) -> Void
     var body: some View {
-        Color.clear.onChangeCompat(of: live.bonded) { newValue in if newValue { onBonded() } }
+        Color.clear
+            .onAppear { onChange(live.bonded) }
+            .onChangeCompat(of: live.bonded) { onChange($0) }
     }
 }
 
@@ -276,7 +315,8 @@ private struct WelcomeStep: View {
 
 private struct WhatItDoesStep: View {
     private struct Slide: Identifiable {
-        let id = UUID()
+        // Stable: a fresh UUID per redraw made every card a new view, replaying the fade-in.
+        var id: String { title }
         let icon: String
         let tint: Color
         let title: String
@@ -464,6 +504,7 @@ private struct BluetoothStep: View {
 // MARK: - Step 4 · Wear & wake
 
 private struct WearStep: View {
+    @EnvironmentObject private var model: AppModel
     var body: some View {
         StepShell(title: String(localized: "Put your strap on"),
                   subtitle: String(localized: "And make sure it's charged.")) {
@@ -473,9 +514,9 @@ private struct WearStep: View {
                         .fill(StrandPalette.accent.opacity(0.16))
                         .frame(width: 130, height: 130)
                         .blur(radius: 24)
-                    Image(systemName: "applewatch.side.right")
-                        .font(.system(size: 58, weight: .regular))
+                    StrapGlyph()
                         .foregroundStyle(StrandPalette.textPrimary)
+                        .frame(height: 84)
                 }
                 .frame(height: 140)
 
@@ -487,6 +528,29 @@ private struct WearStep: View {
                 .frame(maxWidth: 440)
             }
         }
+        // The step before explained why, so this is the moment for the system's Bluetooth prompt.
+        .onAppear { model.ble.startBluetooth() }
+    }
+}
+
+/// A screenless strap: a wide band, its sensor pod and the clasp.
+private struct StrapGlyph: View {
+    var body: some View {
+        Canvas { context, size in
+            let h = size.height, w = size.width
+            let band = CGRect(x: w / 2 - h * 0.23, y: 0, width: h * 0.46, height: h)
+            let pod = CGRect(x: w / 2 - h * 0.26, y: h * 0.33, width: h * 0.52, height: h * 0.34)
+            let clasp = CGRect(x: w / 2 - h * 0.15, y: h * 0.57, width: h * 0.3, height: h * 0.03)
+            var strap = context
+            strap.clip(to: Path(pod), options: .inverse)
+            strap.opacity = 0.45
+            strap.fill(Path(roundedRect: band, cornerRadius: h * 0.09), with: .foreground)
+            var podShape = Path(roundedRect: pod, cornerRadius: h * 0.07)
+            podShape.addRoundedRect(in: clasp, cornerSize: CGSize(width: h * 0.015, height: h * 0.015))
+            context.fill(podShape, with: .foreground, style: FillStyle(eoFill: true))
+        }
+        .aspectRatio(0.6, contentMode: .fit)
+        .accessibilityHidden(true)
     }
 }
 
@@ -696,8 +760,8 @@ private struct BondedStep: View {
 private struct ProfileStep: View {
     @EnvironmentObject private var profile: ProfileStore
 
-    // Imperial/Metric display preference (D#103). The stored profile is always SI; the steppers keep
-    // operating in SI (0.5 kg / 1 cm) and only the DISPLAYED value re-labels to lb / ft-in.
+    // Imperial/Metric display preference (D#103). The stored profile is always SI; the sliders keep
+    // writing SI and only the DISPLAYED value re-labels to lb / ft-in.
     @AppStorage(UnitPrefs.systemKey) private var unitSystemRaw = UnitSystem.metric.rawValue
     private var unitSystem: UnitSystem { UnitSystem(rawValue: unitSystemRaw) ?? .metric }
 
@@ -712,9 +776,9 @@ private struct ProfileStep: View {
             VStack(spacing: 16) {
                 StrandCard {
                     VStack(spacing: 18) {
-                        Stepper(value: $profile.age, in: 13...100) {
-                            FieldRow(label: String(localized: "Age"), value: String(localized: "\(profile.age) yrs"))
-                        }
+                        ProfileSlider(label: String(localized: "Age"), text: String(localized: "\(profile.age) yrs"),
+                                      value: Binding(get: { Double(profile.age) }, set: { profile.age = Int($0) }),
+                                      range: 13...100, step: 1)
 
                         Divider().overlay(StrandPalette.hairline)
 
@@ -748,20 +812,18 @@ private struct ProfileStep: View {
 
                         Divider().overlay(StrandPalette.hairline)
 
-                        // Steppers, not sliders — matches the Age row above and the macOS Settings
-                        // profile editor (same ranges/steps), so every numeric profile field is
-                        // consistent across onboarding and Settings on both platforms.
-                        Stepper(value: $profile.weightKg, in: 30...250, step: 0.5) {
-                            FieldRow(label: String(localized: "Weight"),
-                                     value: UnitFormatter.massFromKilograms(profile.weightKg, system: unitSystem))
-                        }
+                        // Whole pounds and inches in imperial, so the value shown never lands between marks.
+                        ProfileSlider(label: String(localized: "Weight"),
+                                      text: UnitFormatter.massFromKilograms(profile.weightKg, system: unitSystem),
+                                      value: $profile.weightKg, range: 30...250,
+                                      step: unitSystem == .imperial ? 0.45359237 : 0.5)
 
                         Divider().overlay(StrandPalette.hairline)
 
-                        Stepper(value: $profile.heightCm, in: 120...230, step: 1) {
-                            FieldRow(label: String(localized: "Height"),
-                                     value: UnitFormatter.heightFromCentimeters(profile.heightCm, system: unitSystem))
-                        }
+                        ProfileSlider(label: String(localized: "Height"),
+                                      text: UnitFormatter.heightFromCentimeters(profile.heightCm, system: unitSystem),
+                                      value: $profile.heightCm, range: 120...230,
+                                      step: unitSystem == .imperial ? 2.54 : 1)
                     }
                 }
 
@@ -946,6 +1008,7 @@ private struct NotificationsStep: View {
                 VStack(spacing: 12) {
                     Checkline(text: String(localized: "Strain nudges and your smart alarm tap your wrist the moment they fire."))
                     Checkline(text: String(localized: "It all stays on your strap and \(Platform.deviceNounPhrase): no account, no cloud."))
+                    Checkline(text: String(localized: "When the system prompt appears, choose Allow so alarm and battery alerts reach you too."))
                 }
                 .frame(maxWidth: 460)
                 #else
@@ -1109,10 +1172,14 @@ private struct RadarSweep: View {
                         .rotationEffect(.degrees(angle))
                 }
 
-                // Center node — accent while searching, mint when bonded.
+                // The strap being looked for, accent while searching, mint when bonded.
                 Circle()
-                    .fill(bonded ? StrandPalette.recovery100 : StrandPalette.accent)
-                    .frame(width: 14, height: 14)
+                    .fill(StrandPalette.surfaceRaised)
+                    .overlay(Circle().stroke(StrandPalette.hairline, lineWidth: 1))
+                    .frame(width: size / 3, height: size / 3)
+                StrapGlyph()
+                    .foregroundStyle(bonded ? StrandPalette.recovery100 : StrandPalette.accent)
+                    .frame(height: size * 0.2)
                     .shadow(color: (bonded ? StrandPalette.recovery100 : StrandPalette.accent).opacity(0.8),
                             radius: ping ? 10 : 4)
 
@@ -1240,6 +1307,53 @@ private struct Checkline: View {
             Spacer(minLength: 0)
         }
     }
+}
+
+/// A labelled slider, with a nudge at each end because a long range is hard to land exactly by finger.
+/// It rounds to `step` itself: the stepped `Slider` draws a tick for every step.
+private struct ProfileSlider: View {
+    let label: String
+    let text: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+
+    var body: some View {
+        VStack(spacing: 8) {
+            FieldRow(label: label, value: text)
+            HStack(spacing: 8) {
+                nudge("minus", by: -step)
+                Slider(value: Binding(get: { value }, set: set), in: range)
+                    .tint(StrandPalette.accent)
+                    .accessibilityLabel(label)
+                    .accessibilityValue(text)
+                    .accessibilityAdjustableAction { set(value + ($0 == .increment ? step : -step)) }
+                nudge("plus", by: step)
+            }
+        }
+    }
+
+    private func nudge(_ icon: String, by amount: Double) -> some View {
+        Button { set(value + amount) } label: {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(StrandPalette.textSecondary)
+                .frame(width: 32, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHidden(true)
+    }
+
+    private func set(_ new: Double) {
+        let snapped = snapToStep(new, step: step, range: range)
+        if snapped != value { value = snapped }
+    }
+}
+
+/// The nearest whole number of steps, kept inside the range.
+func snapToStep(_ value: Double, step: Double, range: ClosedRange<Double>) -> Double {
+    min(max((value / step).rounded() * step, range.lowerBound), range.upperBound)
 }
 
 private struct FieldRow: View {

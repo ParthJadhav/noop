@@ -207,7 +207,10 @@ private struct iOSRootView: View {
 
     private var shell: some View {
         ZStack {
+            // Inert while a gate covers it, so no tap or VoiceOver focus reaches the screens behind.
             RootTabView()
+                .allowsHitTesting(!gated)
+                .accessibilityHidden(gated)
             if !onboarded && !demoBypass {
                 OnboardingWizard(onFinished: {
                     onboarded = true
@@ -245,6 +248,9 @@ private struct iOSRootView: View {
         }
         .onChange(of: acceptedTerms) { _, _ in showWhatsNewIfDue() }
     }
+
+    /// Onboarding or the Terms gate is covering the shell.
+    private var gated: Bool { !demoBypass && (!onboarded || acceptedTerms != Terms.currentVersion) }
 
     /// DEBUG: launched with --demo-seed, skip the first-run gates (onboarding / terms / What's New) so the
     /// FULL shell with the tab bar renders populated for verification + screenshots. No-op in Release.
