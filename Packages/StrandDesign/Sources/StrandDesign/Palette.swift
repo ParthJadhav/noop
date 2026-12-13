@@ -31,7 +31,7 @@ public extension Color {
     /// at every one of its call sites when the colour scheme flips — no per-view environment plumbing.
     /// This is the whole light-theme strategy: only the token definitions change, never the call sites.
     init(light: String, dark: String) {
-        // The sheet is dark at every hour, so the dark value always applies.
+        // The sheet is always dark, so the dark value always applies.
         self.init(hex: dark)
     }
 }
@@ -52,12 +52,12 @@ public enum StrandPalette {
     // MARK: Surfaces — deep navy canvas, tinted frosted cards
     // Background is a near-black navy (NOT pure black); cards float just above it.
     /// The middle of the lit sheet: what a screen falls back to where it cannot draw `SkinBackdrop`.
-    public static var surfaceBase: Color { SkinSheet.now.color(light: 0.085) }
+    public static let surfaceBase    = SkinSheet.color(light: 0.085)
     /// The top of the lit sheet, for navigation bars.
-    public static var surfaceTop: Color { SkinSheet.now.color(light: 0.12) }
+    public static let surfaceTop     = SkinSheet.color(light: 0.12)
     public static let surfaceRaised  = Color(hex: "#FFFFFF17")
     /// Popovers, sheets and tooltips: opaque, a step above the sheet.
-    public static var surfaceOverlay: Color { SkinSheet.now.color(light: 0.18) }
+    public static let surfaceOverlay = SkinSheet.color(light: 0.18)
     public static let surfaceInset   = Color(hex: "#FFFFFF12")
     public static let hairline       = Color(hex: "#FFFFFF24")
     public static let hairlineStrong = Color(hex: "#FFFFFF4D")
@@ -268,7 +268,7 @@ public enum StrandPalette {
     public static let goldDeep      = Color(hex: "#FFFFFF")
     /// Near-black brown — text / icons placed ON gold surfaces (scheme-invariant; gold fills stay gold).
     /// Ink, for text and icons on anything white.
-    public static let goldDeepText  = Color(hex: "#1E1430")
+    public static let goldDeepText  = SkinSheet.color()
     /// A switch that is on: the system green.
     public static let switchOn      = Color.green
     /// Four lines that have to be told apart on one chart (Compare).

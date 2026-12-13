@@ -1,47 +1,32 @@
 import SwiftUI
 import CoreText
 
-// The look: one dark sheet in the colour of the part of the day, lit from the top; white type in
+// The look: one dark blue sheet, lit from the top; white type in
 // Jost; tiles lit the same way; gauges drawn as a ring of short marks. Everything else in this package
 // reads its colours from `StrandPalette`, whose values come from here.
 
-/// A part of the day and its sheet colour, picked by the clock.
-public enum SkinSheet: Int, CaseIterable, Sendable {
-    case dawn = 0x171C34, day = 0x321611, afternoon = 0x34181F, dusk = 0x28111D, night = 0x090E19
+/// The sheet: one blue on every screen, the widgets and the app icon.
+public enum SkinSheet {
+    static let hex = 0x090E19
 
-    public init(hour: Int) {
-        switch hour {
-        case 5..<7:   self = .dawn
-        case 7..<15:  self = .day
-        case 15..<18: self = .afternoon
-        case 18..<20: self = .dusk
-        default:      self = .night
-        }
-    }
-
-    public static var now: SkinSheet { SkinSheet(hour: Calendar.current.component(.hour, from: Date())) }
-
-    /// The flat colour lifted `light` of the way to white.
-    public func color(light: Double = 0) -> Color {
+    /// The blue lifted `light` of the way to white.
+    public static func color(light: Double = 0) -> Color {
         func lift(_ shift: Int) -> Double {
-            let part = Double(rawValue >> shift & 0xFF) / 255
+            let part = Double(hex >> shift & 0xFF) / 255
             return part + (1 - part) * light
         }
         return Color(.sRGB, red: lift(16), green: lift(8), blue: lift(0), opacity: 1)
     }
 
     /// 12% white at the top of the screen, fading evenly to 5% at the foot.
-    public var lit: LinearGradient {
-        LinearGradient(colors: [color(light: 0.12), color(light: 0.05)], startPoint: .top, endPoint: .bottom)
-    }
+    public static let lit = LinearGradient(colors: [color(light: 0.12), color(light: 0.05)], startPoint: .top, endPoint: .bottom)
 }
 
 /// The backdrop of every screen.
 public struct SkinBackdrop: View {
     public init() {}
     public var body: some View {
-        // Moves to the next sheet while the app is open.
-        TimelineView(.everyMinute) { _ in SkinSheet.now.lit }
+        SkinSheet.lit
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)

@@ -543,7 +543,7 @@ private struct FloatingTabBar: View {
         .padding(4)
         .frostedCardSurface(cornerRadius: 27)
         // The screens scroll underneath, so the pill stands on the sheet's own colour.
-        .background(SkinSheet.now.color(light: 0.05), in: RoundedRectangle(cornerRadius: 27, style: .continuous))
+        .background(SkinSheet.color(light: 0.05), in: RoundedRectangle(cornerRadius: 27, style: .continuous))
         .padding(.horizontal, 16)
         .padding(.bottom, 6)
     }

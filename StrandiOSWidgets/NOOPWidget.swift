@@ -190,7 +190,7 @@ struct NOOPWidget: Widget {
         StaticConfiguration(kind: kind, provider: NOOPProvider()) { entry in
             if #available(iOS 17.0, *) {
                 NOOPWidgetView(entry: entry)
-                    .containerBackground(SkinSheet.now.lit, for: .widget)
+                    .containerBackground(SkinSheet.lit, for: .widget)
             } else {
                 NOOPWidgetView(entry: entry)
                     .padding()
