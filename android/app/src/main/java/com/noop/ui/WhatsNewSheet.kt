@@ -168,7 +168,8 @@ private fun ReleaseCard(release: AppChangelog.Release, isLatest: Boolean = false
                             .background(Palette.accent),
                     )
                     Text(
-                        item,
+                        // The notes use inline Markdown (**bold**, *italic*, `code`); draw it, not the symbols.
+                        parseInline(item, Palette.textSecondary),
                         style = NoopType.subhead,
                         color = Palette.textSecondary,
                         modifier = Modifier.weight(1f),
