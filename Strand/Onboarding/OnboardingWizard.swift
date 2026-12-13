@@ -53,6 +53,8 @@ public struct OnboardingWizard: View {
     @State private var step: Step = .welcome
     /// The way the last move went, so Back slides the opposite way to Continue.
     @State private var goingBack = false
+    /// Kept by BondWatcher. The bonded celebration is skipped, both ways, while this is false.
+    @State private var bonded = false
 
     public var body: some View {
         ZStack {
@@ -101,11 +103,12 @@ public struct OnboardingWizard: View {
         #endif
         // Isolated live observation — a hidden watcher slides Scan → celebration on bond
         // without subscribing the whole wizard to per-tick updates.
-        .background(BondWatcher(onBonded: handleBond))
+        .background(BondWatcher(onChange: handleBond))
     }
 
-    private func handleBond() {
-        guard step == .scan else { return }
+    private func handleBond(_ isBonded: Bool) {
+        bonded = isBonded
+        guard isBonded, step == .scan else { return }
         goingBack = false
         withAnimation(StrandMotion.hero) { step = .bonded }
     }
@@ -209,13 +212,15 @@ public struct OnboardingWizard: View {
     // MARK: Navigation
 
     private func advance() {
-        guard let next = Step(rawValue: step.rawValue + 1) else { onFinished(); return }
+        guard var next = Step(rawValue: step.rawValue + 1) else { onFinished(); return }
+        if next == .bonded, !bonded { next = .profile }
         goingBack = false
         withAnimation(StrandMotion.gentle) { step = next }
     }
 
     private func back() {
-        guard let prev = Step(rawValue: step.rawValue - 1) else { return }
+        guard var prev = Step(rawValue: step.rawValue - 1) else { return }
+        if prev == .bonded, !bonded { prev = .scan }
         goingBack = true
         withAnimation(StrandMotion.gentle) { step = prev }
     }
@@ -241,13 +246,15 @@ public struct OnboardingWizard: View {
 }
 
 /// Hidden, isolated observer — re-renders on live updates (it's just Color.clear, so no
-/// visible cost) and fires `onBonded` when the strap bonds, keeping the main wizard body
+/// visible cost) and reports when the strap bonds or drops, keeping the main wizard body
 /// out of the per-tick re-render path that caused flicker.
 private struct BondWatcher: View {
     @EnvironmentObject private var live: LiveState
-    let onBonded: () -> Void
+    let onChange: (Bool) -> Void
     var body: some View {
-        Color.clear.onChangeCompat(of: live.bonded) { newValue in if newValue { onBonded() } }
+        Color.clear
+            .onAppear { onChange(live.bonded) }
+            .onChangeCompat(of: live.bonded) { onChange($0) }
     }
 }
 
