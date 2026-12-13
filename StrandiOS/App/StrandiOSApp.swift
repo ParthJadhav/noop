@@ -216,6 +216,7 @@ private struct iOSRootView: View {
         ZStack {
             // Inert while a gate covers it, so no tap or VoiceOver focus reaches the screens behind.
             RootTabView()
+                .equatable()
                 .allowsHitTesting(!gated)
                 .accessibilityHidden(gated)
             if !onboarded && !demoBypass {

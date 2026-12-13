@@ -5,7 +5,11 @@ import StrandDesign
 /// iOS navigation shell. macOS uses a `NavigationSplitView` sidebar (`RootView`); on iPhone the
 /// natural analogue is a `TabView` with the most-used screens as tabs and everything else under a
 /// "More" list. Every screen is the same `StrandDesign`-built view the macOS app uses.
-struct RootTabView: View {
+struct RootTabView: View, Equatable {
+    /// The shell takes no inputs, so a re-render of the app root (a strap event, a scene-phase change)
+    /// must not rebuild it and every tab under it. Its own state, repository and router changes still do.
+    nonisolated static func == (lhs: RootTabView, rhs: RootTabView) -> Bool { true }
+
     @EnvironmentObject private var repo: Repository
     /// Cross-screen navigation requests (e.g. Live → "Manage devices"). Devices isn't a tab — it lives
     /// behind the More list — so a request presents it as a sheet, matching the quick-action screens.
