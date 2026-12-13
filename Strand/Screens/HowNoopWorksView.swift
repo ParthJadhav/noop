@@ -115,7 +115,7 @@ struct HowNoopWorksView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .noopSheetPresentation(largeFirst: true)
         #endif
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
     }
 
     // MARK: - Header / footer
@@ -150,8 +150,7 @@ struct HowNoopWorksView: View {
             Button(action: onClose) {
                 Text("Got it").frame(minWidth: 120).padding(.vertical, 4)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(StrandPalette.accent)
+            .buttonStyle(NoopButtonStyle())
             .keyboardShortcut(.defaultAction)
         }
         .padding(16)

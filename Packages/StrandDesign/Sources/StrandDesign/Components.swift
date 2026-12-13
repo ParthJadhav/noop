@@ -388,11 +388,9 @@ public struct SegmentedPillControl<T: Hashable>: View {
                 } label: {
                     Text(label(item))
                         .font(StrandFont.captionNumber)
-                        // Active segment is SELECTION CHROME, so it follows the accent: on dark a
-                        // gold-gradient pill with gold-deep ink; on light a flat blue accent pill with
-                        // white ink (so the light theme's selection matches its blue chrome, not gold).
+                        // The active segment is white with ink on it.
                         // Disabled segments drop to a fainter tertiary so the lock reads at a glance.
-                        .foregroundStyle(sel ? (scheme == .light ? Color.white : StrandPalette.textPrimary)
+                        .foregroundStyle(sel ? StrandPalette.goldDeepText
                                              : StrandPalette.textTertiary.opacity(enabled ? 1 : 0.35))
                         // Fill the segment height so the selected pill has EQUAL margins to the track
                         // on every side. (The old compact pill inside a taller 44pt touch frame left
@@ -400,13 +398,8 @@ public struct SegmentedPillControl<T: Hashable>: View {
                         .frame(minWidth: 26, maxHeight: .infinity)
                         .padding(.horizontal, 9)
                         .background(
-                            // WHOOP selection chrome: a flat LIGHTER-grey pill on dark (white ink), a flat
-                            // blue accent pill on light — no gold, no gradient.
                             Capsule(style: .continuous)
-                                .fill(sel ? (scheme == .light
-                                             ? AnyShapeStyle(StrandPalette.accent)
-                                             : AnyShapeStyle(Color(hex: "#363B41")))
-                                          : AnyShapeStyle(Color.clear))
+                                .fill(sel ? StrandPalette.accent : Color.clear)
                         )
                         .contentShape(Capsule(style: .continuous))
                 }
@@ -489,7 +482,7 @@ public struct NoopPrimaryButtonStyle: ButtonStyle {
             .padding(.vertical, 11).padding(.horizontal, 18)
             .frame(maxWidth: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                Capsule(style: .continuous)
                     .fill(LinearGradient(gradient: StrandPalette.goldGradient, startPoint: .topLeading, endPoint: .bottomTrailing))
             )
             // A crisp, subtle NEUTRAL elevation — the gold cast-glow read as too much against the
@@ -507,7 +500,7 @@ public struct NoopSecondaryButtonStyle: ButtonStyle {
     public init() {}
     public func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        let shape = Capsule(style: .continuous)
         return configuration.label
             .font(StrandFont.body.weight(.semibold))
             .foregroundStyle(StrandPalette.textPrimary)
@@ -527,7 +520,7 @@ public struct NoopGhostButtonStyle: ButtonStyle {
     public init() {}
     public func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        let shape = Capsule(style: .continuous)
         return configuration.label
             .font(StrandFont.body.weight(.semibold))
             .foregroundStyle(StrandPalette.gold)

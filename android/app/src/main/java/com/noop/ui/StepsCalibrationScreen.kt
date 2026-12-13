@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -149,7 +148,7 @@ fun StepsCalibrationScreen(
         if (motions.isNotEmpty()) sampleMotion = motions.sorted()[motions.size / 2]
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+    SkinSurface {
         Column(modifier = Modifier.fillMaxSize()) {
             Header(onClose)
             Hairline()

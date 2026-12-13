@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Bedtime
@@ -32,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -282,8 +280,7 @@ private fun StrapAlarmCard(vm: AppViewModel) {
 
 /**
  * The always-visible "you WILL be woken by" guarantee card — a small Rest-world frosted hero. The
- * wake window reads as a clean earliest→deadline time pairing in big rounded numerals over a scenic
- * Rest backdrop (it's about waking, so it lives in the indigo world, not the brand-green chrome).
+ * wake window reads as a clean earliest→deadline time pairing in big numerals.
  */
 @Composable
 private fun WindowCard(enabled: Boolean, targetMinutes: Int, windowMinutes: Int) {
@@ -291,9 +288,8 @@ private fun WindowCard(enabled: Boolean, targetMinutes: Int, windowMinutes: Int)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Metrics.cardRadius)),
+            .frostedCardSurface(),
     ) {
-        ScenicHeroBackground(modifier = Modifier.matchParentSize(), domain = DomainTheme.Rest)
         Row(modifier = Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Shield, contentDescription = null, tint = DomainTheme.Rest.color)
             Spacer(Modifier.width(12.dp))

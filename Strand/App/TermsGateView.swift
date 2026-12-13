@@ -11,7 +11,7 @@ struct TermsGateView: View {
 
     var body: some View {
         ZStack {
-            StrandPalette.surfaceBase.ignoresSafeArea()
+            SkinBackdrop()
 
             VStack(spacing: 0) {
                 VStack(spacing: 6) {
@@ -69,8 +69,7 @@ struct TermsGateView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 9)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(StrandPalette.accent)
+                    .buttonStyle(NoopButtonStyle())
                     .disabled(!checked)
                     .keyboardShortcut(.defaultAction)
                 }

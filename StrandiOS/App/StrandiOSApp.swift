@@ -36,6 +36,13 @@ struct StrandiOSApp: App {
         // target, so the hook there never runs on iOS.
         DemoDayHarness.applyLaunchArgsIfNeeded()
         #endif
+        // Segmented pickers like the app's own: the chosen one white with dark text.
+        let segments = UISegmentedControl.appearance()
+        segments.selectedSegmentTintColor = .white
+        if let font = UIFont(name: SkinFont.face(.medium), size: 14) {
+            segments.setTitleTextAttributes([.font: font, .foregroundColor: UIColor.white], for: .normal)
+            segments.setTitleTextAttributes([.font: font, .foregroundColor: UIColor(StrandPalette.goldDeepText)], for: .selected)
+        }
         // Debug-only canary: trips if the App Group entitlement is missing on this target before any
         // silent no-op (PendingIntents, WidgetSnapshot.publish, Live Activity) can mask the issue as
         // "the widget doesn't show anything yet." No-op in Release.
@@ -196,7 +203,7 @@ private struct iOSRootView: View {
             return AnyView(
                 NavigationStack {
                     demo
-                        .background(StrandPalette.surfaceBase.ignoresSafeArea())
+                        .background(SkinBackdrop())
                         .navigationBarTitleDisplayMode(.inline)
                 }
             )
@@ -207,7 +214,11 @@ private struct iOSRootView: View {
 
     private var shell: some View {
         ZStack {
+            // Inert while a gate covers it, so no tap or VoiceOver focus reaches the screens behind.
             RootTabView()
+                .equatable()
+                .allowsHitTesting(!gated)
+                .accessibilityHidden(gated)
             if !onboarded && !demoBypass {
                 OnboardingWizard(onFinished: {
                     onboarded = true
@@ -245,6 +256,9 @@ private struct iOSRootView: View {
         }
         .onChange(of: acceptedTerms) { _, _ in showWhatsNewIfDue() }
     }
+
+    /// Onboarding or the Terms gate is covering the shell.
+    private var gated: Bool { !demoBypass && (!onboarded || acceptedTerms != Terms.currentVersion) }
 
     /// DEBUG: launched with --demo-seed, skip the first-run gates (onboarding / terms / What's New) so the
     /// FULL shell with the tab bar renders populated for verification + screenshots. No-op in Release.

@@ -25,7 +25,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -132,7 +131,7 @@ fun RhythmConsentGate(
     onCancel: (() -> Unit)? = null,
 ) {
     var checked by remember { mutableStateOf(false) }
-    Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+    SkinSurface {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(40.dp))
             Text("Before you turn on Rhythm", style = NoopType.title1, color = Palette.textPrimary)
@@ -330,11 +329,6 @@ private fun PlotCard(points: List<RhythmScreener.PoincarePoint>) {
                     .height(Metrics.chartHeight + 24.dp)
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(Metrics.cornerSm)),
             ) {
-                ScenicHeroBackground(
-                    modifier = Modifier.fillMaxSize(),
-                    domain = DomainTheme.Rest,
-                    starCount = 36,
-                )
                 PoincarePlot(
                     points = points,
                     modifier = Modifier.fillMaxSize().padding(8.dp),

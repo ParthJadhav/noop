@@ -222,10 +222,6 @@ private enum class CompareRange(val label: String, val days: Int?, val phrase: S
 
 // MARK: - Per-series model
 
-/** Distinct, high-legibility categorical series colors (avoid the recovery/strain ramps). */
-private val seriesPalette: List<Color> =
-    listOf(Palette.accent, Palette.metricCyan, Palette.metricPurple, Palette.metricAmber)
-
 /**
  * One selected metric, resolved over the active window: its descriptor, the windowed
  * (day,value) rows, a stable display color, and its real min/max.
@@ -326,11 +322,6 @@ private object CorrelationEngine {
 fun CompareScreen(vm: AppViewModel) {
     val days by vm.recentDays.collectAsStateWithLifecycle()
 
-    // Liquid finish (pilot pattern): the time-of-day sky settles behind the top of the screen, gated on the
-    // same day-cycle-background preference the liquid Today honours. Off = the flat dark canvas path.
-    val context = LocalContext.current
-    val showDayCycleBackground = remember { NoopPrefs.showDayCycleBackground(context) }
-
     val maxSelection = 4
     val minSelection = 2
 
@@ -391,7 +382,7 @@ fun CompareScreen(vm: AppViewModel) {
         val rows = slice(full, effectiveRange(full))
         CompareSeries(
             metric = metric,
-            color = seriesPalette[idx % seriesPalette.size],
+            color = Palette.seriesColors[idx % Palette.seriesColors.size],
             rows = rows,
         )
     }
@@ -411,9 +402,6 @@ fun CompareScreen(vm: AppViewModel) {
     LazyScreenScaffold(
         title = "Compare",
         subtitle = "Overlay signals, draw conclusions.",
-        // Liquid sky backdrop (LiquidScreenSky.kt) in the scaffold's topBackground slot, gated on the
-        // day-cycle preference — the same pilot plumbing the liquid Today uses.
-        topBackground = if (showDayCycleBackground) { { LiquidScreenSky() } } else null,
     ) {
 
         // ── Metric picker section (chips + range control)
@@ -464,7 +452,7 @@ fun CompareScreen(vm: AppViewModel) {
                             metrics = selected.toList(),
                             colorFor = { m ->
                                 val i = selected.indexOfFirst { it.id == m.id }
-                                if (i < 0) Palette.textSecondary else seriesPalette[i % seriesPalette.size]
+                                if (i < 0) Palette.textSecondary else Palette.seriesColors[i % Palette.seriesColors.size]
                             },
                             onRemove = { m -> selected.removeAll { it.id == m.id } },
                         )
@@ -815,7 +803,7 @@ private fun OverlayChart(series: List<CompareSeries>, modifier: Modifier) {
                 emptyList()
             }
 
-            val gridColor = Palette.hairline.copy(alpha = 0.4f)
+            val gridColor = Palette.hairline
             val tipCore = Palette.tipCore
 
             onDrawBehind {

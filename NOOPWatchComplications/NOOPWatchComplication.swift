@@ -129,7 +129,7 @@ private enum ScoreReadout {
     /// The big number, or a dash for calibrating / missing.
     var numberText: String {
         if case let .value(v) = self { return "\(v)" }
-        return "–"
+        return "—"
     }
 }
 
