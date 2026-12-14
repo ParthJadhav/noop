@@ -100,7 +100,7 @@ struct RhythmConsentGate: View {
 
     var body: some View {
         ZStack {
-            StrandPalette.surfaceBase.ignoresSafeArea()
+            SkinBackdrop()
 
             VStack(spacing: 0) {
                 VStack(spacing: 6) {
@@ -308,9 +308,6 @@ struct RhythmView: View {
             // methodology card). The LazyVStack path builds the off-screen cards — including the scatter
             // plot's point set — on demand; byte-identical layout.
             lazy: true,
-            // Liquid finish: the day-of-sky backdrop, so the visualization sits in the same liquid
-            // atmosphere as Today. The calm Rest-blue world of the cards stays unchanged over it.
-            topBackground: liquidScaffoldSky(),
             trailing: { closeButton }
         ) {
             SourceBadge("Experimental", tint: StrandPalette.restColor)

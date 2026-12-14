@@ -9,9 +9,15 @@ struct ContentView: View {
     @AppStorage("noop.acceptedTermsVersion") private var acceptedTerms = ""
     @State private var showWhatsNew = false
 
+    /// Onboarding or the Terms gate is covering the shell.
+    private var gated: Bool { !onboarded || acceptedTerms != Terms.currentVersion }
+
     var body: some View {
         ZStack {
+            // Inert while a gate covers it, so no tap or VoiceOver focus reaches the screens behind.
             RootView()
+                .allowsHitTesting(!gated)
+                .accessibilityHidden(gated)
             if !onboarded {
                 OnboardingWizard(onFinished: {
                     onboarded = true

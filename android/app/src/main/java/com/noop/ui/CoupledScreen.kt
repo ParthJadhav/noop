@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,14 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -72,13 +67,6 @@ private const val COUPLED_STRAIN_OUT_OF = 21.0
  *  file-private, so the coupled screen carries its own copy of the same string). */
 private const val COUPLED_NO_DATA = "No Data"
 
-// The liquid hero-card wrapper values, byte-identical to the liquid Today pilot (TodayScreen's
-// LIQUID_HERO_FILL / LIQUID_HERO_RADIUS are file-private, so the coupled screen carries its own copy):
-// a translucent near-black that floats over the day-of-sky so the vessel + white count-up numbers stay
-// crisp — the card does the contrast work, not a muted sky. heroFill = rgba(13,14,20,.80), stroke
-// white@0.11, radius 26. Mirrors the iOS LiquidTodayView heroCard.
-private val LIQUID_HERO_FILL: Color = Color(red = 13f / 255f, green = 14f / 255f, blue = 20f / 255f, alpha = 0.80f)
-private val LIQUID_HERO_RADIUS: Dp = 26.dp
 
 @Composable
 fun CoupledScreen(
@@ -160,14 +148,6 @@ fun CoupledScreen(
     ScreenScaffold(
         title = "Day",
         subtitle = subtitleToday(),
-        // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the reusable time-of-day liquid sky
-        // sits behind the top region, full-bleed up behind the status bar via the scaffold's topBackground
-        // plumbing, top-aligned, settling into the flat canvas over its lower half so the cards float OVER it.
-        // The Android equivalent of the iOS `ScreenScaffold(topBackground: liquidScaffoldSky())`; it replaces
-        // the classic flat-canvas backdrop with the liquid day-of-sky (LiquidSkyStatic — no per-frame cost on
-        // this scrolling column). The other liquid screens drop in the SAME LiquidScreenSky() slot verbatim.
-        // Coupled has no per-screen day-cycle toggle of its own, so the sky is unconditional here.
-        topBackground = { LiquidScreenSky() },
     ) {
         HeroCard(
             recovery = recovery,
@@ -230,7 +210,7 @@ fun CoupledScreen(
             onDismissRequest = { showGuide = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
-            Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+            SkinSurface {
                 ScoringGuideScreen(
                     onClose = { showGuide = false },
                     initialSection = ScoreSection.CHARGE,
@@ -258,23 +238,17 @@ private fun HeroCard(
             "Recovery calibrating, $calibrationNights of ${Baselines.minNightsSeed} nights"
         else -> "Recovery, no data yet"
     }
-    // The vessel runs LIVE (per-frame slosh + tilt) once there's a real value to show; an empty/calibrating
-    // hero poses it static so a brand-new user's launch churn isn't fighting a live canvas (the Today
-    // `dataLoaded` gate on HeroScoreVessel). A carried Charge counts as data (its dimmed vessel should slosh).
     val animated = recovery != null
     // The whole hero is the breakdown's tap target, mirroring Today's Charge-vessel tap (A1). The SAME
     // interactionSource drives the clickable + the liquidPress so the card settles inward on press.
     val interaction = remember { MutableInteractionSource() }
-    // The liquid hero CARD: a translucent near-black that floats over the day-of-sky so the vessel + white
-    // count-up number stay crisp — the card does the contrast work, not a muted sky. A rounded 26 corner + a
-    // faint white hairline give it the frosted-glass edge of the iOS liquid heroCard. Mirrors the pilot.
+    // A rounded 26 corner + a faint white hairline give it the frosted-glass edge of the iOS liquid heroCard.
+    // Mirrors the pilot.
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .liquidPress(interaction)
-            .clip(RoundedCornerShape(LIQUID_HERO_RADIUS))
-            .background(LIQUID_HERO_FILL)
-            .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(LIQUID_HERO_RADIUS))
+            .frostedCardSurface()
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -333,14 +307,11 @@ private fun HeroCentre(recovery: Double?, readinessLevel: ReadinessEngine.Level)
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (recovery != null) {
-            // Count-up number over the vessel — white, tabular, a soft shadow for legibility, hit-transparent
-            // (clearAndSetSemantics + no clickable) so the tap reaches the vessel (splash) and the enclosing
-            // hero card. The Today HeroScoreVessel idiom, sized to this larger 232dp coupled hero.
+            // The Today HeroScoreVessel idiom, sized to this larger 232dp coupled hero.
             CountUpText(
                 value = recovery,
                 format = { "${it.roundToInt()}%" },
-                style = NoopType.number(56f, weight = FontWeight.Bold)
-                    .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), offset = Offset(0f, 1f), blurRadius = 6f)),
+                style = NoopType.number(56f, weight = FontWeight.Bold),
                 color = Color.White,
                 modifier = Modifier.clearAndSetSemantics {},
             )
@@ -411,8 +382,7 @@ private fun StrainCard(dayStrain21: Double?, recovery: Double?, calories: Double
                         CountUpText(
                             value = dayStrain21,
                             format = { String.format(Locale.US, "%.1f", it) },
-                            style = NoopType.number(30f, weight = FontWeight.Bold)
-                                .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), offset = Offset(0f, 1f), blurRadius = 6f)),
+                            style = NoopType.number(30f, weight = FontWeight.Bold),
                             color = Color.White,
                             modifier = Modifier.clearAndSetSemantics {},
                         )
@@ -499,8 +469,7 @@ private fun SleepCard(
                     CountUpText(
                         value = sleepPerformance,
                         format = { it.roundToInt().toString() },
-                        style = NoopType.number(26f, weight = FontWeight.Bold)
-                            .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), offset = Offset(0f, 1f), blurRadius = 6f)),
+                        style = NoopType.number(26f, weight = FontWeight.Bold),
                         color = Color.White,
                         modifier = Modifier.clearAndSetSemantics {},
                     )

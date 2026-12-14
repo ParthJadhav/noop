@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A screenless strap: a wide band, its sensor pod and the clasp. Tinted where it is used. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillAlpha="0.45"
+        android:fillColor="#FFFFFF"
+        android:pathData="M6.48,7.92V2.16A2.16,2.16 0,0 1,8.64 0H15.36A2.16,2.16 0,0 1,17.52 2.16V7.92ZM6.48,16.08V21.84A2.16,2.16 0,0 0,8.64 24H15.36A2.16,2.16 0,0 0,17.52 21.84V16.08Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M7.44,7.92H16.56A1.68,1.68 0,0 1,18.24 9.6V14.4A1.68,1.68 0,0 1,16.56 16.08H7.44A1.68,1.68 0,0 1,5.76 14.4V9.6A1.68,1.68 0,0 1,7.44 7.92ZM8.4,13.68H15.6V14.4H8.4Z" />
+</vector>

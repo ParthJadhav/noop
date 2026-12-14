@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Ported from StrandDesign Palette.swift. These XML values back the window/system
-         chrome only; the in-app Compose surfaces use com.noop.ui.NoopTheme colors. -->
-    <color name="surface_base">#FF060A08</color>
-    <color name="surface_raised">#FF0D1512</color>
-    <color name="accent">#FF18C98B</color>
-    <color name="text_primary">#FFF4F7F5</color>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <!-- From com.noop.ui.Palette. These back the window/system chrome and the widget's error layout only; the
+         in-app Compose surfaces read Palette directly. -->
+    <color name="surface_base">#FF1E222D</color>
+    <color name="text_secondary">#FFCECED1</color>
 </resources>

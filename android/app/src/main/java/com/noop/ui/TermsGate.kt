@@ -15,7 +15,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,7 +60,7 @@ object Terms {
 @Composable
 fun TermsGateScreen(onAccept: () -> Unit) {
     var checked by remember { mutableStateOf(false) }
-    Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+    SkinSurface {
         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(40.dp))
             Text(stringResource(R.string.terms_title), style = NoopType.title1, color = Palette.textPrimary)

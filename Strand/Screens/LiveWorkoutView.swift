@@ -178,7 +178,7 @@ struct LiveWorkoutView: View {
                         .overlay(
                             Text("Z\(z)")
                                 .font(StrandFont.captionNumber)
-                                .foregroundStyle(active ? StrandPalette.surfaceBase : StrandPalette.textTertiary)
+                                .foregroundStyle(active ? StrandPalette.goldDeepText : StrandPalette.textTertiary)
                         )
                 }
             }

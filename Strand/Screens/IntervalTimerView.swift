@@ -99,7 +99,7 @@ struct IntervalTimerView: View {
     // MARK: Body
 
     var body: some View {
-        ScreenScaffold(title: "Interval Timer",
+        ScreenScaffold(title: "Intervals",
                        subtitle: "Silent haptic HIIT: the strap buzzes the transitions") {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
                 let cards: [AnyView] = [

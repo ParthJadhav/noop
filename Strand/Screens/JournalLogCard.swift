@@ -274,7 +274,7 @@ struct JournalLogCard: View {
         VStack(alignment: .leading, spacing: NoopMetrics.gap) {
             Text("Rename item").font(StrandFont.headline)
             TextField("Display name", text: $renameDraft)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(SkinFieldStyle())
             Text("History stays under the original question so WHOOP imports still line up.")
                 .font(StrandFont.footnote)
                 .foregroundStyle(StrandPalette.textTertiary)
@@ -287,7 +287,7 @@ struct JournalLogCard: View {
                     catalog.rename(item.canonical, to: renameDraft)
                     renaming = nil
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(NoopButtonStyle())
             }
         }
         .padding(NoopMetrics.space4)
@@ -300,7 +300,7 @@ struct JournalLogCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 TextField("Add a custom item…", text: $customDraft)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(SkinFieldStyle())
                 pillButton(customIsNumeric ? "Number" : "Yes/No", selected: customIsNumeric) {
                     customIsNumeric.toggle()
                 }
@@ -356,7 +356,7 @@ struct JournalLogCard: View {
         Button(action: action) {
             Text(label)
                 .font(StrandFont.footnote)
-                .foregroundStyle(selected ? StrandPalette.surfaceBase : StrandPalette.textSecondary)
+                .foregroundStyle(selected ? StrandPalette.goldDeepText : StrandPalette.textSecondary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
                 .background(selected ? StrandPalette.restColor : StrandPalette.surfaceInset,
@@ -379,7 +379,7 @@ private struct NumericLogField: View {
 
     var body: some View {
         TextField(placeholder, text: $text)
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(SkinFieldStyle())
             .multilineTextAlignment(.center)
             .font(StrandFont.number(15))
             .onAppear { text = value.map(Self.format) ?? "" }

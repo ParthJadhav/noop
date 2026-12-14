@@ -344,7 +344,7 @@ struct SkinTempDeviationRow: View {
         }
         .padding(NoopMetrics.screenPadding)
     }
-    .background(StrandPalette.surfaceBase)
+    .background(SkinBackdrop())
     .preferredColorScheme(.dark)
 }
 
@@ -382,7 +382,7 @@ struct ChargeBreakdownDemoHost: View {
                 }
                 .padding(NoopMetrics.screenPadding)
             }
-            .background(StrandPalette.surfaceBase)
+            .background(SkinBackdrop())
             .navigationTitle("What shaped your Charge")
         }
         .preferredColorScheme(.dark)

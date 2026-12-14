@@ -161,10 +161,7 @@ private struct BreathingContent: View {
 
     var body: some View {
         ScreenScaffold(title: "Breathe",
-                       subtitle: "Haptic-paced breathing · find your pace · calm down",
-                       // Liquid finish: the same full-bleed day-of-sky backdrop Today + the other liquid
-                       // tabs carry, so Breathe sits in one atmosphere.
-                       topBackground: liquidScaffoldSky()) {
+                       subtitle: "Haptic-paced breathing · find your pace · calm down") {
 
             modeSwitch
             StressCheckInCard(center: nudgeCenter) { startOneMinuteCue() }
@@ -317,7 +314,7 @@ private struct BreathingContent: View {
             }
             Spacer(minLength: 8)
             Toggle("", isOn: $audioCues)
-                .labelsHidden().toggleStyle(.switch).tint(StrandPalette.accent)
+                .labelsHidden().toggleStyle(.switch).tint(StrandPalette.switchOn)
                 .accessibilityLabel("Audio cues")
         }
     }
@@ -376,7 +373,6 @@ private struct BreathingContent: View {
                         .tracking(0.8)
                         .foregroundStyle(StrandPalette.textTertiary)
                 }
-                .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
                 .allowsHitTesting(false)   // taps fall through to the vessel → splash
             }
             .frame(width: geo.size.width, height: geo.size.height)

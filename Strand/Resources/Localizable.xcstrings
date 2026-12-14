@@ -30922,7 +30922,7 @@
         }
       }
     },
-    "Daily 0–3 proxy": {
+    "Daily 0-3 proxy": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -30952,6 +30952,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "每日 0–3 代理指標"
+          }
+        }
+      }
+    },
+    "Monthly average, 0-3 proxy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monatsmittel, 0–3-Proxy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media mensual, indicador 0–3"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media mensile, proxy 0–3"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每月平均，0–3 代理值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每月平均，0–3 代理指標"
+          }
+        }
+      }
+    },
+    "Weekly average, 0-3 proxy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wochenmittel, 0–3-Proxy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media semanal, indicador 0–3"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media settimanale, proxy 0–3"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周平均，0–3 代理值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每週平均，0–3 代理指標"
           }
         }
       }
@@ -98911,6 +98979,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "當戒指已重置並喚醒後，點擊下方的「掃描」。"
+          }
+        }
+      }
+    },
+    "When the system prompt appears, choose Allow so alarm and battery alerts reach you too.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn die Systemabfrage erscheint, wähle „Erlauben“, damit dich auch Wecker- und Akku-Hinweise erreichen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando aparezca el aviso del sistema, elige Permitir para que también te lleguen las alertas de alarma y batería."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quand la demande système apparaît, choisissez Autoriser pour recevoir aussi les alertes d’alarme et de batterie."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quando appare la richiesta di sistema, scegli Consenti per ricevere anche gli avvisi di sveglia e batteria."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда появится системный запрос, выберите «Разрешить», чтобы получать также уведомления будильника и заряда."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统提示出现时，请选择「允许」，这样你也能收到闹钟和电量提醒。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系統提示出現時，請選擇「允許」，這樣你也能收到鬧鐘和電量提醒。"
           }
         }
       }

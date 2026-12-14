@@ -35,27 +35,19 @@ import androidx.compose.foundation.clickable
 
 // MARK: - NoopButton — the unified button system (Design Reset, 2026-06-22)
 //
-// Compose port of StrandDesign/NoopButton.swift. One button, four kinds, no glow. Beauty comes
-// from a crisp filled accent, honest surface fills, restrained spacing and a subtle press —
-// never neon, bloom or a halo. Labels are sentence-case (never ALL CAPS), single line, with the
-// optional leading icon as one unit, and degrade gracefully under Reduce Motion (the press scale
-// drops; only the dim remains).
-//
-// NOTE ON COLOUR (Design Reset): the accent here is the WHOOP link/action BLUE, matching the
-// iOS reset (`StrandPalette.accent` = #60A0E0 dark / #234F9E light, "gold killed 2026-06-22").
-// The Android `Palette.accent` token still carries the pre-reset GOLD, so this file pins the
-// reset blue locally rather than reading the stale token — keeping the hard "no gold" rule and
-// the iOS values exactly. Label-on-fill is crisp white (iOS `goldDeepText` is #FFFFFF post-reset).
+// Compose port of StrandDesign/NoopButton.swift. One button, four kinds: a pill, white with ink on it for the
+// primary action. Labels are sentence-case (never ALL CAPS), single line, with the optional leading icon as
+// one unit, and degrade gracefully under Reduce Motion (the press scale drops; only the dim remains).
 
 /** The four button roles. Colour + emphasis differ; geometry is identical across all four. */
 enum class NoopButtonKind {
-    /** Filled accent (blue), white label — the one primary action on a screen. */
+    /** Filled accent (white), ink label — the one primary action on a screen. */
     Primary,
     /** Raised-surface fill, primary-text label, hairline edge — secondary actions. */
     Secondary,
     /** No fill, accent label — low-emphasis / inline actions. */
     Tertiary,
-    /** Filled critical (red), white label — destructive / irreversible actions. */
+    /** Filled critical, ink label — destructive / irreversible actions. */
     Destructive,
 }
 
@@ -64,8 +56,8 @@ enum class NoopButtonKind {
 private object NoopButtonMetrics {
     /** Standard control height (48). */
     val height = 48.dp
-    /** Corner radius (14) — softer than a card, not a pill. */
-    val cornerRadius = 14.dp
+    /** Half the height: a pill. */
+    val cornerRadius = height / 2
     /** Horizontal label inset. */
     val hPadding = 18.dp
     /** Spacing between a leading icon and the label. */
@@ -80,15 +72,6 @@ private object NoopButtonMetrics {
     const val disabledOpacity = 0.4f
 }
 
-// MARK: - Design-reset accent (WHOOP blue) — pinned to the iOS values, never gold
-
-/** The reset accent blue (iOS `StrandPalette.accent`: #234F9E light / #60A0E0 dark). */
-private val noopAccentBlue: Color
-    @Composable get() = if (Palette.isLight) Color(0xFF234F9E) else Color(0xFF60A0E0)
-
-/** Crisp white label/icon on accent + critical fills (iOS `goldDeepText` = #FFFFFF post-reset). */
-private val noopOnFill: Color = Color(0xFFFFFFFF)
-
 /** Resolves a [NoopButtonKind] to its concrete fill / label / border tokens. */
 private data class NoopButtonAppearance(
     val fill: Color?,     // null = no fill (tertiary)
@@ -99,16 +82,16 @@ private data class NoopButtonAppearance(
 @Composable
 private fun appearanceFor(kind: NoopButtonKind): NoopButtonAppearance = when (kind) {
     NoopButtonKind.Primary -> NoopButtonAppearance(
-        fill = noopAccentBlue, label = noopOnFill, border = null,
+        fill = Palette.accent, label = Palette.goldDeepText, border = null,
     )
     NoopButtonKind.Secondary -> NoopButtonAppearance(
         fill = Palette.surfaceRaised, label = Palette.textPrimary, border = Palette.hairline,
     )
     NoopButtonKind.Tertiary -> NoopButtonAppearance(
-        fill = null, label = noopAccentBlue, border = null,
+        fill = null, label = Palette.accent, border = null,
     )
     NoopButtonKind.Destructive -> NoopButtonAppearance(
-        fill = Palette.statusCritical, label = noopOnFill, border = null,
+        fill = Palette.statusCritical, label = Palette.goldDeepText, border = null,
     )
 }
 

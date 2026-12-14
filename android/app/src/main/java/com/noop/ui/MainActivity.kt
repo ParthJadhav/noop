@@ -9,15 +9,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -35,7 +32,7 @@ import kotlinx.coroutines.launch
 /**
  * Single-activity host. Requests the runtime BLE permissions the strap connection
  * needs, then renders the Compose tree under [NoopTheme]. The design system is
- * dark-only, so we draw edge-to-edge over the near-black [Palette.surfaceBase].
+ * dark-only, so we draw edge-to-edge over the sheet ([SkinSheet]).
  */
 class MainActivity : ComponentActivity() {
 
@@ -85,9 +82,8 @@ class MainActivity : ComponentActivity() {
             runCatching { BackupSync.catchUpIfDue(applicationContext) }
         }
 
-        // Load the Light/Dark/System + chart-colour preferences before first composition so the theme
-        // and chart ramps are correct from the very first frame (no flash).
-        AppearancePrefs.load(this)
+        // Load the chart-colour preference before first composition so the chart ramps are correct from the
+        // very first frame (no flash).
         ChartStylePrefs.load(this)
         // Decode the optional on-device profile photo (if set) before first composition so the Today
         // header + Settings avatars show it from the first frame. No-op when no photo is set.
@@ -262,19 +258,6 @@ object NoopPrefs {
 
     fun setBuzzWhoop4WithAlarm(context: Context, enabled: Boolean) {
         of(context).edit().putBoolean(KEY_BUZZ_WHOOP4_WITH_ALARM, enabled).apply()
-    }
-
-    /** Launcher-icon preference (v3 "Titanium & Gold"). false = machined-titanium (.IconDefault,
-     *  the default); true = blued/dark-blue titanium (.IconNavy). The actual swap is done by
-     *  enabling exactly one of the two <activity-alias> entries via PackageManager, this bool just
-     *  records the user's choice so the App Icon control reflects it across restarts. */
-    const val KEY_APP_ICON_NAVY = "noop.appIconNavy"
-
-    fun appIconNavy(context: Context): Boolean =
-        of(context).getBoolean(KEY_APP_ICON_NAVY, false)
-
-    fun setAppIconNavy(context: Context, navy: Boolean) {
-        of(context).edit().putBoolean(KEY_APP_ICON_NAVY, navy).apply()
     }
 
     /** Imperial/Metric display preference (D#103). Display-only, stored data stays SI. The length/mass
@@ -457,20 +440,6 @@ object NoopPrefs {
 
     fun setHydrationTracking(context: Context, enabled: Boolean) {
         of(context).edit().putBoolean(KEY_HYDRATION_TRACKING, enabled).apply()
-    }
-
-    /** "Day-cycle background" (#698): the time-of-day scene (sunrise / day / dusk / night) behind the
-     *  Today screen. Default ON, it's the v7 atmosphere. Some people find the moving scene distracting
-     *  and want a plain dark canvas, so turning this off makes TodayScreen drop the SceneScreenBackground
-     *  and fall back to the flat surface; the cards already sit on an opaque canvas, so they stay just as
-     *  readable. Mirrors macOS @AppStorage("noop.showDayCycleBackground"). */
-    const val KEY_SHOW_DAY_CYCLE_BACKGROUND = "noop.showDayCycleBackground"
-
-    fun showDayCycleBackground(context: Context): Boolean =
-        of(context).getBoolean(KEY_SHOW_DAY_CYCLE_BACKGROUND, true)
-
-    fun setShowDayCycleBackground(context: Context, enabled: Boolean) {
-        of(context).edit().putBoolean(KEY_SHOW_DAY_CYCLE_BACKGROUND, enabled).apply()
     }
 
     /** Coach on-device signals (v5): when ON, the opt-in BYO-key Coach's grounding context may include a
@@ -766,7 +735,7 @@ fun NoopRoot() {
             },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
-            Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+            SkinSurface {
                 WhatsNewSheet(
                     onClose = {
                         prefs.edit()

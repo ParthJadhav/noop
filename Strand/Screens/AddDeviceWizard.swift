@@ -185,7 +185,7 @@ struct AddDeviceWizard: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
         // Stop whichever scan is live whenever the sheet goes away (belt-and-braces alongside the
         // per-transition stops below) so neither central keeps scanning after dismiss.
         .onDisappear { stopAllScans() }
@@ -442,8 +442,7 @@ struct AddDeviceWizard: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(StrandPalette.accent)
+                .buttonStyle(NoopButtonStyle())
                 .accessibilityLabel("Scan for \(typeTitle(type))")
             }
         }
@@ -600,8 +599,7 @@ struct AddDeviceWizard: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(StrandPalette.accent)
+        .buttonStyle(NoopButtonStyle())
         .disabled(!ouraConsented)
         .accessibilityHint("Continue to get your ring ready")
 
@@ -681,8 +679,7 @@ struct AddDeviceWizard: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(StrandPalette.accent)
+        .buttonStyle(NoopButtonStyle())
         .accessibilityLabel("Scan for your Oura ring")
     }
 
@@ -739,8 +736,7 @@ struct AddDeviceWizard: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(StrandPalette.accent)
+        .buttonStyle(NoopButtonStyle())
         .disabled(ouraKeyBytes == nil)
         .accessibilityLabel("Scan for your Oura ring")
 
@@ -838,8 +834,7 @@ struct AddDeviceWizard: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(StrandPalette.accent)
+                .buttonStyle(NoopButtonStyle())
                 .accessibilityLabel("Connect to this ring")
                 Text("Both NOOP and the Oura app can use a ring you own by key, but only one can hold the Bluetooth link at a time.")
                     .font(StrandFont.footnote)
@@ -912,8 +907,7 @@ struct AddDeviceWizard: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(StrandPalette.accent)
+                .buttonStyle(NoopButtonStyle())
                 .accessibilityLabel("Try again")
 
                 Button {
@@ -1121,8 +1115,7 @@ struct AddDeviceWizard: View {
                 .accessibilityLabel("Device name")
 
             Button("Add") { askMakeActive = true }
-                .buttonStyle(.borderedProminent)
-                .tint(StrandPalette.accent)
+                .buttonStyle(NoopButtonStyle())
                 .frame(maxWidth: .infinity)
                 .disabled(nameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .padding(.top, 4)
@@ -1618,8 +1611,7 @@ private struct OuraPickList: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Button("Use file import") { onUseImport() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(StrandPalette.accent)
+                        .buttonStyle(NoopButtonStyle())
                         .accessibilityLabel("Use file import for Oura")
                 }
                 .padding(16)
@@ -1733,7 +1725,7 @@ private struct DiscoveredRow: View {
         .environmentObject(model)
         .environmentObject(model.live)
         .frame(width: 480, height: 760)
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
         .preferredColorScheme(.dark)
 }
 #endif

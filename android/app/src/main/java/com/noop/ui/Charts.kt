@@ -1,6 +1,8 @@
 package com.noop.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -11,7 +13,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -21,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -134,6 +139,102 @@ private fun pointsFor(
 }
 
 /** Draw the faint zero/empty baseline used when there is nothing to plot. */
+/** Room kept at each end of a dated chart so a dot on the first or last day is not cut by the edge. */
+private const val DATED_EDGE_PX = 8f
+
+private fun datedX(fraction: Float, width: Float): Float =
+    DATED_EDGE_PX + fraction.coerceIn(0f, 1f) * (width - 2 * DATED_EDGE_PX)
+
+/** [values] placed at their own x [fractions] (0-1 across the window) instead of evenly spaced.
+ *  Works from a single point, which is centred vertically like any flat series. */
+private fun pointsAt(
+    values: List<Double>,
+    fractions: List<Float>,
+    width: Float,
+    height: Float,
+    topPad: Float,
+    bottomPad: Float,
+): List<Offset> {
+    if (values.isEmpty() || width <= 0f || height <= 0f) return emptyList()
+    val minV = values.min()
+    val span = values.max() - minV
+    val usableH = (height - topPad - bottomPad).coerceAtLeast(1f)
+    return values.mapIndexed { i, v ->
+        val norm = if (span > 0.0) ((v - minV) / span).toFloat() else 0.5f
+        Offset(datedX(fractions[i], width), topPad + (1f - norm) * usableH)
+    }
+}
+
+/** Index ranges of consecutive equal run ids; one range over everything when [runs] is null. */
+internal fun runSpans(runs: List<Int>?, count: Int): List<IntRange> {
+    if (count == 0) return emptyList()
+    if (runs == null || runs.size != count) return listOf(0 until count)
+    val out = mutableListOf<IntRange>()
+    var start = 0
+    for (i in 1 until count) if (runs[i] != runs[i - 1]) { out += start until i; start = i }
+    out += start until count
+    return out
+}
+
+// MARK: - Trend shaping (pure; the Kotlin twin of TrendShaping in TrendChart.swift)
+
+/** One daily reading: its day as days since the epoch (LocalDate.toEpochDay) and its value. */
+data class DatedValue(val epochDay: Long, val value: Double)
+
+/** Two decisions made before a daily series is drawn: whether a long history becomes weekly or monthly
+ *  means, and where the line breaks because readings are missing. */
+object TrendShaping {
+    /** A gap this many times the usual spacing breaks the line: on a daily series, two missed days. */
+    const val GAP_FACTOR = 2.5
+    /** A series spanning more days than this is drawn as weekly means; past two years, monthly. */
+    const val WEEKLY_AFTER_DAYS = 100L
+    const val MONTHLY_AFTER_DAYS = 730L
+
+    /** The usual spacing between consecutive points (median), null below two points. */
+    fun medianStep(points: List<DatedValue>): Long? {
+        if (points.size < 2) return null
+        val steps = points.zipWithNext { a, b -> b.epochDay - a.epochDay }.sorted()
+        return steps[steps.size / 2]
+    }
+
+    /** WEEKS or MONTHS when [points] (sorted) is long enough to be drawn as means, null when it is
+     *  drawn as is. */
+    fun averagingUnit(points: List<DatedValue>): java.time.temporal.ChronoUnit? {
+        if (points.size < 2) return null
+        val spanDays = points.last().epochDay - points.first().epochDay
+        return when {
+            spanDays > MONTHLY_AFTER_DAYS -> java.time.temporal.ChronoUnit.MONTHS
+            spanDays > WEEKLY_AFTER_DAYS -> java.time.temporal.ChronoUnit.WEEKS
+            else -> null
+        }
+    }
+
+    /** [points] (sorted) as weekly or monthly means when the history is long, else unchanged. Each
+     *  mean is dated at the start of its week (Monday) or month. */
+    fun bucketed(points: List<DatedValue>): List<DatedValue> {
+        val unit = averagingUnit(points) ?: return points
+        return points.groupBy { p ->
+            val d = java.time.LocalDate.ofEpochDay(p.epochDay)
+            val start = if (unit == java.time.temporal.ChronoUnit.MONTHS) d.withDayOfMonth(1)
+            else d.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+            start.toEpochDay()
+        }.map { (start, group) -> DatedValue(start, group.map { it.value }.average()) }.sortedBy { it.epochDay }
+    }
+
+    /** A run index per point: it steps up wherever the gap to the previous point is more than
+     *  [gapFactor] times the usual spacing, so each run is drawn as its own line. */
+    fun runs(points: List<DatedValue>, gapFactor: Double = GAP_FACTOR): List<Int> {
+        val step = medianStep(points) ?: return List(points.size) { 0 }
+        var run = 0
+        val out = mutableListOf(0)
+        for (i in 1 until points.size) {
+            if (points[i].epochDay - points[i - 1].epochDay > gapFactor * step) run++
+            out += run
+        }
+        return out
+    }
+}
+
 private fun DrawScope.drawBaseline(color: Color = Palette.hairline) {
     val y = size.height / 2f
     drawLine(
@@ -214,43 +315,46 @@ fun LineChart(
     // the 0-21 scale) pass their axis formatter so the label can't leak the stored scale as a bare
     // unconverted number. Default null keeps every other caller byte-identical.
     formatValue: ((Double) -> String)? = null,
+    // Dated mode: each value's x position as a 0-1 fraction of the window, and a run index per value so
+    // the line breaks where readings are missing (see TrendShaping). Null keeps the evenly spaced chart
+    // every other caller draws.
+    xFractions: List<Float>? = null,
+    runs: List<Int>? = null,
+    showAverage: Boolean = false,
 ) {
     val cleanValues = remember(values) { values.filter { it.isFinite() } }
+    val dated = xFractions != null && xFractions.size == cleanValues.size
+    // A dated chart can show a single reading (a dot on its day); the evenly spaced one needs two.
+    val minPoints = if (dated) 1 else 2
+    fun layout(w: Float, h: Float, topPad: Float, bottomPad: Float): List<Offset> =
+        if (dated) pointsAt(cleanValues, xFractions!!, w, h, topPad, bottomPad)
+        else pointsFor(cleanValues, w, h, topPad, bottomPad)
+    fun nearest(w: Float, x: Float): Int =
+        if (dated) xFractions!!.indices.minByOrNull { abs(datedX(xFractions[it], w) - x) } ?: -1
+        else nearestIndexForX(count = cleanValues.size, width = w, x = x)
     var selectedIndex by remember(cleanValues) { mutableIntStateOf(-1) }
     val interactiveModifier = if (selectionEnabled) {
         Modifier
-            .pointerInput(cleanValues) {
+            .pointerInput(cleanValues, xFractions) {
                 detectTapGestures(
                     onTap = { offset ->
-                        if (cleanValues.size >= 2 && size.width > 0) {
-                            selectedIndex = nearestIndexForX(
-                                count = cleanValues.size,
-                                width = size.width.toFloat(),
-                                x = offset.x,
-                            )
+                        if (cleanValues.size >= minPoints && size.width > 0) {
+                            selectedIndex = nearest(size.width.toFloat(), offset.x)
                         }
                     },
                 )
             }
             .then(
                 if (dragSelectionEnabled) {
-                    Modifier.pointerInput(cleanValues) {
+                    Modifier.pointerInput(cleanValues, xFractions) {
                         detectHorizontalDragGestures(
                             onDragStart = { start ->
-                                if (cleanValues.size < 2 || size.width <= 0f) return@detectHorizontalDragGestures
-                                selectedIndex = nearestIndexForX(
-                                    count = cleanValues.size,
-                                    width = size.width.toFloat(),
-                                    x = start.x,
-                                )
+                                if (cleanValues.size < minPoints || size.width <= 0f) return@detectHorizontalDragGestures
+                                selectedIndex = nearest(size.width.toFloat(), start.x)
                             },
                             onHorizontalDrag = { change, _ ->
-                                if (cleanValues.size < 2 || size.width <= 0f) return@detectHorizontalDragGestures
-                                selectedIndex = nearestIndexForX(
-                                    count = cleanValues.size,
-                                    width = size.width.toFloat(),
-                                    x = change.position.x,
-                                )
+                                if (cleanValues.size < minPoints || size.width <= 0f) return@detectHorizontalDragGestures
+                                selectedIndex = nearest(size.width.toFloat(), change.position.x)
                                 change.consume()
                             },
                         )
@@ -303,17 +407,21 @@ fun LineChart(
                     val strokePx = 2.5f
                     val topPad = strokePx + 4f
                     val bottomPad = strokePx + 4f
-                    val pts = pointsFor(cleanValues, size.width, size.height, topPad, bottomPad)
+                    val pts = layout(size.width, size.height, topPad, bottomPad)
                     if (pts.isEmpty()) {
                         onDrawBehind { drawBaseline() }
                     } else {
+                        // Each run of consecutive readings is its own line and fill; no runs = one run.
+                        val spans = runSpans(if (dated) runs else null, pts.size)
                         val fillPath = if (fill) {
                             Path().apply {
-                                moveTo(pts.first().x, size.height)
-                                lineTo(pts.first().x, pts.first().y)
-                                for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-                                lineTo(pts.last().x, size.height)
-                                close()
+                                for (r in spans) {
+                                    if (r.first == r.last) continue
+                                    moveTo(pts[r.first].x, size.height)
+                                    for (i in r) lineTo(pts[i].x, pts[i].y)
+                                    lineTo(pts[r.last].x, size.height)
+                                    close()
+                                }
                             }
                         } else {
                             null
@@ -332,17 +440,35 @@ fun LineChart(
                             null
                         }
                         val linePath = Path().apply {
-                            moveTo(pts.first().x, pts.first().y)
-                            for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+                            for (r in spans) {
+                                moveTo(pts[r.first].x, pts[r.first].y)
+                                for (i in (r.first + 1)..r.last) lineTo(pts[i].x, pts[i].y)
+                            }
                         }
+                        // A reading with no neighbour is a dot (a line needs two points).
+                        val lone = spans.filter { it.first == it.last }.map { pts[it.first] }
+                        // y is linear in value, so the mean of the plotted ys is the average's y.
+                        val avgY = if (dated && showAverage && pts.size >= 2) pts.map { it.y }.average().toFloat() else null
+                        val avgDash = PathEffect.dashPathEffect(floatArrayOf(8f, 10f))
                         val lineStroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
                         onDrawBehind {
                             // Soft gradient fill under the curve.
                             if (fillPath != null && fillBrush != null) {
                                 drawPath(path = fillPath, brush = fillBrush)
                             }
+                            // The average, as a quiet dashed rule behind the line.
+                            if (avgY != null) {
+                                drawLine(
+                                    color = Palette.textTertiary.copy(alpha = 0.55f),
+                                    start = Offset(0f, avgY),
+                                    end = Offset(size.width, avgY),
+                                    strokeWidth = 2f,
+                                    pathEffect = avgDash,
+                                )
+                            }
                             // The line itself.
                             drawPath(path = linePath, color = color, style = lineStroke)
+                            lone.forEach { drawCircle(color = color, radius = 6f, center = it) }
                         }
                     }
                 }
@@ -354,7 +480,7 @@ fun LineChart(
                         val strokePx = 2.5f
                         val topPad = strokePx + 4f
                         val bottomPad = strokePx + 4f
-                        val pts = pointsFor(cleanValues, size.width, size.height, topPad, bottomPad)
+                        val pts = layout(size.width, size.height, topPad, bottomPad)
                         if (selectedIndex in pts.indices) {
                             val p = pts[selectedIndex]
                             drawLine(
@@ -814,9 +940,27 @@ fun TimelineChart(
     bounds: LongRange,
     color: Color,
     modifier: Modifier,
+    // False on the whole window: there is nothing to pan to, so a one-finger drag reads the value under
+    // the finger instead (pinch still zooms). True once zoomed in: a drag pans.
+    zoomed: Boolean = true,
+    /** Text for the reading under the finger, e.g. "66 bpm · 09:55". Null = no readout. */
+    readout: ((TimelinePoint) -> String)? = null,
     onWindowChange: (LongRange) -> Unit,
 ) {
     val span = (windowEnd - windowStart).coerceAtLeast(1L)
+    // The gesture coroutine outlives recompositions; read the live window and mode through these.
+    val liveStart by rememberUpdatedState(windowStart)
+    val liveEnd by rememberUpdatedState(windowEnd)
+    val liveZoomed by rememberUpdatedState(zoomed)
+    var scrubX by remember { mutableStateOf<Float?>(null) }
+    val readoutPaint = remember(color) {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            textSize = 30f
+            this.color = color.copy(alpha = StrandAlpha.chartLabel).toArgb()
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        }
+    }
     val vis = remember(points, windowStart, windowEnd) {
         points.filter { it.ts in windowStart..windowEnd && it.value.isFinite() }
     }
@@ -832,7 +976,12 @@ fun TimelineChart(
             .pointerInput(bounds) {
                 detectTransformGestures { centroid, pan, zoom, _ ->
                     val width = size.width.toFloat().coerceAtLeast(1f)
-                    var window = windowStart..windowEnd
+                    if (!liveZoomed && zoom == 1f) {
+                        scrubX = centroid.x
+                        return@detectTransformGestures
+                    }
+                    scrubX = null
+                    var window = liveStart..liveEnd
                     // Pinch zooms about the gesture centroid; pan shifts the window.
                     if (zoom != 1f) {
                         val frac = (centroid.x / width).coerceIn(0f, 1f)
@@ -844,6 +993,14 @@ fun TimelineChart(
                         window = pannedWindow(window, (-pan.x * secPerPx).toLong(), bounds)
                     }
                     onWindowChange(window)
+                }
+            }
+            // Lifting the finger clears the readout.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do { val event = awaitPointerEvent() } while (event.changes.any { it.pressed })
+                    scrubX = null
                 }
             },
     ) {
@@ -892,6 +1049,30 @@ fun TimelineChart(
                 color = color,
                 style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
+            // The reading under the finger: a hairline, a dot and its value.
+            val sx = scrubX
+            if (sx != null && readout != null) {
+                val p = vis.minBy { abs(px(it.ts) - sx) }
+                val at = Offset(px(p.ts), py(p.value))
+                drawLine(
+                    color = color.copy(alpha = StrandAlpha.chartMarker),
+                    start = Offset(at.x, 0f),
+                    end = Offset(at.x, size.height),
+                    strokeWidth = 1.5f,
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(color = Palette.surfaceBase.copy(alpha = StrandAlpha.chartShadow), radius = 9f, center = at)
+                drawCircle(color = color, radius = 4.5f, center = at)
+                // On a plate, so the line running behind it does not cut through the digits.
+                val label = readout(p)
+                drawRoundRect(
+                    color = Palette.surfaceBase.copy(alpha = 0.85f),
+                    topLeft = Offset(0f, 0f),
+                    size = androidx.compose.ui.geometry.Size(readoutPaint.measureText(label) + 16f, 44f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f),
+                )
+                drawContext.canvas.nativeCanvas.drawText(label, 8f, 32f, readoutPaint)
+            }
         }
     }
 }

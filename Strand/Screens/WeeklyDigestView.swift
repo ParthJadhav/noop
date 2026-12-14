@@ -161,8 +161,7 @@ struct WeeklyDigestContent: View {
 
     private var header: some View {
         ZStack(alignment: .leading) {
-            ScenicHeroBackground(domain: .charge, starCount: 26)
-                .clipShape(RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous))
+            FrostedCardSurface()
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Week in review").strandOverline()
@@ -524,7 +523,7 @@ private func previewDigest() -> WeeklyDigest {
     WeeklyDigestContent(digest: previewDigest(), compact: true)
         .padding(24)
         .frame(width: 420)
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
         .preferredColorScheme(.dark)
 }
 
@@ -534,7 +533,7 @@ private func previewDigest() -> WeeklyDigest {
             .padding(24)
     }
     .frame(width: 520, height: 680)
-    .background(StrandPalette.surfaceBase)
+    .background(SkinBackdrop())
     .preferredColorScheme(.dark)
 }
 #endif

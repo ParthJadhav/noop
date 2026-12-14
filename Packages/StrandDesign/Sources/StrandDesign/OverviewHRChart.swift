@@ -427,7 +427,10 @@ public struct OverviewHRChart: View {
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 5)) { _ in
                 AxisGridLine().foregroundStyle(StrandPalette.hairline.opacity(0.4))
-                AxisValueLabel().foregroundStyle(StrandPalette.textTertiary)
+                // Time of day only: the screen already names the day, and a dated label is too wide.
+                AxisValueLabel(format: xDomain.upperBound.timeIntervalSince(xDomain.lowerBound) > 6 * 3600
+                               ? Date.FormatStyle.dateTime.hour() : Date.FormatStyle.dateTime.hour().minute())
+                    .foregroundStyle(StrandPalette.textTertiary)
                     .font(StrandFont.footnote)
             }
         }
@@ -493,6 +496,13 @@ public struct OverviewHRChart: View {
                               && newDomain.upperBound >= zoomClampBounds.upperBound) ? nil : newDomain
             },
             reset: { zoomDomain = nil },
+            scrub: { x in
+                guard showsHover else { return }
+                // Non-animating transaction, same reason as hover (TrendChart #104 flicker).
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) { hoverX = x }
+            },
             zoom: { base, scale, frac, bounds in Self.zoomed(base, scale: scale, anchorFraction: frac, bounds: bounds) },
             pan: { base, dx, plotWidth, bounds in
                 // Map a horizontal drag (points) to seconds across the current visible span.
@@ -616,10 +626,17 @@ private struct ZoomPanModifier: ViewModifier {
     let apply: (ClosedRange<Date>) -> Void
     /// Drop the zoom window back to the full extent (sets the bound `zoomDomain` to nil).
     let reset: () -> Void
+    /// Move the readout crosshair to this x (nil clears it).
+    let scrub: (CGFloat?) -> Void
     let zoom: (ClosedRange<Date>, Double, Double, ClosedRange<Date>) -> ClosedRange<Date>
     let pan: (ClosedRange<Date>, CGFloat, CGFloat, ClosedRange<Date>) -> ClosedRange<Date>
 
     @State private var plotWidth: CGFloat = 1
+    /// What the drag in progress does, decided on its first movement. On the whole window there is
+    /// nothing to pan to, so a sideways drag reads the value under the finger; zoomed in, it pans.
+    /// A mostly vertical drag is left to the page scroll.
+    private enum DragMode { case pan, scrub, ignore }
+    @State private var dragMode: DragMode?
     // Reduce Motion: the reset snaps instantly when on, otherwise it eases out (the gesture frames
     // themselves are never animated, per the per-frame apply below, so only the reset honours this).
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -634,11 +651,23 @@ private struct ZoomPanModifier: ViewModifier {
         guard isActive else { return AnyView(content) }
         let drag = DragGesture(minimumDistance: 6)
             .onChanged { value in
-                let base = anchor ?? current()
-                if anchor == nil { anchor = base }
-                apply(pan(base, value.translation.width, plotWidth, bounds))
+                let mode = dragMode ?? (isZoomed() ? .pan
+                    : abs(value.translation.width) >= abs(value.translation.height) ? .scrub : .ignore)
+                if dragMode == nil { dragMode = mode }
+                switch mode {
+                case .pan:
+                    let base = anchor ?? current()
+                    if anchor == nil { anchor = base }
+                    apply(pan(base, value.translation.width, plotWidth, bounds))
+                case .scrub: scrub(value.location.x)
+                case .ignore: break
+                }
             }
-            .onEnded { _ in anchor = nil }
+            .onEnded { _ in
+                if dragMode == .scrub { scrub(nil) }
+                anchor = nil
+                dragMode = nil
+            }
 
         let magnify = MagnificationGesture()
             .onChanged { scale in

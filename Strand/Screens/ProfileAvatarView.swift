@@ -104,7 +104,7 @@ enum AvatarImage {
     }
     .padding(40)
     .frame(width: 360, height: 240)
-    .background(StrandPalette.surfaceBase)
+    .background(SkinBackdrop())
     .preferredColorScheme(.dark)
 }
 #endif
