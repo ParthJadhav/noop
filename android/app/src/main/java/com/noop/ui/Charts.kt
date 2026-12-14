@@ -197,16 +197,25 @@ object TrendShaping {
         return steps[steps.size / 2]
     }
 
+    /** WEEKS or MONTHS when [points] (sorted) is long enough to be drawn as means, null when it is
+     *  drawn as is. */
+    fun averagingUnit(points: List<DatedValue>): java.time.temporal.ChronoUnit? {
+        if (points.size < 2) return null
+        val spanDays = points.last().epochDay - points.first().epochDay
+        return when {
+            spanDays > MONTHLY_AFTER_DAYS -> java.time.temporal.ChronoUnit.MONTHS
+            spanDays > WEEKLY_AFTER_DAYS -> java.time.temporal.ChronoUnit.WEEKS
+            else -> null
+        }
+    }
+
     /** [points] (sorted) as weekly or monthly means when the history is long, else unchanged. Each
      *  mean is dated at the start of its week (Monday) or month. */
     fun bucketed(points: List<DatedValue>): List<DatedValue> {
-        if (points.size < 2) return points
-        val spanDays = points.last().epochDay - points.first().epochDay
-        if (spanDays <= WEEKLY_AFTER_DAYS) return points
-        val monthly = spanDays > MONTHLY_AFTER_DAYS
+        val unit = averagingUnit(points) ?: return points
         return points.groupBy { p ->
             val d = java.time.LocalDate.ofEpochDay(p.epochDay)
-            val start = if (monthly) d.withDayOfMonth(1)
+            val start = if (unit == java.time.temporal.ChronoUnit.MONTHS) d.withDayOfMonth(1)
             else d.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
             start.toEpochDay()
         }.map { (start, group) -> DatedValue(start, group.map { it.value }.average()) }.sortedBy { it.epochDay }

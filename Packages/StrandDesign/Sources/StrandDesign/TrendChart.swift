@@ -61,6 +61,12 @@ public struct TrendChart: View {
     /// few readings in it. nil = fitted to the points.
     public var xDomain: ClosedRange<Date>?
 
+    /// `.weekOfYear` or `.month` when `points` (oldest first) is long enough to be drawn as means, nil
+    /// when every day is drawn. For a caption that says what one point is.
+    public static func averagingUnit(for points: [TrendPoint]) -> Calendar.Component? {
+        TrendShaping.unit(for: points)
+    }
+
     /// Mean of all point values, computed once in `init` so the area fill's gradient
     /// stop doesn't run an O(n) reduce for every mark on every render.
     private let averageValue: Double
@@ -389,15 +395,21 @@ enum TrendShaping {
         return steps[steps.count / 2]
     }
 
+    /// `.weekOfYear` or `.month` when `points` (sorted) is a daily series long enough to be drawn as
+    /// means, nil when it is drawn as is.
+    static func unit(for points: [TrendPoint]) -> Calendar.Component? {
+        guard let first = points.first, let last = points.last, let step = medianStep(points),
+              step >= 20 * 3600 else { return nil }
+        let spanDays = last.date.timeIntervalSince(first.date) / 86_400
+        guard spanDays > weeklyAfterDays else { return nil }
+        return spanDays > monthlyAfterDays ? .month : .weekOfYear
+    }
+
     /// `points` (sorted) as weekly or monthly means when it is a long daily series, else unchanged.
     /// Each mean is dated at the start of its week/month.
     static func bucketed(_ points: [TrendPoint],
                          calendar: Calendar = .current) -> (points: [TrendPoint], unit: Calendar.Component?) {
-        guard let first = points.first, let last = points.last, let step = medianStep(points),
-              step >= 20 * 3600 else { return (points, nil) }
-        let spanDays = last.date.timeIntervalSince(first.date) / 86_400
-        guard spanDays > weeklyAfterDays else { return (points, nil) }
-        let unit: Calendar.Component = spanDays > monthlyAfterDays ? .month : .weekOfYear
+        guard let unit = unit(for: points) else { return (points, nil) }
         var out: [TrendPoint] = []
         var sum = 0.0, count = 0.0
         for p in points {

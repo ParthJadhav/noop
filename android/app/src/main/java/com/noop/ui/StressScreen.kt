@@ -932,7 +932,11 @@ private fun StressTrendSection(model: StressModel, modifier: Modifier = Modifier
                         Column(modifier = Modifier.weight(1f)) {
                             Overline("Stress · ${range.label}")
                             Text(
-                                "Daily 0-3 proxy",
+                                when (trend.averagedBy) {
+                                    java.time.temporal.ChronoUnit.MONTHS -> "Monthly average, 0-3 proxy"
+                                    java.time.temporal.ChronoUnit.WEEKS -> "Weekly average, 0-3 proxy"
+                                    else -> "Daily 0-3 proxy"
+                                },
                                 style = NoopType.footnote,
                                 color = Palette.textTertiary,
                             )
@@ -1165,6 +1169,8 @@ internal class StressModel private constructor(
         val values: List<Double>,
         val fractions: List<Float>,
         val runs: List<Int>,
+        /** What each drawn point averages: WEEKS, MONTHS, or null for single days. */
+        val averagedBy: java.time.temporal.ChronoUnit?,
     )
 
     /** The daily proxy trend inside the selected window. The window ends today and is never swapped
@@ -1184,6 +1190,7 @@ internal class StressModel private constructor(
             values = drawn.map { it.value },
             fractions = drawn.map { ((it.epochDay - start).toFloat() / span).coerceIn(0f, 1f) },
             runs = TrendShaping.runs(drawn),
+            averagedBy = TrendShaping.averagingUnit(inWindow),
         )
     }
 

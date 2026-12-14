@@ -30922,7 +30922,7 @@
         }
       }
     },
-    "Daily 0–3 proxy": {
+    "Daily 0-3 proxy": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -30952,6 +30952,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "每日 0–3 代理指標"
+          }
+        }
+      }
+    },
+    "Monthly average, 0-3 proxy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monatsmittel, 0–3-Proxy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media mensual, indicador 0–3"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media mensile, proxy 0–3"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每月平均，0–3 代理值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每月平均，0–3 代理指標"
+          }
+        }
+      }
+    },
+    "Weekly average, 0-3 proxy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wochenmittel, 0–3-Proxy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media semanal, indicador 0–3"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media settimanale, proxy 0–3"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周平均，0–3 代理值"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每週平均，0–3 代理指標"
           }
         }
       }

@@ -474,7 +474,7 @@ struct StressView: View {
                 let yTop = max(1, peak + 0.3)
                 ChartCard(
                     title: "Stress · \(range.label)",
-                    subtitle: String(localized: "Daily 0-3 proxy"),
+                    subtitle: trendSubtitle(points),
                     trailing: String(localized: "avg \(String(format: "%.1f", avg))"),
                     tint: StressRamp.calm
                 ) {
@@ -511,6 +511,15 @@ struct StressView: View {
                 Spacer()
                 SegmentedPillControl(ExploreRange.allCases, selection: $range) { $0.label }
             }
+        }
+    }
+
+    /// Says what one point on the line is: a day, or the mean of a week or month on a long history.
+    private func trendSubtitle(_ points: [TrendPoint]) -> String {
+        switch TrendChart.averagingUnit(for: points) {
+        case .month: return String(localized: "Monthly average, 0-3 proxy")
+        case .weekOfYear: return String(localized: "Weekly average, 0-3 proxy")
+        default: return String(localized: "Daily 0-3 proxy")
         }
     }
 

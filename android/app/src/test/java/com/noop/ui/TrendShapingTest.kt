@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.temporal.ChronoUnit
 
 class TrendShapingTest {
     private fun days(vararg d: Long) = d.map { DatedValue(it, 1.0) }
@@ -29,6 +30,8 @@ class TrendShapingTest {
         assertEquals(3.0, weekly[5].value, 0.0001)
         assertEquals(weekly.map { it.epochDay }.sorted(), weekly.map { it.epochDay })
         assertTrue(TrendShaping.bucketed((0L until 800L).map { DatedValue(it, 1.0) }).size <= 28)
+        val unit = { n: Long -> TrendShaping.averagingUnit((0L until n).map { DatedValue(it, 1.0) }) }
+        assertEquals(listOf(null, ChronoUnit.WEEKS, ChronoUnit.MONTHS), listOf(unit(30), unit(182), unit(800)))
     }
 
     @Test
