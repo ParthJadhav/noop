@@ -925,7 +925,7 @@ private fun HeartReadout(live: LiveState, bpm: Int?, activeConnection: Boolean, 
                         value = bpm.toDouble(),
                         format = { it.roundToInt().toString() },
                         style = NoopType.number(64f, weight = FontWeight.Bold),
-                        color = Color.White,
+                        color = Palette.textPrimary,
                         modifier = Modifier.clearAndSetSemantics {},
                     )
                 } else {

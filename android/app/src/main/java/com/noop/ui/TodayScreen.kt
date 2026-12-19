@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -1087,10 +1088,10 @@ fun TodayScreen(
         // count-up (the Android equivalent of iOS GlowRing's animated `value`). The Charge ring value reads WHITE
         // (GlowRing's centre label) with a charge-green arc, matching the iOS source.
         item {
+        // The three score tiles are the hero's surface: no card around them.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .frostedCardSurface()
                 .staggeredAppear(1),
         ) {
             ScoreHeroRow(
@@ -1642,7 +1643,7 @@ private fun QuickActionDisc(onClick: () -> Unit) {
             .liquidPress(interaction)
             .clip(CircleShape)
             // Mirrors iOS LiquidAddButton (a "plus" on Circle().fill(.white@0.16)).
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(Palette.textPrimary.copy(alpha = 0.16f))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1654,7 +1655,7 @@ private fun QuickActionDisc(onClick: () -> Unit) {
         Icon(
             Icons.Filled.Add,
             contentDescription = null,
-            tint = Color.White,
+            tint = Palette.textPrimary,
             modifier = Modifier.size(16.dp),
         )
     }
@@ -1871,14 +1872,14 @@ private fun LiquidTodayHeader(
                 // ~28sp Bold rounded, matching iOS `StrandFont.rounded(28)`. NoopType.number is the house tabular
                 // sans; Bold at 28 is the display day title.
                 style = NoopType.number(28f, weight = FontWeight.Bold),
-                color = Color.White,
+                color = Palette.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 humanDate,
                 style = NoopType.caption,
-                color = Color.White.copy(alpha = 0.78f),
+                color = Palette.textPrimary.copy(alpha = 0.78f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1957,8 +1958,8 @@ private fun LiquidBatteryRing(batteryPct: Double?, onClick: () -> Unit) {
             .size(34.dp)
             .liquidPress(interaction)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.16f))
-            .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+            .background(Palette.textPrimary.copy(alpha = 0.16f))
+            .border(1.dp, Palette.textPrimary.copy(alpha = 0.15f), CircleShape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -1980,7 +1981,7 @@ private fun LiquidBatteryRing(batteryPct: Double?, onClick: () -> Unit) {
                 val topLeft = Offset((size.width - d) / 2f, (size.height - d) / 2f)
                 // Track.
                 drawArc(
-                    color = Color.White.copy(alpha = 0.10f),
+                    color = Palette.textPrimary.copy(alpha = 0.10f),
                     startAngle = -90f,
                     sweepAngle = 360f,
                     useCenter = false,
@@ -2002,13 +2003,13 @@ private fun LiquidBatteryRing(batteryPct: Double?, onClick: () -> Unit) {
             Text(
                 "${pct.roundToInt()}",
                 style = NoopType.number(9f, weight = FontWeight.Bold),
-                color = Color.White.copy(alpha = 0.9f),
+                color = Palette.textPrimary.copy(alpha = 0.9f),
             )
         } else {
             Icon(
                 Icons.Filled.BatteryUnknown,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.5f),
+                tint = Palette.textPrimary.copy(alpha = 0.5f),
                 modifier = Modifier.size(15.dp),
             )
         }
@@ -2074,7 +2075,7 @@ private fun LiquidWordmark() {
             Text(
                 ch.toString(),
                 style = NoopType.number(16f, weight = FontWeight.Bold),
-                color = Color.White.copy(alpha = 0.5f),
+                color = Palette.textPrimary.copy(alpha = 0.5f),
             )
         }
     }
@@ -2179,20 +2180,20 @@ private fun ScoreHeroRow(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Metrics.gap, vertical = Metrics.space18),
         ) {
-            // iOS parity (TodayView.scoreHeroRow): three EQUAL rings in CHARGE · EFFORT · REST order, no
-            // enlarged centre, filling the width as one balanced row. Ring stroke 0.10 (WHOOP weight).
-            val ringGap = 14.dp
+            // iOS parity (TodayView.scoreHeroRow): three EQUAL pastel tiles in CHARGE · EFFORT · REST order,
+            // filling the width as one balanced row. The tiles are the hero's surface: no card around them.
+            val ringGap = 8.dp
             val ring = ((maxWidth - ringGap * 2) / 3.1f).coerceIn(90.dp, 112.dp)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ringGap, Alignment.CenterHorizontally),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(ringGap),
                 verticalAlignment = Alignment.Top,
             ) {
                 // CHARGE, recovery 0–100, as a liquid VESSEL with the value counting up over it. Honest
                 // empty / calibrating overlay; badges its recovery winner.
                 HeroRingColumn(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                     domain = DomainTheme.Charge,
                     onInfo = { onScoreInfo(ScoreSection.CHARGE) },
                     provenance = chargeProvenance,
@@ -2215,6 +2216,7 @@ private fun ScoreHeroRow(
                                 fraction = carried.value / 100.0,
                                 value = carried.value,
                                 tint = Palette.recoveryColor(carried.value),
+                                ink = Palette.chargeTileInk,
                                 diameter = ring,
                                 animated = animated,
                                 showsValue = true,
@@ -2224,6 +2226,7 @@ private fun ScoreHeroRow(
                                 fraction = (recovery ?: 0.0) / 100.0,
                                 value = recovery ?: 0.0,
                                 tint = Palette.recoveryColor(recovery ?: 0.0),
+                                ink = Palette.chargeTileInk,
                                 diameter = ring,
                                 animated = animated,
                                 showsValue = recovery != null,
@@ -2236,12 +2239,13 @@ private fun ScoreHeroRow(
                     }
                 }
                 // EFFORT, strain on the gauge, on the user's selected scale, as a liquid vessel.
-                HeroRingColumn(domain = DomainTheme.Effort, onInfo = { onScoreInfo(ScoreSection.EFFORT) }) {
+                HeroRingColumn(modifier = Modifier.weight(1f).fillMaxHeight(), domain = DomainTheme.Effort, onInfo = { onScoreInfo(ScoreSection.EFFORT) }) {
                     Box(contentAlignment = Alignment.Center) {
                         HeroScoreVessel(
                             fraction = if (effortOutOf > 0) effortVal / effortOutOf else 0.0,
                             value = effortVal,
                             tint = Palette.effortTint((strain ?: 0.0) / 100.0),
+                            ink = Palette.effortTileInk,
                             diameter = ring,
                             animated = animated,
                             showsValue = strain != null,
@@ -2253,6 +2257,7 @@ private fun ScoreHeroRow(
                 // REST, sleep composite 0–100, reusing the recovery colour scale, as a liquid vessel. Badges
                 // its real sleep_performance merge winner under the vessel (gated upstream on restScore != null).
                 HeroRingColumn(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                     domain = DomainTheme.Rest,
                     onInfo = { onScoreInfo(ScoreSection.REST) },
                     provenance = restProvenance,
@@ -2265,6 +2270,7 @@ private fun ScoreHeroRow(
                             fraction = (restScore ?: 0.0) / 100.0,
                             value = restScore ?: 0.0,
                             tint = Palette.recoveryColor(restScore ?: 0.0),
+                            ink = Palette.restTileInk,
                             diameter = ring,
                             animated = animated,
                             showsValue = restScore != null,
@@ -2306,18 +2312,41 @@ private fun HeroRingColumn(
     // A1: when non-null (Charge), the ring is tappable and opens the breakdown sheet. The chevron cue is
     // overlaid by the caller INSIDE the ring box so it adds no stacked height (#762 self-sizing parity).
     onRingTap: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
     ring: @Composable () -> Unit,
 ) {
+    val (tileFill, tileInk) = scoreTile(domain)
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(RoundedCornerShape(Metrics.cardRadius))
+            .background(tileFill)
+            .padding(12.dp),
+        horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // The label sits at the top of the tile, as on iOS.
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable { onInfo() }
+                .padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(domain.label.uppercase(), style = NoopType.overline, color = tileInk)
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "How ${domain.label} is calculated",
+                tint = tileInk.copy(alpha = 0.6f),
+                modifier = Modifier.size(14.dp),
+            )
+        }
         if (onRingTap != null) {
             val ringInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .liquidPress(ringInteraction)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(8.dp))
                     .clickable(
                         interactionSource = ringInteraction,
                         indication = null,
@@ -2327,37 +2356,6 @@ private fun HeroRingColumn(
             ) { ring() }
         } else {
             ring()
-        }
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .clickable { onInfo() }
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // #937 parity: an invisible LEADING twin of the trailing chevron. The word + chevron used to
-            // centre as ONE block, which sat the word visibly off the ring's axis (worst on short labels
-            // like REST). Balancing the row with a same-sized alpha-0 chevron re-centres the WORD itself
-            // under the ring while the real chevron stays on the trailing side. alpha(0f) keeps its layout
-            // slot, the clickable Row (the tap target) only ever grows, and the Row stays plain
-            // start-to-end content, no offset maths, so RTL mirrors identically (the icon is AutoMirrored
-            // anyway). Null description keeps it out of TalkBack: it is a spacer, not content.
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = Palette.textSecondary.copy(alpha = 0.6f),
-                modifier = Modifier
-                    .size(14.dp)
-                    .alpha(0f),
-            )
-            Text(domain.label.uppercase(), style = NoopType.overline, color = Palette.textSecondary)
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "How ${domain.label} is calculated",
-                tint = Palette.textSecondary.copy(alpha = 0.6f),
-                modifier = Modifier.size(14.dp),
-            )
         }
         // COMPONENT 4, the real per-metric merge winner under this ring (only when resolved + the ring
         // has a value). Tinted to the source's badge hue, matching the Data Sources footer + iOS. When it
@@ -2390,8 +2388,8 @@ private fun HeroSourcePill(text: String) {
         color = Palette.textSecondary,
         modifier = Modifier
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.05f))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+            .background(Palette.textPrimary.copy(alpha = 0.05f))
+            .border(1.dp, Palette.textPrimary.copy(alpha = 0.18f), shape)
             .padding(horizontal = 8.dp, vertical = 2.5.dp)
             .semantics { contentDescription = "Source: $text" },
     )
@@ -2421,26 +2419,46 @@ private fun HeroScoreVessel(
     animated: Boolean = true,
     showsValue: Boolean = true,
     format: (Double) -> String = { it.roundToInt().toString() },
+    ink: Color = Palette.textPrimary,
 ) {
-    Box(modifier = modifier.size(diameter), contentAlignment = Alignment.Center) {
-        LiquidVessel(
-            value = fraction.coerceIn(0.0, 1.0),
-            tint = tint,
-            animated = animated,
-            modifier = Modifier.size(diameter),
-        )
+    // A score on its tile: the number, big, over a thin bar filled to the score in the score's colour.
+    Column(
+        modifier = modifier.fillMaxWidth().heightIn(min = diameter * 0.62f),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
+    ) {
         if (showsValue) {
-            // Size ≈ diameter × 0.27 (iOS 96→26 ratio), capped.
-            val numberSp = (diameter.value * 0.27f).coerceIn(20f, 30f)
             CountUpText(
                 value = value,
                 format = format,
-                style = NoopType.number(numberSp, weight = FontWeight.Bold),
-                color = Color.White,
+                style = NoopType.number((diameter.value * 0.40f).coerceIn(28f, 44f), weight = FontWeight.Bold),
+                color = ink,
                 modifier = Modifier.clearAndSetSemantics {},
             )
         }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Palette.track),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(if (showsValue) fraction.coerceIn(0.0, 1.0).toFloat() else 0f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(tint),
+            )
+        }
     }
+}
+
+/** A score's pastel tile: its fill and the ink that reads on it. */
+private fun scoreTile(domain: DomainTheme): Pair<Color, Color> = when (domain) {
+    DomainTheme.Charge -> Palette.chargeTile to Palette.chargeTileInk
+    DomainTheme.Effort -> Palette.effortTile to Palette.effortTileInk
+    DomainTheme.Rest -> Palette.restTile to Palette.restTileInk
+    DomainTheme.Stress -> Palette.stressTile to Palette.stressTileInk
 }
 
 /**

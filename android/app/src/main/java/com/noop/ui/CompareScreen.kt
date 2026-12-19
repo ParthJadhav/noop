@@ -996,7 +996,7 @@ private fun PairCard(p: PairResult) {
                         value = p.r,
                         format = { signedR(it) },
                         style = NoopType.number(12f, weight = FontWeight.Bold),
-                        color = Color.White,
+                        color = Palette.textPrimary,
                         modifier = Modifier.clearAndSetSemantics {},
                     )
                 }

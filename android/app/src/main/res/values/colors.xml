@@ -2,6 +2,6 @@
 <resources>
     <!-- From com.noop.ui.Palette. These back the window/system chrome and the widget's error layout only; the
          in-app Compose surfaces read Palette directly. -->
-    <color name="surface_base">#FF1E222D</color>
-    <color name="text_secondary">#FFCECED1</color>
+    <color name="surface_base">#FFF4F2EE</color>
+    <color name="text_secondary">#FF57524B</color>
 </resources>

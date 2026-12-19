@@ -383,7 +383,7 @@ fun BreatheScreen(viewModel: AppViewModel) {
                         Text(
                             bpm?.toString() ?: "—",
                             style = NoopType.number(40f, weight = FontWeight.Bold),
-                            color = Color.White,
+                            color = Palette.textPrimary,
                         )
                         Text("BPM", style = NoopType.footnote.copy(letterSpacing = 0.8.sp), color = Palette.textTertiary)
                     }

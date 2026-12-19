@@ -186,12 +186,12 @@ fun HydrationScreen(viewModel: AppViewModel) {
                                 value = totalMl / 1000.0,
                                 format = { String.format(Locale.US, "%.1f", it) },
                                 style = NoopType.number(40f, weight = FontWeight.Bold),
-                                color = Color.White,
+                                color = Palette.textPrimary,
                             )
                             Text(
                                 String.format(Locale.US, "of %.1f L", goalMl / 1000.0),
                                 style = NoopType.subhead,
-                                color = Color.White.copy(alpha = 0.72f),
+                                color = Palette.textPrimary.copy(alpha = 0.72f),
                             )
                         }
                     }
@@ -211,7 +211,7 @@ fun HydrationScreen(viewModel: AppViewModel) {
                     Text(
                         "${kotlin.math.min(100, (fraction * 100).toInt())}% of today's goal",
                         style = NoopType.footnote,
-                        color = Color.White.copy(alpha = 0.6f),
+                        color = Palette.textPrimary.copy(alpha = 0.6f),
                     )
                 }
             }

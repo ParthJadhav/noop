@@ -27,7 +27,8 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.noop.R
 import com.noop.ui.MainActivity
-import com.noop.ui.Palette
+import androidx.glance.color.ColorProvider as DayNight
+import androidx.compose.ui.graphics.Color
 import java.text.DateFormat
 import java.util.Date
 
@@ -65,18 +66,22 @@ class NoopGlanceWidget : GlanceAppWidget() {
     }
 }
 
-private val textPrimary = ColorProvider(Palette.textPrimary)
-private val textSecondary = ColorProvider(Palette.textSecondary)
+// Palette's light and dark values, as day/night pairs: the widget draws outside the app, so it follows the
+// launcher's mode rather than the app's.
+private val textPrimary = DayNight(day = Color(0xFF1D1B18), night = Color(0xFFF4F2EE))
+private val textSecondary = DayNight(day = Color(0xFF57524B), night = Color(0xFFC9C4BC))
+private val sheet = DayNight(day = Color(0xFFF4F2EE), night = Color(0xFF141312))
+private val warm = DayNight(day = Color(0xFFC95E26), night = Color(0xFFF6B48A))
 
-/** Charge and Rest read white, and warm under the app-wide 34 cut (RecoveryScorer.band). */
-private fun bandColor(score: Int): ColorProvider = if (score >= 34) textPrimary else ColorProvider(Palette.recovery000)
+/** Charge and Rest read in ink, and warm under the app-wide 34 cut (RecoveryScorer.band). */
+private fun bandColor(score: Int): ColorProvider = if (score >= 34) textPrimary else warm
 
 @Composable
 private fun WidgetContent(snap: WidgetSnapshot) {
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(ColorProvider(Palette.surfaceBase))
+            .background(sheet)
             .cornerRadius(16.dp)
             .clickable(actionStartActivity<MainActivity>())
             .padding(horizontal = 14.dp, vertical = 12.dp),

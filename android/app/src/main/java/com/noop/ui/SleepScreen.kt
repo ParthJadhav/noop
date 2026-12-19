@@ -710,7 +710,7 @@ private fun SleepHeroVessel(fraction: Double, value: Double, tint: Color, diamet
             value = value,
             format = { it.roundToInt().toString() },
             style = NoopType.number(numberSp, weight = FontWeight.Bold),
-            color = Color.White,
+            color = Palette.textPrimary,
             modifier = Modifier.clearAndSetSemantics {},
         )
     }

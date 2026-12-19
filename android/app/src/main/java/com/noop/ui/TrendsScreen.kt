@@ -694,7 +694,7 @@ private fun HeadlineVessel(value: Double, tint: Color) {
             value = value,
             format = { "${it.roundToInt()}" },
             style = NoopType.number(17f, weight = FontWeight.Bold),
-            color = Color.White,
+            color = Palette.textPrimary,
             modifier = Modifier.clearAndSetSemantics {},
         )
     }

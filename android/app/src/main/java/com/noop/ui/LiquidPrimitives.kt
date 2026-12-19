@@ -58,7 +58,7 @@ fun LiquidTube(
         val y = size.height / 2f
         fun line(to: Float, color: Color) =
             drawLine(color, Offset(bar / 2f, y), Offset(maxOf(bar / 2f, to - bar / 2f), y), bar, StrokeCap.Round)
-        line(size.width, Color.White.copy(alpha = 0.16f))
+        line(size.width, Palette.textPrimary.copy(alpha = 0.16f))
         if (frac > 0) line(size.width * frac.coerceAtMost(1.0).toFloat(), tint)
     }
 }
@@ -67,7 +67,7 @@ fun LiquidTube(
 @Composable
 fun LiquidThread(
     bpm: List<Double>,
-    tint: Color = Color.White,
+    tint: Color = Palette.textPrimary,
     height: Dp = 96.dp,
     modifier: Modifier = Modifier,
 ) {

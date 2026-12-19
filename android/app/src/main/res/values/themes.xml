@@ -3,7 +3,7 @@
     <!--
       App theme. Compose owns all in-app styling via com.noop.ui.NoopTheme; this base
       theme only sets the window/system-bar chrome so there is no white flash before
-      the first Compose frame. It matches surfaceBase, the sheet's mid-tone.
+      the first Compose frame. It matches surfaceBase (paper, or near-black in dark mode).
 
       The parent is the framework dark Material theme (no extra library needed — Compose
       Material3 comes from the androidx.compose.material3 artifact, not a platform theme),
@@ -11,8 +11,8 @@
 
       The status/nav bars are TRANSPARENT so the Compose sheet paints
       edge-to-edge under the notch + gesture pill (fixes the black band on themed surfaces —
-      #578). NoopTheme sets
-      light system-bar icons via isAppearanceLightStatusBars in Theme.kt.
+      #578). NoopTheme sets the system-bar icons to suit the
+      sheet (dark on paper, light in dark mode) via isAppearanceLightStatusBars in Theme.kt.
     -->
     <style name="Theme.NOOP" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/surface_base</item>

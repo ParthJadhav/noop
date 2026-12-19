@@ -12,6 +12,11 @@ import androidx.compose.material3.darkColorScheme
 import android.app.Activity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -26,9 +31,17 @@ import com.noop.R
 
 // MARK: - Palette
 //
-// One dark blue sheet on every screen, white type, and white data; a low score or a warning turns warm.
-// The values match StrandDesign/Palette.swift. Colours that get dimmed at their call sites are solid;
-// only the lines and insets that sit on a tile are translucent.
+// Ink on a paper sheet, paper on a warm near-black sheet in dark mode. Each score owns a pastel world:
+// Charge peach, Effort lavender, Rest green, Stress amber. The values match StrandDesign/Palette.swift.
+// Every colour reads [ThemeMode.dark], so a theme flip re-colours live, as a chart-style flip does.
+
+/** Whether the phone is in dark mode. [NoopTheme] keeps it current. */
+object ThemeMode {
+    var dark by mutableStateOf(true)
+}
+
+/** [light] or [dark] (ARGB), whichever the phone's mode calls for. */
+internal fun dyn(light: Long, dark: Long) = Color(if (ThemeMode.dark) dark else light)
 
 object Palette {
 
@@ -37,31 +50,43 @@ object Palette {
     val isClassic: Boolean get() = ChartStylePrefs.style == ChartStyle.CLASSIC
 
     // Surfaces.
-    val surfaceBase = Color(0xFF1E222D)
-    val surfaceRaised = Color(0xFF323640)
-    val surfaceOverlay = Color(0xFF353942)
-    val surfaceInset = Color(0x12FFFFFF)
-    val hairline = Color(0x24FFFFFF)
-    val hairlineStrong = Color(0x4DFFFFFF)
+    val surfaceBase get() = dyn(0xFFF4F2EE, 0xFF141312)
+    val surfaceRaised get() = dyn(0xFFFFFFFF, 0xFF201F1D)
+    val surfaceOverlay get() = dyn(0xFFFFFFFF, 0xFF262523)
+    val surfaceInset get() = dyn(0xFFEEEAE4, 0xFF2A2826)
+    val hairline get() = dyn(0xFFE6E1D9, 0x1AFFFFFF)
+    val hairlineStrong get() = dyn(0xFFD6CFC4, 0x33FFFFFF)
 
     // Text.
-    val textPrimary = Color(0xFFFFFFFF)
-    val textSecondary = Color(0xFFCECED1)
-    val textTertiary = Color(0xFFA5A7AB)
+    val textPrimary get() = dyn(0xFF1D1B18, 0xFFF4F2EE)
+    val textSecondary get() = dyn(0xFF57524B, 0xFFC9C4BC)
+    val textTertiary get() = dyn(0xFF7A756D, 0xFF8F8A82)
 
     // Accent.
-    val accent = Color(0xFFFFFFFF)
-    val accentHover = Color(0xFFFFFFFF)
-    val accentMuted = Color(0x1FFFFFFF)
-    val focusRing = Color(0xFFFFFFFF)
+    val accent get() = dyn(0xFF1D1B18, 0xFFF4F2EE)
+    val accentHover get() = dyn(0xFF3A3631, 0xFFFFFFFF)
+    val accentMuted get() = dyn(0x141D1B18, 0x1FFFFFFF)
+    val focusRing get() = dyn(0xFF1D1B18, 0xFFF4F2EE)
+    /** The unlit part of a dial, slider or progress bar. */
+    val track get() = dyn(0x1A1D1B18, 0x29FFFFFF)
+
+    // Pastel score tiles: a fill and the ink that reads on it, per score world.
+    val chargeTile get() = dyn(0xFFFDE7D6, 0xFF3A2619)
+    val chargeTileInk get() = dyn(0xFF6B3410, 0xFFFDE7D6)
+    val effortTile get() = dyn(0xFFE4E1FB, 0xFF272448)
+    val effortTileInk get() = dyn(0xFF2E2771, 0xFFE4E1FB)
+    val restTile get() = dyn(0xFFDCF2E6, 0xFF1B3328)
+    val restTileInk get() = dyn(0xFF0F5132, 0xFFDCF2E6)
+    val stressTile get() = dyn(0xFFFBEFD6, 0xFF3A3018)
+    val stressTileInk get() = dyn(0xFF6B4A0E, 0xFFFBEFD6)
     const val disabledOpacity = 0.45f
 
     // Recovery / Charge gradient.
-    val recovery000 = Color(0xFFFFC9BC)
-    val recovery030 = Color(0xFFFFC9BC)
-    val recovery055 = Color(0xFFFFE6E0)
-    val recovery078 = Color(0xFFFFFFFF)
-    val recovery100 = Color(0xFFFFFFFF)
+    val recovery000 get() = dyn(0xFFF2C3A4, 0xFF6B3A20)
+    val recovery030 get() = dyn(0xFFEDA77C, 0xFF9A5430)
+    val recovery055 get() = dyn(0xFFE68C58, 0xFFC9733F)
+    val recovery078 get() = dyn(0xFFE0743A, 0xFFE99060)
+    val recovery100 get() = dyn(0xFFC95E26, 0xFFF6B48A)
 
     /** Ordered gradient stops for the recovery scale (warm to white, or Classic red→green). */
     val recoveryStops: List<Pair<Float, Color>>
@@ -69,61 +94,61 @@ object Palette {
                 else listOf(0.00f to recovery000, 0.30f to recovery030, 0.55f to recovery055, 0.78f to recovery078, 1.00f to recovery100)
 
     // Strain / Effort ramp.
-    val strain000 = Color(0xFF9A9BA0)
-    val strain033 = Color(0xFFC0C1C5)
-    val strain066 = Color(0xFFDFE0E1)
-    val strain100 = Color(0xFFFFFFFF)
+    val strain000 get() = dyn(0xFFC9C3F4, 0xFF3E3878)
+    val strain033 get() = dyn(0xFFA49AEB, 0xFF5C53B0)
+    val strain066 get() = dyn(0xFF7F73DE, 0xFF8278DC)
+    val strain100 get() = dyn(0xFF5B4ECB, 0xFFACA3F2)
 
     val strainStops: List<Pair<Float, Color>>
         get() = if (isClassic) ClassicRamp.strain
                 else listOf(0.00f to strain000, 0.33f to strain033, 0.66f to strain066, 1.00f to strain100)
 
     // Sleep stages (Classic adds a purple REM).
-    val sleepAwake get() = if (isClassic) ClassicRamp.sleepAwake else Color(0xFFFFC9BC)
-    val sleepLight get() = if (isClassic) ClassicRamp.sleepLight else Color(0xFF6F7279)
-    val sleepDeep get() = if (isClassic) ClassicRamp.sleepDeep else Color(0xFFFFFFFF)
-    val sleepREM get() = if (isClassic) ClassicRamp.sleepREM else Color(0xFFB0B2B6)
+    val sleepAwake get() = if (isClassic) ClassicRamp.sleepAwake else dyn(0xFFE0743A, 0xFFE99060)
+    val sleepLight get() = if (isClassic) ClassicRamp.sleepLight else dyn(0xFFA9DDC1, 0xFF2F6B4B)
+    val sleepDeep get() = if (isClassic) ClassicRamp.sleepDeep else dyn(0xFF1E7A4C, 0xFF8ED9B0)
+    val sleepREM get() = if (isClassic) ClassicRamp.sleepREM else dyn(0xFF4FB282, 0xFF55A57C)
 
     // HR zones (Classic = grey→green→yellow→orange→red).
-    val zone1 get() = if (isClassic) ClassicRamp.zone1 else Color(0xFF62656C)
-    val zone2 get() = if (isClassic) ClassicRamp.zone2 else Color(0xFF8F9196)
-    val zone3 get() = if (isClassic) ClassicRamp.zone3 else Color(0xFFC0C1C5)
-    val zone4 get() = if (isClassic) ClassicRamp.zone4 else Color(0xFFFFFFFF)
-    val zone5 get() = if (isClassic) ClassicRamp.zone5 else Color(0xFFFFC9BC)
+    val zone1 get() = if (isClassic) ClassicRamp.zone1 else dyn(0xFFD6CFC4, 0xFF4A4641)
+    val zone2 get() = if (isClassic) ClassicRamp.zone2 else dyn(0xFFF2C3A4, 0xFF7A4628)
+    val zone3 get() = if (isClassic) ClassicRamp.zone3 else dyn(0xFFEDA77C, 0xFFB0643A)
+    val zone4 get() = if (isClassic) ClassicRamp.zone4 else dyn(0xFFE0743A, 0xFFE99060)
+    val zone5 get() = if (isClassic) ClassicRamp.zone5 else dyn(0xFFC2452B, 0xFFF27A5E)
 
     /** HR zones indexed 1..5; index 0 mirrors zone1 for convenience. */
     val hrZones: List<Color> get() = listOf(zone1, zone1, zone2, zone3, zone4, zone5)
 
     // Status (Classic = green/amber/red).
-    val statusPositive get() = if (isClassic) ClassicRamp.statusPositive else Color(0xFFFFFFFF)
-    val statusWarning get() = if (isClassic) ClassicRamp.statusWarning else Color(0xFFFFC9BC)
-    val statusCritical get() = if (isClassic) ClassicRamp.statusCritical else Color(0xFFFFC9BC)
+    val statusPositive get() = if (isClassic) ClassicRamp.statusPositive else dyn(0xFF3FAE74, 0xFF6CCB97)
+    val statusWarning get() = if (isClassic) ClassicRamp.statusWarning else dyn(0xFFD9A23A, 0xFFEBC067)
+    val statusCritical get() = if (isClassic) ClassicRamp.statusCritical else dyn(0xFFD9534F, 0xFFF27A5E)
 
     // Per-metric accents (Classic = purple HRV, red risk).
-    val metricCyan get() = if (isClassic) ClassicRamp.metricCyan else Color(0xFFFFFFFF)
-    val metricPurple get() = if (isClassic) ClassicRamp.metricPurple else Color(0xFFFFFFFF)
-    val metricAmber get() = if (isClassic) ClassicRamp.metricAmber else Color(0xFFFFFFFF)
-    val metricRose get() = if (isClassic) ClassicRamp.metricRose else Color(0xFFFFC9BC)
+    val metricCyan get() = if (isClassic) ClassicRamp.metricCyan else dyn(0xFF2E92B4, 0xFF5BB8D6)
+    val metricPurple get() = if (isClassic) ClassicRamp.metricPurple else dyn(0xFF5B4ECB, 0xFFACA3F2)
+    val metricAmber get() = if (isClassic) ClassicRamp.metricAmber else dyn(0xFFD9A23A, 0xFFEBC067)
+    val metricRose get() = if (isClassic) ClassicRamp.metricRose else dyn(0xFFD9534F, 0xFFF27A5E)
 
     /** Distinct line colours for a chart of several series. */
-    val seriesColors = listOf(Color(0xFFFFFFFF), Color(0xFF8FB2FF), Color(0xFFF2B84B), Color(0xFFFF9C8A))
+    val seriesColors get() = listOf(dyn(0xFF1D1B18, 0xFFF4F2EE), dyn(0xFF5B4ECB, 0xFFACA3F2), dyn(0xFFD9A23A, 0xFFEBC067), dyn(0xFFE0743A, 0xFFE99060))
 
     // Domain "colour worlds" (Classic: Charge green, Effort blue, Rest indigo, Stress amber).
-    val chargeColor get() = if (isClassic) ClassicRamp.chargeColor else Color(0xFFFFFFFF)
-    val chargeDeep get() = if (isClassic) ClassicRamp.chargeDeep else Color(0xFFA5A7AB)
-    val chargeBright get() = if (isClassic) ClassicRamp.chargeBright else Color(0xFFFFFFFF)
+    val chargeColor get() = if (isClassic) ClassicRamp.chargeColor else dyn(0xFFE0743A, 0xFFE99060)
+    val chargeDeep get() = if (isClassic) ClassicRamp.chargeDeep else dyn(0xFFEDA77C, 0xFF9A5430)
+    val chargeBright get() = if (isClassic) ClassicRamp.chargeBright else dyn(0xFFC95E26, 0xFFF6B48A)
 
-    val effortColor get() = if (isClassic) ClassicRamp.effortColor else Color(0xFFFFFFFF)
-    val effortDeep get() = if (isClassic) ClassicRamp.effortDeep else Color(0xFFA5A7AB)
-    val effortBright get() = if (isClassic) ClassicRamp.effortBright else Color(0xFFFFFFFF)
+    val effortColor get() = if (isClassic) ClassicRamp.effortColor else dyn(0xFF5B4ECB, 0xFFACA3F2)
+    val effortDeep get() = if (isClassic) ClassicRamp.effortDeep else dyn(0xFFA49AEB, 0xFF5C53B0)
+    val effortBright get() = if (isClassic) ClassicRamp.effortBright else dyn(0xFF4A3DB8, 0xFFC4BDF7)
 
-    val restColor get() = if (isClassic) ClassicRamp.restColor else Color(0xFFFFFFFF)
-    val restDeep get() = if (isClassic) ClassicRamp.restDeep else Color(0xFFA5A7AB)
-    val restBright get() = if (isClassic) ClassicRamp.restBright else Color(0xFFFFFFFF)
+    val restColor get() = if (isClassic) ClassicRamp.restColor else dyn(0xFF3FAE74, 0xFF6CCB97)
+    val restDeep get() = if (isClassic) ClassicRamp.restDeep else dyn(0xFFA9DDC1, 0xFF2F6B4B)
+    val restBright get() = if (isClassic) ClassicRamp.restBright else dyn(0xFF1E7A4C, 0xFF8ED9B0)
 
-    val stressColor get() = if (isClassic) ClassicRamp.stressColor else Color(0xFFFFFFFF)
-    val stressDeep get() = if (isClassic) ClassicRamp.stressDeep else Color(0xFF8F9196)
-    val stressBright get() = if (isClassic) ClassicRamp.stressBright else Color(0xFFFFC9BC)
+    val stressColor get() = if (isClassic) ClassicRamp.stressColor else dyn(0xFFD9A23A, 0xFFEBC067)
+    val stressDeep get() = if (isClassic) ClassicRamp.stressDeep else dyn(0xFF3FAE74, 0xFF6CCB97)
+    val stressBright get() = if (isClassic) ClassicRamp.stressBright else dyn(0xFFD9534F, 0xFFF27A5E)
 
     /** Deep → bright accent pairs (gauge stroke + diagonal card wash) per domain. */
     val chargeGradientStops: List<Pair<Float, Color>> get() = listOf(0.0f to chargeDeep, 1.0f to chargeBright)
@@ -134,15 +159,15 @@ object Palette {
         get() = if (isClassic) ClassicRamp.stress else listOf(0.0f to stressDeep, 0.5f to stressColor, 1.0f to stressBright)
 
     /** Ink on a white fill is [goldDeepText]. */
-    val gold = Color(0xFFFFFFFF)
-    val goldLight = Color(0xFFFFFFFF)
-    val goldDeep = Color(0xFFFFFFFF)
-    val goldDeepText = Color(0xFF090E19)
-    val signalYellow = Color(0xFFFFC9BC)
+    val gold get() = dyn(0xFF1D1B18, 0xFFF4F2EE)
+    val goldLight get() = dyn(0xFF3A3631, 0xFFFFFFFF)
+    val goldDeep get() = dyn(0xFF1D1B18, 0xFFE6E2DB)
+    val goldDeepText get() = dyn(0xFFFFFFFF, 0xFF141312)
+    val signalYellow get() = dyn(0xFFD9A23A, 0xFFEBC067)
 
-    val titaniumTop = Color(0xFFFFFFFF)
-    val titaniumMid = Color(0xFFE4E5E6)
-    val titaniumLow = Color(0xFFC0C1C5)
+    val titaniumTop get() = dyn(0xFFEEEAE4, 0xFF4A4641)
+    val titaniumMid get() = dyn(0xFFE2DDD5, 0xFF3A3733)
+    val titaniumLow get() = dyn(0xFFD3CCC1, 0xFF2E2B28)
     val titaniumDeep = Color(0xFF6B737B)
 
     /** Titanium gradient stops (top → mid → low → deep) — tiles / avatars / icon (150°). */
@@ -433,7 +458,25 @@ object NoopType {
 
 /** The Material3 colour scheme. NOOP's own surfaces read `Palette.*` directly, so this only feeds
  *  Material components (text fields, switches, menus). */
-private val NoopColorScheme = darkColorScheme(
+private fun noopColorScheme(dark: Boolean) = if (dark) darkColorScheme(
+    primary = Palette.accent,
+    onPrimary = Palette.goldDeepText,
+    primaryContainer = Palette.accentMuted,
+    onPrimaryContainer = Palette.textPrimary,
+    secondary = Palette.textSecondary,
+    onSecondary = Palette.goldDeepText,
+    background = Palette.surfaceBase,
+    onBackground = Palette.textPrimary,
+    surface = Palette.surfaceRaised,
+    onSurface = Palette.textPrimary,
+    surfaceVariant = Palette.surfaceOverlay,
+    onSurfaceVariant = Palette.textSecondary,
+    surfaceContainer = Palette.surfaceOverlay,
+    outline = Palette.hairlineStrong,
+    outlineVariant = Palette.hairline,
+    error = Palette.recovery000,
+    onError = Palette.goldDeepText,
+) else lightColorScheme(
     primary = Palette.accent,
     onPrimary = Palette.goldDeepText,
     primaryContainer = Palette.accentMuted,
@@ -474,23 +517,25 @@ private val NoopShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
-/** The one theme: dark, whatever the phone is set to. */
+/** Paper in light mode, warm near-black in dark: whichever the phone is set to. */
 @Composable
 fun NoopTheme(content: @Composable () -> Unit) {
-    // Light status-/nav-bar icons; edge-to-edge keeps the bars transparent over the sheet.
+    val dark = isSystemInDarkTheme()
+    if (ThemeMode.dark != dark) ThemeMode.dark = dark
+    // Bar icons follow the sheet; edge-to-edge keeps the bars transparent over it.
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             (view.context as? Activity)?.window?.let { window ->
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = false
-                controller.isAppearanceLightNavigationBars = false
+                controller.isAppearanceLightStatusBars = !dark
+                controller.isAppearanceLightNavigationBars = !dark
             }
         }
     }
 
     MaterialTheme(
-        colorScheme = NoopColorScheme,
+        colorScheme = noopColorScheme(dark),
         typography = NoopMaterialTypography,
         shapes = NoopShapes,
         content = content,

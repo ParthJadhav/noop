@@ -312,7 +312,7 @@ private fun HeroCentre(recovery: Double?, readinessLevel: ReadinessEngine.Level)
                 value = recovery,
                 format = { "${it.roundToInt()}%" },
                 style = NoopType.number(56f, weight = FontWeight.Bold),
-                color = Color.White,
+                color = Palette.textPrimary,
                 modifier = Modifier.clearAndSetSemantics {},
             )
         } else {
@@ -383,7 +383,7 @@ private fun StrainCard(dayStrain21: Double?, recovery: Double?, calories: Double
                             value = dayStrain21,
                             format = { String.format(Locale.US, "%.1f", it) },
                             style = NoopType.number(30f, weight = FontWeight.Bold),
-                            color = Color.White,
+                            color = Palette.textPrimary,
                             modifier = Modifier.clearAndSetSemantics {},
                         )
                     }
@@ -470,7 +470,7 @@ private fun SleepCard(
                         value = sleepPerformance,
                         format = { it.roundToInt().toString() },
                         style = NoopType.number(26f, weight = FontWeight.Bold),
-                        color = Color.White,
+                        color = Palette.textPrimary,
                         modifier = Modifier.clearAndSetSemantics {},
                     )
                 }

@@ -188,12 +188,17 @@ fun SectionHeader(
 
 // MARK: - StrandTone (ported from StrandDesign/StatePill.swift)
 
-enum class StrandTone(val color: Color) {
-    Neutral(Palette.textSecondary),
-    Accent(Palette.accent),
-    Positive(Palette.statusPositive),
-    Warning(Palette.statusWarning),
-    Critical(Palette.statusCritical),
+enum class StrandTone {
+    Neutral, Accent, Positive, Warning, Critical;
+
+    /** Read on each use, so a light/dark flip re-colours the pill. */
+    val color: Color get() = when (this) {
+        Neutral -> Palette.textSecondary
+        Accent -> Palette.accent
+        Positive -> Palette.statusPositive
+        Warning -> Palette.statusWarning
+        Critical -> Palette.statusCritical
+    }
 }
 
 // MARK: - ConnectionDot — tiny status dot with optional breathing pulse halo

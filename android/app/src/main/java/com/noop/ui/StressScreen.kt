@@ -278,7 +278,7 @@ private fun StressHeroCard(model: StressModel, modifier: Modifier = Modifier) {
                         value = model.score,
                         format = { String.format(Locale.US, "%.1f", it) },
                         style = NoopType.number(30f, weight = FontWeight.Bold),
-                        color = Color.White,
+                        color = Palette.textPrimary,
                         modifier = Modifier.clearAndSetSemantics {},
                     )
                 }
@@ -725,10 +725,15 @@ private fun StressTotalsBar(day: DaytimeStress.Result) {
     }
 }
 
-private enum class StressTotalsBand(val title: String, val color: Color) {
-    Calm("Calm", StressRamp.CALM),         // blue — low stress
-    Moderate("Moderate", StressRamp.STEADY), // green — balanced
-    High("High", StressRamp.TENSE),        // amber — high
+private enum class StressTotalsBand(val title: String) {
+    Calm("Calm"), Moderate("Moderate"), High("High");
+
+    /** Read on each use, so a light/dark flip re-colours the band. */
+    val color: Color get() = when (this) {
+        Calm -> StressRamp.CALM
+        Moderate -> StressRamp.STEADY
+        High -> StressRamp.TENSE
+    }
 }
 
 /** One band's share of the scored waking hours as a liquid tube row: a swatch + label on the left, the
@@ -1105,9 +1110,9 @@ internal enum class StressBand(val title: String, val tone: StrandTone) {
 // screen. Never the gold or red→green recovery ramp.
 
 private object StressRamp {
-    val CALM = Palette.accent           // calm WHOOP blue — low
-    val STEADY = Palette.statusPositive // balanced WHOOP green — baseline
-    val TENSE = Palette.statusWarning   // high WHOOP amber — high
+    val CALM get() = Palette.accent           // calm WHOOP blue — low
+    val STEADY get() = Palette.statusPositive // balanced WHOOP green — baseline
+    val TENSE get() = Palette.statusWarning   // high WHOOP amber — high
 
     /** The 3-stop ramp, evenly spaced (blue → green → amber). */
     val stops: List<Pair<Float, Color>> = listOf(

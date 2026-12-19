@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark mode values of values/colors.xml: the warm near-black sheet. -->
+    <color name="surface_base">#FF141312</color>
+    <color name="text_secondary">#FFC9C4BC</color>
+</resources>

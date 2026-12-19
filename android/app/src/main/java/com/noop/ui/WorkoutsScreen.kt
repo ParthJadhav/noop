@@ -632,7 +632,7 @@ private fun EffortHero(
                             value = shownEffort,
                             format = { oneDecimal(it) },
                             style = NoopType.number(30f, weight = FontWeight.Bold),
-                            color = Color.White,
+                            color = Palette.textPrimary,
                             modifier = Modifier.clearAndSetSemantics {},
                         )
                     }
