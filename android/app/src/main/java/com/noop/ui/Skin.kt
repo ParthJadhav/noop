@@ -3,6 +3,7 @@ package com.noop.ui
 import android.graphics.BlurMaskFilter
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.aspectRatio
@@ -158,6 +159,8 @@ fun SkinSlider(
     valueText: String? = null,
 ) {
     val span = range.endInclusive - range.start
+    val track = Palette.textPrimary.copy(alpha = 0.28f)
+    val dark = isSystemInDarkTheme()
     val current by rememberUpdatedState(value)
     val change by rememberUpdatedState(onValueChange)
     fun set(raw: Double) {
@@ -206,9 +209,9 @@ fun SkinSlider(
             val x = inset + mark * gap
             val half = size.height * (if (mark == thumb) 0.5f else 0.24f) - stroke / 2f
             val lit = mark <= thumb
-            if (lit) drawIntoCanvas { it.nativeCanvas.drawLine(x, center.y - half, x, center.y + half, glow) }
+            if (lit && dark) drawIntoCanvas { it.nativeCanvas.drawLine(x, center.y - half, x, center.y + half, glow) }   // glow on a dark sheet only
             drawLine(
-                color = if (lit) tint else Color.White.copy(alpha = 0.28f),
+                color = if (lit) tint else track,
                 start = Offset(x, center.y - half),
                 end = Offset(x, center.y + half),
                 strokeWidth = stroke,
