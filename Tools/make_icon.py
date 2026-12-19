@@ -8,6 +8,8 @@ Writes straight into the asset catalogs:
   iOS  AppIcon: light (paper, opaque), dark (transparent, the system draws the dark backdrop) and tinted
        (greyscale on transparent, the system applies the tint).
   Mac  AppIcon: the mark on a rounded paper tile inside Apple's 824/1024 grid, every size.
+  Watch AppIcon: the dark variant on the watch's warm near-black sheet (the watch is always dark; watchOS
+       crops it to a circle).
 
 Usage: python3 Tools/make_icon.py        (PIL only)
 """
@@ -17,10 +19,12 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IOS = os.path.join(ROOT, 'StrandiOS/Resources/Assets.xcassets/AppIcon.appiconset')
 MAC = os.path.join(ROOT, 'Strand/Resources/Assets.xcassets/AppIcon.appiconset')
+WATCH = os.path.join(ROOT, 'NOOPWatch/Assets.xcassets/AppIcon.appiconset')
 
 def hx(h): h = h.lstrip('#'); return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 PAPER = hx('#F4F2EE')
+NIGHT = hx('#141312')
 LIGHT = dict(arcs=[hx('#E0743A'), hx('#7F73DE'), hx('#4FB282')], dot=hx('#1D1B18'))
 DARK = dict(arcs=[hx('#E99060'), hx('#ACA3F2'), hx('#6CCB97')], dot=PAPER)
 TINT = dict(arcs=[hx('#FFFFFF'), hx('#C8C8C8'), hx('#9A9A9A')], dot=hx('#FFFFFF'))
@@ -62,6 +66,14 @@ def ios(colours):
     return img.resize((1024, 1024), Image.LANCZOS)
 
 
+def watch():
+    """The dark variant on the near-black sheet, opaque."""
+    W = 1024 * SS
+    img = Image.new('RGBA', (W, W), NIGHT + (255,))
+    mark(img, W / 2, W / 2, W, DARK)
+    return img.resize((1024, 1024), Image.LANCZOS).convert('RGB')
+
+
 def mac():
     W = 1024 * SS
     img = Image.new('RGBA', (W, W), (0, 0, 0, 0))
@@ -88,4 +100,5 @@ if __name__ == '__main__':
             px = pt * scale
             name = f'icon_{pt}x{pt}' + ('@2x' if scale == 2 else '') + '.png'
             big.resize((px, px), Image.LANCZOS).save(os.path.join(MAC, name))
-    print('wrote iOS light/dark/tinted and the Mac icon sizes')
+    watch().save(os.path.join(WATCH, 'AppIcon1024.png'))
+    print('wrote iOS light/dark/tinted, the Mac icon sizes and the watch icon')
