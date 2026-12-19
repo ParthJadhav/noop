@@ -134,6 +134,7 @@ public struct SkinSlider: View {
     /// The value when a sideways drag began; nil while not dragging (or the drag is a vertical scroll).
     @State private var origin: Double?
     @State private var scrolling = false
+    @Environment(\.colorScheme) private var scheme
 
     public init(value: Binding<Double>, in range: ClosedRange<Double>, step: Double = 1, tint: Color = .white) {
         _value = value
@@ -155,9 +156,9 @@ public struct SkinSlider: View {
             let thumb = span > 0 ? Int(((value - range.lowerBound) / span * Double(count - 1)).rounded()) : 0
             let line = StrokeStyle(lineWidth: 2, lineCap: .round)
             ZStack {
-                SkinTicks(count: count, through: count - 1, tall: thumb).stroke(.white.opacity(0.28), style: line)
+                SkinTicks(count: count, through: count - 1, tall: thumb).stroke(StrandPalette.textPrimary.opacity(0.28), style: line)
                 SkinTicks(count: count, through: thumb, tall: thumb).stroke(tint, style: line)
-                    .shadow(color: tint.opacity(0.7), radius: 3)
+                    .shadow(color: tint.opacity(scheme == .dark ? 0.7 : 0), radius: 3)   // glow on a dark sheet only
             }
             .contentShape(Rectangle())
             .onTapGesture { point in set(range.lowerBound + span * Double(point.x / geo.size.width)) }

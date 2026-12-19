@@ -741,7 +741,9 @@ private struct ProfileStep: View {
 
                         // Whole pounds and inches in imperial, so the value shown never lands between marks.
                         ProfileSlider(label: String(localized: "Weight"),
-                                      text: UnitFormatter.massFromKilograms(profile.weightKg, system: unitSystem),
+                                      text: unitSystem == .imperial
+                                          ? "\(Int(UnitFormatter.kgToPounds(profile.weightKg).rounded())) lb"
+                                          : UnitFormatter.massFromKilograms(profile.weightKg, system: unitSystem),
                                       value: $profile.weightKg, range: 30...250,
                                       step: unitSystem == .imperial ? 0.45359237 : 0.5)
 
@@ -1101,10 +1103,27 @@ private struct ProfileSlider: View {
     var body: some View {
         VStack(spacing: 8) {
             FieldRow(label: label, value: text)
-            SkinSlider(value: Binding(get: { value }, set: set), in: range, step: step, tint: StrandPalette.accent)
-                .accessibilityLabel(label)
-                .accessibilityValue(text)
+            HStack(spacing: 8) {
+                nudge("minus", by: -step)
+                SkinSlider(value: Binding(get: { value }, set: set), in: range, step: step, tint: StrandPalette.accent)
+                    .accessibilityLabel(label)
+                    .accessibilityValue(text)
+                nudge("plus", by: step)
+            }
         }
+    }
+
+    /// One step either way: a long range (hundreds of pounds) is hard to land exactly by finger.
+    private func nudge(_ icon: String, by amount: Double) -> some View {
+        Button { set(value + amount) } label: {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(StrandPalette.textSecondary)
+                .frame(width: 32, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHidden(true)
     }
 
     private func set(_ new: Double) {
