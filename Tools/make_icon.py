@@ -46,12 +46,20 @@ def mark(layer, cx, cy, scale, colours):
     d.ellipse([cx - dot, cy - dot, cx + dot, cy + dot], fill=colours['dot'] + (255,))
 
 
-def ios(colours, background):
+def render(S, ring_scale=1.0):
+    """The light icon at S px, opaque. ring_scale shrinks the mark, for circle crops."""
+    W = S * SS
+    img = Image.new('RGBA', (W, W), PAPER + (255,))
+    mark(img, W / 2, W / 2, W * ring_scale, LIGHT)
+    return img.resize((S, S), Image.LANCZOS).convert('RGB')
+
+
+def ios(colours):
+    """A dark or tinted variant: the mark on transparent, the system draws the backdrop."""
     W = 1024 * SS
-    img = Image.new('RGBA', (W, W), (background + (255,)) if background else (0, 0, 0, 0))
+    img = Image.new('RGBA', (W, W), (0, 0, 0, 0))
     mark(img, W / 2, W / 2, W, colours)
-    img = img.resize((1024, 1024), Image.LANCZOS)
-    return img.convert('RGB') if background else img   # the light icon must be opaque
+    return img.resize((1024, 1024), Image.LANCZOS)
 
 
 def mac():
@@ -71,9 +79,9 @@ def mac():
 
 
 if __name__ == '__main__':
-    ios(LIGHT, PAPER).save(os.path.join(IOS, 'icon_1024.png'))
-    ios(DARK, None).save(os.path.join(IOS, 'icon_1024_dark.png'))
-    ios(TINT, None).save(os.path.join(IOS, 'icon_1024_tinted.png'))
+    render(1024).save(os.path.join(IOS, 'icon_1024.png'))
+    ios(DARK).save(os.path.join(IOS, 'icon_1024_dark.png'))
+    ios(TINT).save(os.path.join(IOS, 'icon_1024_tinted.png'))
     big = mac()
     for pt in (16, 32, 128, 256, 512):
         for scale in (1, 2):
