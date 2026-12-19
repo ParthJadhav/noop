@@ -47,9 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -119,15 +117,6 @@ private enum class Pace(val label: String) {
 }
 
 private enum class Phase { Inhale, Exhale }
-
-// MARK: - Liquid hero tokens (the liquid Breathe restyle)
-//
-// The frosted hero panel the breathe vessel floats on, matching the liquid Today heroCard. `heroFill` is a
-// translucent near-black (mock rgba(13,14,20,.80)) so it floats over the day-of-sky and the vessel + white
-// count-up read crisp on it; radius 26 + a white@0.11 hairline give the frosted-glass edge. Declared here
-// (not shared from Today) because the Today copies are file-private — same values, kept in lockstep.
-private val LIQUID_HERO_FILL: Color = Color(red = 13f / 255f, green = 14f / 255f, blue = 20f / 255f, alpha = 0.80f)
-private val LIQUID_HERO_RADIUS = 26.dp
 
 /** The three biofeedback layers as a mode switch (mirrors BreathingView.Mode). */
 private enum class BreatheMode(val label: String) {
@@ -292,11 +281,6 @@ fun BreatheScreen(viewModel: AppViewModel) {
     ScreenScaffold(
         title = "Breathe",
         subtitle = "Haptic-paced breathing · find your pace · calm down",
-        // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the time-of-day liquid sky settles
-        // into the theme canvas behind the header + top card and bleeds full-width up behind the status bar
-        // via the scaffold's topBackground plumbing. The Android equivalent of the iOS
-        // `ScreenScaffold(topBackground: liquidScaffoldSky())`; the cards float OVER it on the flat canvas.
-        topBackground = { LiquidScreenSky() },
     ) {
         // Mode switch — Breathe / Resonance / Calm me.
         SegmentedPillControl(
@@ -356,15 +340,10 @@ fun BreatheScreen(viewModel: AppViewModel) {
             Text("$breathCount breaths", style = NoopType.captionNumber, color = Palette.textSecondary)
         }
 
-        // The liquid hero CARD: a translucent near-black frosted panel (mock rgba(13,14,20,.80), radius 26,
-        // white@0.11 hairline) that floats over the day-of-sky so the breathe vessel + white count-up stay
-        // crisp — the card does the contrast work, not a muted sky. Mirrors the iOS liquid heroCard.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(LIQUID_HERO_RADIUS))
-                .background(LIQUID_HERO_FILL)
-                .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(LIQUID_HERO_RADIUS))
+                .frostedCardSurface()
                 .padding(24.dp),
         ) {
             Column(
@@ -382,10 +361,9 @@ fun BreatheScreen(viewModel: AppViewModel) {
 
                 // The breathe pacer is now a liquid VESSEL: it FILLS on the inhale and EMPTIES on the exhale,
                 // driven by the SAME eased `orbProgress` the orb used (0..1, from the phase-duration tween), so
-                // the breath timing is untouched — the fluid just replaces the scaling orb. Only animates while
-                // a session is live (posed/static otherwise, so the still hero costs nothing). The live BPM
-                // counts up over it (white, tabular, soft shadow, hit-transparent so a tap falls to the vessel,
-                // which owns its own splash+haptic). Rest-tinted (restBright), matching the iOS breathe hero.
+                // the breath timing is untouched — the fluid just replaces the scaling orb. Only animates while a
+                // session is live (posed/static otherwise, so the still hero costs nothing). Rest-tinted
+                // (restBright), matching the iOS breathe hero.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -404,9 +382,8 @@ fun BreatheScreen(viewModel: AppViewModel) {
                     ) {
                         Text(
                             bpm?.toString() ?: "—",
-                            style = NoopType.number(40f, weight = FontWeight.Bold)
-                                .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), offset = Offset(0f, 1f), blurRadius = 6f)),
-                            color = Color.White,
+                            style = NoopType.number(40f, weight = FontWeight.Bold),
+                            color = Palette.textPrimary,
                         )
                         Text("BPM", style = NoopType.footnote.copy(letterSpacing = 0.8.sp), color = Palette.textTertiary)
                     }
@@ -644,7 +621,6 @@ private fun CoherenceCard(rmssd: Double?) {
             LiquidTube(
                 frac = frac.toDouble(),
                 tint = Palette.restBright,
-                animated = false,
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
@@ -1227,7 +1203,6 @@ private fun ProgressBar(frac: Float) {
     LiquidTube(
         frac = frac.toDouble(),
         tint = Palette.restBright,
-        animated = false,
         modifier = Modifier.fillMaxWidth(),
     )
 }

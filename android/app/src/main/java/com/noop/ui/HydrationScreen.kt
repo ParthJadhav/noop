@@ -2,7 +2,6 @@ package com.noop.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -63,25 +61,9 @@ import java.util.Locale
 
 // MARK: - Hydration detail (MVP, opt-in, local-only) — LIQUID restyle
 //
-// Liquid finish (matching the liquid Today pilot — TodayScreen.kt / LiquidScreenSky.kt / LiquidPrimitives.kt):
-// the day-of-sky settles behind the header (LiquidScreenSky, gated on the same showDayCycleBackground pref),
-// the headline fill becomes a LiquidVessel (water in a vessel — the literal fit) with the litre figure
-// counting up over it, the daily goal reads as a LiquidTube, and the quick-log controls are liquid-press
-// tiles. Everything below stays crisp: the 7-day mini bars are a multi-bar chart (not a single value, so no
-// tube), the flat cards keep the frosted surface. All data bindings, the pure HydrationGoal engine, and the
-// local-only HydrationStore reads/writes are UNCHANGED — this is a restyle only. Mirrors the iOS HydrationView.
-
-/** The reset accent blue (matches NoopButton's pinned iOS `StrandPalette.accent`: #234F9E / #60A0E0). */
-private val hydrationAccent: Color
-    @Composable get() = if (Palette.isLight) Color(0xFF234F9E) else Color(0xFF60A0E0)
-
-// MARK: - Liquid hero tokens (shared with the liquid Today hero card)
-//
-// The frosted translucent near-black the hydration vessel floats on (mock rgba(13,14,20,.80)), so the vessel
-// + the white count-up litre figure read crisp over the day-of-sky. Radius 26 + a white@0.11 hairline give
-// the frosted-glass edge. Same numbers as the liquid Today heroCard (TodayScreen.kt LIQUID_HERO_*).
-private val LIQUID_HERO_FILL: Color = Color(red = 13f / 255f, green = 14f / 255f, blue = 20f / 255f, alpha = 0.80f)
-private val LIQUID_HERO_RADIUS = 26.dp
+// Everything below stays crisp: the 7-day mini bars are a multi-bar chart (not a single value, so no tube), the
+// flat cards keep the frosted surface. All data bindings, the pure HydrationGoal engine, and the local-only
+// HydrationStore reads/writes are UNCHANGED — this is a restyle only. Mirrors the iOS HydrationView.
 
 /** Upper bound (ml) for a single custom hydration log (#798) - a sane cap so a stray digit can't bank an
  *  absurd 50-litre day. A 3-litre container covers any realistic bottle/jug. Mirrors the iOS clamp. */
@@ -112,9 +94,6 @@ fun HydrationScreen(viewModel: AppViewModel) {
     val sex = remember { ProfileStore.from(context).sex }
     val goalMl = remember(sex, strain) { HydrationGoal.dailyGoalMl(sex, strain) }
 
-    // The liquid sky backdrop honours the SAME opt-out pref as the liquid Today (a user who turned the
-    // day-cycle sky off gets the flat canvas here too). Mirrors iOS `showDayCycleBackground ? ... : nil`.
-    val showDayCycleBackground = remember { NoopPrefs.showDayCycleBackground(context) }
 
     // Today's running total + the per-day history, loaded off the gesture path and refreshed after a log.
     var totalMl by remember { mutableStateOf(0.0) }
@@ -152,7 +131,7 @@ fun HydrationScreen(viewModel: AppViewModel) {
     }
 
     val fraction = if (goalMl > 0) (totalMl / goalMl).toFloat() else 0f
-    val accent = hydrationAccent
+    val accent = Palette.accent
 
     // #798 - the custom-amount entry. Logs any whole-ml amount the Sip/Cup/Bottle quick buttons don't
     // cover (a bespoke container), clamped to a sane 1..MAX_CUSTOM_ML, then routed through the SAME
@@ -171,26 +150,17 @@ fun HydrationScreen(viewModel: AppViewModel) {
     // PERF (#707): lazy scaffold — each top-level section is one `item { }`. Order + spacing unchanged
     // (LazyColumn reproduces the eager `spacedBy(20.dp)`); only on-screen cards compose + are
     // accessibility-walked. All children are unconditional, so every wrap is a bare `item { }`.
-    //
-    // LIQUID: the day-of-sky sits behind the header via the scaffold's topBackground slot (the pilot
-    // pattern — LiquidScreenSky.kt), replacing the classic flat canvas. Gated on the day-cycle pref, so an
-    // opted-out user still gets the plain surface. Mirrors the liquid Today scaffold.
     LazyScreenScaffold(
         title = "Hydration",
         subtitle = "Your fluid intake today, on this phone only.",
-        topBackground = if (showDayCycleBackground) { { LiquidScreenSky() } } else null,
     ) {
-        // HERO — the day's intake as a LiquidVessel (water in a vessel: the literal fit), with the litre
-        // figure counting up over it, floating on the frosted translucent-black liquid hero card so it reads
-        // crisp on the day-of-sky. The daily goal is a LiquidTube beneath. Same fraction math + accent +
-        // litre values as the GlowRing this replaced. Mirrors the iOS liquid hero idiom (HeroScoreVessel).
+        // The daily goal is a LiquidTube beneath. Same fraction math + accent + litre values as the GlowRing this
+        // replaced. Mirrors the iOS liquid hero idiom (HeroScoreVessel).
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(LIQUID_HERO_RADIUS))
-                    .background(LIQUID_HERO_FILL)
-                    .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(LIQUID_HERO_RADIUS))
+                    .frostedCardSurface()
                     .padding(20.dp),
             ) {
                 Column(
@@ -199,18 +169,15 @@ fun HydrationScreen(viewModel: AppViewModel) {
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        // The vessel fills to the goal fraction in the hydration accent. It runs LIVE (per-frame
-                        // slosh + tilt) once anything is logged today; a fresh empty day poses it static so the
-                        // launch isn't fighting a live canvas. Honours Reduce Motion internally.
+                        // The vessel fills to the goal fraction in the hydration accent. Honours Reduce Motion
+                        // internally.
                         LiquidVessel(
                             value = fraction.toDouble().coerceIn(0.0, 1.0),
                             tint = accent,
                             animated = totalMl > 0.0,
                             modifier = Modifier.size(184.dp),
                         )
-                        // The litre count-up over the vessel — white, tabular, a soft shadow for legibility,
-                        // hit-transparent (clearAndSetSemantics + no clickable) so a tap falls THROUGH to the
-                        // vessel (LiquidVessel owns its own tap→splash+haptic). Mirrors the iOS HeroScoreCell.
+                        // Mirrors the iOS HeroScoreCell.
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.clearAndSetSemantics {},
@@ -218,19 +185,13 @@ fun HydrationScreen(viewModel: AppViewModel) {
                             CountUpText(
                                 value = totalMl / 1000.0,
                                 format = { String.format(Locale.US, "%.1f", it) },
-                                style = NoopType.number(40f, weight = FontWeight.Bold).copy(
-                                    shadow = Shadow(
-                                        color = Color.Black.copy(alpha = 0.5f),
-                                        offset = Offset(0f, 1f),
-                                        blurRadius = 6f,
-                                    ),
-                                ),
-                                color = Color.White,
+                                style = NoopType.number(40f, weight = FontWeight.Bold),
+                                color = Palette.textPrimary,
                             )
                             Text(
                                 String.format(Locale.US, "of %.1f L", goalMl / 1000.0),
                                 style = NoopType.subhead,
-                                color = Color.White.copy(alpha = 0.72f),
+                                color = Palette.textPrimary.copy(alpha = 0.72f),
                             )
                         }
                     }
@@ -240,7 +201,6 @@ fun HydrationScreen(viewModel: AppViewModel) {
                         frac = fraction.toDouble().coerceIn(0.0, 1.0),
                         tint = accent,
                         height = Metrics.progressHeight,
-                        animated = false,
                         modifier = Modifier
                             .fillMaxWidth()
                             .semantics {
@@ -251,7 +211,7 @@ fun HydrationScreen(viewModel: AppViewModel) {
                     Text(
                         "${kotlin.math.min(100, (fraction * 100).toInt())}% of today's goal",
                         style = NoopType.footnote,
-                        color = Color.White.copy(alpha = 0.6f),
+                        color = Palette.textPrimary.copy(alpha = 0.6f),
                     )
                 }
             }

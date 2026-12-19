@@ -18,9 +18,9 @@ final class WorkoutEffortCellTests: XCTestCase {
     }
 
     func testMissingStrainShowsDash() {
-        // The empty cell uses the en-dash glyph the other workout-row cells use (row.avgHr etc.).
-        XCTAssertEqual(WorkoutsView.effortCellLabel(strain: nil, scale: .hundred), "\u{2013}")
-        XCTAssertEqual(WorkoutsView.effortCellLabel(strain: nil, scale: .whoop), "\u{2013}")
+        // The empty cell uses the em-dash glyph every other empty cell uses (row.avgHr etc.).
+        XCTAssertEqual(WorkoutsView.effortCellLabel(strain: nil, scale: .hundred), "\u{2014}")
+        XCTAssertEqual(WorkoutsView.effortCellLabel(strain: nil, scale: .whoop), "\u{2014}")
     }
 
     func testZeroStrainRendersZeroNotDash() {

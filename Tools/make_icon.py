@@ -1,95 +1,104 @@
 #!/usr/bin/env python3
-"""NOOP app icon — Titanium & Gold v3.1 "gold on navy".
+"""NOOP app icon, light bento.
 
-A deep-navy tile + a THICK open gold recovery ring (round-capped, gold gradient
-along the sweep) + a solid gold core dot. Matches the in-app BrandMark geometry
-(open ~80% arc from 12 o'clock, clockwise) but on navy with a heavier stroke.
+The brand mark (an open ring from 12 o'clock, clockwise, and a core dot) on the paper sheet. The ring is
+split in three, one arc per score: Charge peach, Effort lavender, Rest green. Colours match StrandPalette.
 
-Usage: make_icon.py            -> writes noop_icon_1024.png + noop_icon_432.png
-Distribute with distribute_icons.sh.
+Writes straight into the asset catalogs:
+  iOS  AppIcon: light (paper, opaque), dark (transparent, the system draws the dark backdrop) and tinted
+       (greyscale on transparent, the system applies the tint).
+  Mac  AppIcon: the mark on a rounded paper tile inside Apple's 824/1024 grid, every size.
+  Watch AppIcon: the dark variant on the watch's warm near-black sheet (the watch is always dark; watchOS
+       crops it to a circle).
+
+Usage: python3 Tools/make_icon.py        (PIL only)
 """
-import os, math, sys
-import numpy as np
-from PIL import Image, ImageDraw
+import math, os
+from PIL import Image, ImageDraw, ImageFilter
 
-OUT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+IOS = os.path.join(ROOT, 'StrandiOS/Resources/Assets.xcassets/AppIcon.appiconset')
+MAC = os.path.join(ROOT, 'Strand/Resources/Assets.xcassets/AppIcon.appiconset')
+WATCH = os.path.join(ROOT, 'NOOPWatch/Assets.xcassets/AppIcon.appiconset')
 
-def hx(h):
-    h = h.lstrip('#'); return tuple(int(h[i:i+2], 16) for i in (0, 2, 4))
+def hx(h): h = h.lstrip('#'); return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
-NAVY_TOP = hx('#0A1322')   # navy canvas, slightly lifted at top
-NAVY_BOT = hx('#05080F')   # deeper navy at the bottom
-GLOW     = hx('#17263E')   # subtle cool glow
-GOLD_LIGHT = hx('#FCEBA8') # pale cream-gold (StrandPalette.goldLight)
-GOLD       = hx('#E8B84B') # brand gold (StrandPalette.gold)
-GOLD_DEEP  = hx('#C8902F') # deep antique gold (StrandPalette.goldDeep)
+PAPER = hx('#F4F2EE')
+NIGHT = hx('#141312')
+LIGHT = dict(arcs=[hx('#E0743A'), hx('#7F73DE'), hx('#4FB282')], dot=hx('#1D1B18'))
+DARK = dict(arcs=[hx('#E99060'), hx('#ACA3F2'), hx('#6CCB97')], dot=PAPER)
+TINT = dict(arcs=[hx('#FFFFFF'), hx('#C8C8C8'), hx('#9A9A9A')], dot=hx('#FFFFFF'))
 
-def lerp(a, b, t): return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
-def grade(t):
-    """Gold ramp along the ring: pale -> brand -> deep."""
-    return lerp(GOLD_LIGHT, GOLD, t / 0.5) if t < 0.5 else lerp(GOLD, GOLD_DEEP, (t - 0.5) / 0.5)
+SS = 4  # supersample
+
+
+def mark(layer, cx, cy, scale, colours):
+    """The ring in three arcs plus the dot, drawn into `layer` (RGBA) around (cx, cy)."""
+    d = ImageDraw.Draw(layer)
+    radius, stroke, dot = 0.27 * scale, 0.085 * scale, 0.095 * scale
+    sweep, gap = 0.83, 0.075            # the open ring, and the space between arcs (in turns)
+    third = (sweep - 2 * gap) / 3
+    for i, col in enumerate(colours['arcs']):
+        start = i * (third + gap)
+        steps = 900
+        for s in range(steps + 1):
+            turn = start + third * s / steps
+            a = turn * 2 * math.pi - math.pi / 2
+            x, y = cx + radius * math.cos(a), cy + radius * math.sin(a)
+            r = stroke / 2
+            d.ellipse([x - r, y - r, x + r, y + r], fill=col + (255,))
+    d.ellipse([cx - dot, cy - dot, cx + dot, cy + dot], fill=colours['dot'] + (255,))
+
 
 def render(S, ring_scale=1.0):
-    SS = 4                      # supersample for clean anti-aliasing
+    """The light icon at S px, opaque. ring_scale shrinks the mark, for circle crops."""
     W = S * SS
+    img = Image.new('RGBA', (W, W), PAPER + (255,))
+    mark(img, W / 2, W / 2, W * ring_scale, LIGHT)
+    return img.resize((S, S), Image.LANCZOS).convert('RGB')
 
-    # --- navy background: vertical gradient + soft upper radial glow ---
-    grad = np.empty((W, W, 3), float)
-    ys = np.linspace(0, 1, W)[:, None]
-    for c in range(3):
-        grad[:, :, c] = NAVY_TOP[c] + (NAVY_BOT[c] - NAVY_TOP[c]) * ys
-    yy, xx = np.mgrid[0:W, 0:W]
-    d = np.sqrt((xx - W * 0.5) ** 2 + (yy - W * 0.40) ** 2)
-    glow = np.clip(1 - d / (W * 0.72), 0, 1) ** 2.0
-    for c in range(3):
-        grad[:, :, c] = np.clip(grad[:, :, c] + glow * GLOW[c] * 0.6, 0, 255)
-    img = Image.fromarray(grad.astype(np.uint8), 'RGB').convert('RGBA')
 
-    # --- gold mark layer ---
-    mark = Image.new('RGBA', (W, W), (0, 0, 0, 0))
-    md = ImageDraw.Draw(mark)
-    cx = cy = W / 2.0
-    outer_r = 0.39 * W * ring_scale
-    ring_w  = 0.135 * W * ring_scale
-    center_r = outer_r - ring_w / 2.0
-    core_r   = 0.090 * W * ring_scale
-    seg_r    = ring_w / 2.0
+def ios(colours):
+    """A dark or tinted variant: the mark on transparent, the system draws the backdrop."""
+    W = 1024 * SS
+    img = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+    mark(img, W / 2, W / 2, W, colours)
+    return img.resize((1024, 1024), Image.LANCZOS)
 
-    # Open ~84% ring with the gap centred at the TOP: pale cap at the upper-left
-    # (~11 o'clock), sweeping the long way (down the left, round the bottom, up the
-    # right) to the deep cap at the upper-right (~1 o'clock). Drawn as round dabs
-    # colour-graded pale -> deep along the sweep (round caps for free).
-    start_deg, span = 241.0, -302.0     # PIL angles (0=E, +CW); see note above
-    n = 1700
-    for i in range(n + 1):
-        t = i / n
-        a = math.radians(start_deg + span * t)
-        x, y = cx + center_r * math.cos(a), cy + center_r * math.sin(a)
-        col = tuple(int(v) for v in grade(t)) + (255,)
-        md.ellipse([x - seg_r, y - seg_r, x + seg_r, y + seg_r], fill=col)
 
-    # Core dot: SOLID gold disc (opaque). PIL's ImageDraw REPLACES pixels rather
-    # than blending, so a semi-transparent sheen drawn here would punch the navy
-    # through — instead the sheen rides on its own layer, alpha_composited below.
-    md.ellipse([cx - core_r, cy - core_r, cx + core_r, cy + core_r], fill=GOLD + (255,))
+def watch():
+    """The dark variant on the near-black sheet, opaque."""
+    W = 1024 * SS
+    img = Image.new('RGBA', (W, W), NIGHT + (255,))
+    mark(img, W / 2, W / 2, W, DARK)
+    return img.resize((1024, 1024), Image.LANCZOS).convert('RGB')
 
-    img = Image.alpha_composite(img, mark)
 
-    # Subtle lighter top-sheen on the core (own layer, properly blended).
-    sheen = Image.new('RGBA', (W, W), (0, 0, 0, 0))
-    sr = core_r * 0.92
-    ImageDraw.Draw(sheen).ellipse(
-        [cx - sr, cy - sr * 1.05, cx + sr, cy + sr * 0.35], fill=GOLD_LIGHT + (90,))
-    coremask = Image.new('L', (W, W), 0)
-    ImageDraw.Draw(coremask).ellipse(
-        [cx - core_r, cy - core_r, cx + core_r, cy + core_r], fill=255)
-    img.paste(Image.alpha_composite(img, sheen), (0, 0), coremask)
-    return img.resize((S, S), Image.LANCZOS)
+def mac():
+    W = 1024 * SS
+    img = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+    inset, size, corner = 100 * SS, 824 * SS, 185 * SS
+    box = [inset, inset, inset + size, inset + size]
+    shadow = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).rounded_rectangle([box[0], box[1] + 12 * SS, box[2], box[3] + 12 * SS],
+                                             corner, fill=(0, 0, 0, 70))
+    img = Image.alpha_composite(img, shadow.filter(ImageFilter.GaussianBlur(14 * SS)))
+    tile = Image.new('RGBA', (W, W), (0, 0, 0, 0))
+    ImageDraw.Draw(tile).rounded_rectangle(box, corner, fill=PAPER + (255,))
+    img = Image.alpha_composite(img, tile)
+    mark(img, W / 2, W / 2, size, LIGHT)
+    return img.resize((1024, 1024), Image.LANCZOS)
+
 
 if __name__ == '__main__':
-    # Flatten to RGB (no alpha) for the iOS/macOS app icon. iOS app icons MUST be fully opaque, an
-    # RGBA icon renders glitched when applied as an alternate icon (#708). The art already fills the
-    # whole opaque navy tile, so dropping the all-255 alpha channel changes nothing visible.
-    render(1024, ring_scale=1.00).convert('RGB').save(os.path.join(OUT, 'noop_icon_1024.png'))   # iOS/macOS (squircle shows full art)
-    render(432,  ring_scale=0.80).save(os.path.join(OUT, 'noop_icon_432.png'))     # Android adaptive bg (ring inside safe-zone)
-    print('wrote noop_icon_1024.png, noop_icon_432.png, noop_icon_preview.png')
+    render(1024).save(os.path.join(IOS, 'icon_1024.png'))
+    ios(DARK).save(os.path.join(IOS, 'icon_1024_dark.png'))
+    ios(TINT).save(os.path.join(IOS, 'icon_1024_tinted.png'))
+    big = mac()
+    for pt in (16, 32, 128, 256, 512):
+        for scale in (1, 2):
+            px = pt * scale
+            name = f'icon_{pt}x{pt}' + ('@2x' if scale == 2 else '') + '.png'
+            big.resize((px, px), Image.LANCZOS).save(os.path.join(MAC, name))
+    watch().save(os.path.join(WATCH, 'AppIcon1024.png'))
+    print('wrote iOS light/dark/tinted, the Mac icon sizes and the watch icon')

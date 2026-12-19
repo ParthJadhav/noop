@@ -1,13 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive launcher background: WHOOP-dark tile (the green loop mark lives in the foreground). -->
+<!-- Adaptive launcher background: the paper sheet (the mark lives in the foreground). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="108"
-                android:startColor="#1C2128" android:endColor="#0E1116"/>
-        </aapt:attr>
-    </path>
+    <path android:pathData="M0,0h108v108h-108z" android:fillColor="#F4F2EE"/>
 </vector>

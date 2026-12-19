@@ -126,12 +126,7 @@ struct CompareView: View {
 
     // Distinct, high-legibility series colors (avoid the recovery/strain ramps so
     // overlay lines read as categorical, not as a value gradient).
-    private static let seriesPalette: [Color] = [
-        StrandPalette.accent,        // mint-green
-        StrandPalette.metricCyan,    // cyan
-        StrandPalette.metricPurple,  // purple
-        StrandPalette.metricAmber,   // amber
-    ]
+    private static let seriesPalette = StrandPalette.seriesColors
 
     /// Default starter selection (falls back gracefully if a key is missing).
     private static let defaultKeys = ["recovery", "sleep_performance", "weight"]
@@ -160,10 +155,7 @@ struct CompareView: View {
                        // alignment/spacing/header). The content is one inner eager VStack; no staggered
                        // reveals, and the only GeometryReaders are chart-local (.chartOverlay plot rects),
                        // so nothing depends on eager layout of the scroll column.
-                       lazy: true,
-                       // Liquid finish: the day-of-sky backdrop carries the liquid atmosphere across the
-                       // analysis tabs, exactly like Today and the batch-1 screens.
-                       topBackground: liquidScaffoldSky()) {
+                       lazy: true) {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionGap) {
                 metricSection
 

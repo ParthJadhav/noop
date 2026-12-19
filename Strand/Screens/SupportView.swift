@@ -121,9 +121,9 @@ struct SupportModalOverlay: View {
             SupportView()
                 .frame(width: 560, height: 680)
                 .background(StrandPalette.surfaceBase,
-                            in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            in: RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous)
                         .strokeBorder(StrandPalette.hairline, lineWidth: 1)
                 )
                 .overlay(alignment: .topTrailing) {

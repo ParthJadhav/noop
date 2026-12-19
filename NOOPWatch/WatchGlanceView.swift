@@ -3,8 +3,8 @@ import StrandDesign
 
 // MARK: - WatchGlanceView — the watch app's single primary screen
 //
-// The Apple-Fitness-x-WHOOP look scaled to the wrist: the three NOOP rings (Charge / Effort / Rest) with
-// their numbers in SF-Rounded, each honouring confidence (a calibrating score shows a dash plus a small
+// The phone's light bento look on the watch's dark sheet: the three pastel score tiles (Charge / Effort /
+// Rest) with their numbers in SF-Rounded, each honouring confidence (a calibrating score shows a dash plus a small
 // "cal" marker, NEVER a fabricated number), a live heart-rate readout from the watch's own sensor, and a
 // one-line sleep summary. When nothing has synced yet we show a friendly "open NOOP on your iPhone" state,
 // and we always label the scores with the snapshot's age ("as of 2h ago") rather than implying they are live.
@@ -39,21 +39,24 @@ struct WatchGlanceView: View {
         // snapshot never shows live-looking numbers. The honest recency line below says how old it is.
         let stale = snap.isStale()
         VStack(spacing: 12) {
-            // The three score rings. Each renders a number only when the phone earned one AND it is
-            // still current; a calibrating OR stale score is a dash with a small "cal" marker so we
-            // never show a value we did not compute or one that is no longer current.
-            HStack(spacing: 8) {
-                // The labels ride a plain String property into ScoreRing, so they must be wrapped HERE;
+            // The three score tiles, as on the phone. Each renders a number only when the phone earned one
+            // AND it is still current; a calibrating OR stale score is a dash with a small "cal" marker so
+            // we never show a value we did not compute or one that is no longer current.
+            HStack(spacing: 6) {
+                // The labels ride a plain String property into ScoreTile, so they must be wrapped HERE;
                 // a bare literal would bypass the string catalog entirely.
-                ScoreRing(label: String(localized: "Charge"), value: snap.charge,
+                ScoreTile(label: String(localized: "Charge"), value: snap.charge,
                           calibrating: snap.chargeCalibrating || stale,
-                          color: StrandPalette.chargeColor)
-                ScoreRing(label: String(localized: "Effort"), value: snap.effort,
+                          color: StrandPalette.chargeColor,
+                          fill: StrandPalette.chargeTile, ink: StrandPalette.chargeTileInk)
+                ScoreTile(label: String(localized: "Effort"), value: snap.effort,
                           calibrating: snap.effortCalibrating || stale,
-                          color: StrandPalette.effortColor)
-                ScoreRing(label: String(localized: "Rest"), value: snap.rest,
+                          color: StrandPalette.effortColor,
+                          fill: StrandPalette.effortTile, ink: StrandPalette.effortTileInk)
+                ScoreTile(label: String(localized: "Rest"), value: snap.rest,
                           calibrating: snap.restCalibrating || stale,
-                          color: StrandPalette.restColor)
+                          color: StrandPalette.restColor,
+                          fill: StrandPalette.restTile, ink: StrandPalette.restTileInk)
             }
             .frame(maxWidth: .infinity)
 
@@ -78,7 +81,7 @@ struct WatchGlanceView: View {
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)
             } else {
-                Text(liveHR.bpm.map(String.init) ?? "–")
+                Text(liveHR.bpm.map(String.init) ?? "—")
                     .font(StrandFont.rounded(20, weight: .semibold))
                     .foregroundStyle(StrandPalette.textPrimary)
                     .monospacedDigit()
@@ -142,59 +145,54 @@ struct WatchGlanceView: View {
     // ageString helper was retired with that move.
 }
 
-// MARK: - ScoreRing — one clean NOOP ring scaled for the wrist
+// MARK: - ScoreTile — one pastel score tile scaled for the wrist
 //
-// Wraps the shared GlowRing (the flat, crisp Apple-Fitness-x-WHOOP arc) so the watch matches the phone's
-// rings exactly. A calibrating score draws an EMPTY track with a dash centre and a small "cal" marker
-// underneath, never a fabricated fill or number. Reduce-motion is respected inside GlowRing itself.
-private struct ScoreRing: View {
+// The phone's Today tile in small: the label on top, the number big, a thin bar filled to the score in the
+// score's colour. A calibrating score shows a dash and a small "cal" marker over an empty bar, never a
+// fabricated number.
+private struct ScoreTile: View {
     let label: String
     let value: Double?
     let calibrating: Bool
     let color: Color
-
-    private let diameter: CGFloat = 52
-    private let lineWidth: CGFloat = 6
+    let fill: Color
+    let ink: Color
 
     var body: some View {
-        VStack(spacing: 4) {
-            ring
+        let earned = value.flatMap { calibrating ? nil : $0 }
+        VStack(alignment: .leading, spacing: 4) {
             Text(label)
-                .font(StrandFont.footnote)
-                .foregroundStyle(StrandPalette.textTertiary)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    @ViewBuilder
-    private var ring: some View {
-        if let value, !calibrating {
-            // A real, earned score: the clean filled arc with its SF-Rounded number in the centre.
-            GlowRing(fraction: value / 100,
-                     value: value,
-                     format: { "\(Int($0.rounded()))" },
-                     color: color,
-                     diameter: diameter,
-                     lineWidth: lineWidth)
-        } else {
-            // Calibrating / no number yet: an empty track with a dash and a small "cal" marker. We render
-            // "needs more data" as a dash, NEVER a number we did not earn.
-            ZStack {
-                Circle()
-                    .stroke(StrandPalette.textPrimary.opacity(0.10),
-                            style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                VStack(spacing: 1) {
-                    Text("–")
-                        .font(GlowRing.centerFont(diameter: diameter))
-                        .foregroundStyle(StrandPalette.textTertiary)
+                .font(StrandFont.overlineScaled(8))
+                .tracking(0.5)
+                .textCase(.uppercase)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(earned.map { "\(Int($0.rounded()))" } ?? "—")
+                    .font(StrandFont.rounded(22, weight: .bold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                if earned == nil {
                     Text("cal")
                         .font(StrandFont.overlineScaled(8))
                         .tracking(0.5)
-                        .foregroundStyle(color)
+                        .opacity(0.7)
                 }
             }
-            .frame(width: diameter, height: diameter)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(StrandPalette.track)
+                    Capsule().fill(color)
+                        .frame(width: geo.size.width * min(max((earned ?? 0) / 100, 0), 1))
+                }
+            }
+            .frame(height: 4)
         }
+        .foregroundStyle(ink)
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
-

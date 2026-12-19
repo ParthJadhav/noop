@@ -181,7 +181,7 @@ struct ManualWorkoutSheet: View {
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(StrandPalette.effortColor)
                 .frame(width: 30, height: 30)
-                .background(StrandPalette.effortColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(StrandPalette.effortColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(editing == nil ? "Add Workout" : "Edit Workout")
@@ -350,7 +350,7 @@ struct StartWorkoutSheet: View {
                     .foregroundStyle(StrandPalette.effortColor)
                     .frame(width: 30, height: 30)
                     .background(StrandPalette.effortColor.opacity(0.14),
-                                in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(heading)

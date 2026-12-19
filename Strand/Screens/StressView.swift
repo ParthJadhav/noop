@@ -64,11 +64,7 @@ struct StressView: View {
                        // PERF (scroll): lazy column — byte-identical layout (LazyVStack == eager VStack
                        // alignment/spacing/header). The content is one inner eager VStack, so the staggered
                        // section reveal is unchanged; this only defers building that stack until it scrolls in.
-                       lazy: true,
-                       // The day-of-sky liquid backdrop, matching Today / Health / Live / Sleep / Trends: a
-                       // fixed, full-bleed time-of-day sky behind the scroll content (does not scroll), so the
-                       // Stress screen sits in the same liquid atmosphere as every other tab.
-                       topBackground: liquidScaffoldSky()) {
+                       lazy: true) {
             if let model {
                 content(model)
             } else if !loaded {
@@ -592,9 +588,8 @@ private struct StressHeroGauge: View {
                     value: score,
                     format: { String(format: "%.1f", $0) },
                     font: StrandFont.rounded(34, weight: .bold),
-                    color: .white
+                    color: StrandPalette.textPrimary
                 )
-                .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
                 Text("of 3")
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textSecondary)
@@ -648,9 +643,9 @@ enum StressRamp {
     /// Band anchors, lifted from the shared palette (no hard-coded hex). These are the
     /// blue / green / amber the totals legend and band dots use, kept in lock-step with
     /// the gauge gradient below.
-    static let calm    = StrandPalette.accent         // #60A0E0 — calm WHOOP blue
-    static let steady  = StrandPalette.statusPositive // #03E095 — balanced WHOOP green
-    static let tense   = StrandPalette.statusWarning  // #F0A020 — high WHOOP amber
+    static let calm    = StrandPalette.stressDeep
+    static let steady  = StrandPalette.stressColor
+    static let tense   = StrandPalette.stressBright
 
     /// The 3-stop gauge ramp, evenly spaced (blue → green → amber).
     static let stops: [Gradient.Stop] = [
@@ -1173,7 +1168,7 @@ private struct StressPreviewHarness: View {
             }
             .padding(NoopMetrics.screenPadding)
         }
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
     }
 }
 

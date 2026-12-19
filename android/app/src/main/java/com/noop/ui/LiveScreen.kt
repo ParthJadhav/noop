@@ -42,9 +42,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -52,7 +50,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -82,13 +79,6 @@ import com.noop.ble.WhoopModel
  */
 
 // MARK: - Liquid hero tokens (the liquid Live restyle)
-//
-// The hero card the live HR vessel floats on, mirroring the liquid Today hero. A translucent near-black
-// (mock rgba(13,14,20,.80)) so it floats over the day-of-sky; the vessel + the white count-up number read
-// crisp on it. Radius 26 + a white@0.11 hairline give the frosted-glass edge. (Twins of the liquid Today
-// LIQUID_HERO_FILL / LIQUID_HERO_RADIUS, redeclared here since those are file-private to TodayScreen.)
-private val LIVE_HERO_FILL: Color = Color(red = 13f / 255f, green = 14f / 255f, blue = 20f / 255f, alpha = 0.80f)
-private val LIVE_HERO_RADIUS: Dp = 26.dp
 
 @Composable
 fun LiveScreen(viewModel: AppViewModel, onManageDevices: () -> Unit = {}) {
@@ -106,9 +96,6 @@ fun LiveScreen(viewModel: AppViewModel, onManageDevices: () -> Unit = {}) {
     val unitSystem = UnitPrefs.system(context)
     // Effort display scale (#268) — routes the live + saved workout Effort read-outs. Display-only.
     val effortScale = UnitPrefs.effortScale(context)
-    // Same day-cycle gate as the liquid Today (LiquidScreenSky.kt): the time-of-day sky settles behind the
-    // top content when the user hasn't opted out; otherwise the scaffold paints the plain dark canvas.
-    val showDayCycleBackground = remember { NoopPrefs.showDayCycleBackground(context) }
 
     // The runtime Bluetooth permission gates scanning. If it isn't granted, the Connect button
     // REQUESTS it (rather than silently doing nothing), then connects once allowed. Shared with
@@ -178,11 +165,13 @@ fun LiveScreen(viewModel: AppViewModel, onManageDevices: () -> Unit = {}) {
                 WhoopModel.WHOOP5_MG -> SpotHrvReading.Source.OPTICAL_PPG
                 WhoopModel.WHOOP4 -> SpotHrvReading.Source.CHEST_STRAP
             }
-            HrvSnapshotScreen(
-                viewModel = viewModel,
-                source = hrvSource,
-                onClose = { showHrvSnapshot = false },
-            )
+            SkinSurface {
+                HrvSnapshotScreen(
+                    viewModel = viewModel,
+                    source = hrvSource,
+                    onClose = { showHrvSnapshot = false },
+                )
+            }
         }
     }
 
@@ -202,11 +191,6 @@ fun LiveScreen(viewModel: AppViewModel, onManageDevices: () -> Unit = {}) {
     LazyScreenScaffold(
         title = "Live Body Console",
         subtitle = "Current physiology, strap trust, and session controls",
-        // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the time-of-day liquid sky settles
-        // behind the header + hero and the cards float over the flat canvas below. Reuses the shared
-        // LiquidScreenSky() slot verbatim; when the day-cycle background is off, the scaffold paints the
-        // plain surface instead (matching the liquid Today's showDayCycleBackground gate).
-        topBackground = if (showDayCycleBackground) { { LiquidScreenSky() } } else null,
     ) {
 
         // Active band row (MW-6) — names the band the console is reading, with a "Manage devices"
@@ -883,16 +867,10 @@ private fun lastSyncLabel(live: LiveState): String =
 
 @Composable
 private fun BodyConsole(live: LiveState, bpm: Int?, activeConnection: Boolean, zone: Int, hrMax: Int) {
-    // The liquid hero CARD: a translucent near-black that floats over the day-of-sky so the HR vessel + the
-    // white count-up number stay crisp — the card does the contrast work, not a muted sky. A rounded 26
-    // corner + a faint white hairline give it the frosted-glass edge of the liquid Today heroCard
-    // (heroFill = rgba(13,14,20,.80), stroke white@0.11). Mirrors the pilot LiquidTodayView heroCard.
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(LIVE_HERO_RADIUS))
-            .background(LIVE_HERO_FILL)
-            .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(LIVE_HERO_RADIUS))
+            .frostedCardSurface()
             .padding(20.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -933,26 +911,21 @@ private fun HeartReadout(live: LiveState, bpm: Int?, activeConnection: Boolean, 
                 .aspectRatio(1f),
             contentAlignment = Alignment.Center,
         ) {
-            // The live HR GAUGE as a liquid VESSEL — fills to bpm/hrMax in the zone tint, sloshing live once
-            // a real HR is streaming (animated only when bpm != null, so an idle console poses static and
-            // doesn't churn an empty canvas). Mirrors the liquid Today HeroScoreVessel idiom.
+            // Mirrors the liquid Today HeroScoreVessel idiom.
             LiquidVessel(
                 value = fraction,
                 tint = tint,
                 animated = bpm != null,
                 modifier = Modifier.fillMaxSize(),
             )
-            // The bpm number rolled up over the vessel — white, tabular, a soft shadow for legibility, and
-            // hit-transparent (clearAndSetSemantics + no clickable) so the tap falls THROUGH to the vessel,
-            // which owns its own tap→splash+haptic. Mirrors HeroScoreVessel's count-up-over-vessel number.
+            // Mirrors HeroScoreVessel's count-up-over-vessel number.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (bpm != null) {
                     CountUpText(
                         value = bpm.toDouble(),
                         format = { it.roundToInt().toString() },
-                        style = NoopType.number(64f, weight = FontWeight.Bold)
-                            .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), offset = Offset(0f, 1f), blurRadius = 6f)),
-                        color = Color.White,
+                        style = NoopType.number(64f, weight = FontWeight.Bold),
+                        color = Palette.textPrimary,
                         modifier = Modifier.clearAndSetSemantics {},
                     )
                 } else {
@@ -1025,7 +998,6 @@ private fun RRStrip(rrRecent: List<Int>) {
             // Live thread — flows (glint + pulse) as new intervals land. Heart-pink (LiquidThread default).
             LiquidThread(
                 bpm = values.map { it.toDouble() },
-                animated = true,
                 height = 58.dp,
                 modifier = Modifier.fillMaxWidth(),
             )

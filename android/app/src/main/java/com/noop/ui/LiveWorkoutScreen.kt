@@ -99,10 +99,7 @@ fun LiveWorkoutScreen(vm: AppViewModel, onClose: () -> Unit) {
     }
     val elapsedS = ((nowMs - w.startMs) / 1000).coerceAtLeast(0)
 
-    // A scenic Effort-tinted backdrop behind the whole in-exercise screen — the live workout reads as
-    // an Effort-world hero, not a flat panel.
-    Box(modifier = Modifier.fillMaxSize().background(Palette.surfaceBase)) {
-        ScenicHeroBackground(modifier = Modifier.matchParentSize(), domain = DomainTheme.Effort)
+    Box(modifier = Modifier.fillMaxSize().background(SkinSheet)) {
         // #845: the in-exercise content is fixed-height (HR hero + effort gauge + zone rail + stat row +
         // End button). On a tall, content-dense screen it ran PAST the available height: the old layout was a
         // plain fillMaxSize Column with a weighted Spacer pushing End down, so when content overflowed the
@@ -215,7 +212,6 @@ private fun EffortGauge(liveStrain: Double, effortScale: EffortScale) {
                 outOf = if (effortScale == EffortScale.WHOOP) 21.0 else 100.0,
                 valueText = UnitFormatter.effortDisplay(liveStrain, effortScale),
                 diameter = 150.dp,
-                lineWidth = 14.dp,
             )
         }
     }
