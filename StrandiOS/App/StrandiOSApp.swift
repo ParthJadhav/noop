@@ -36,11 +36,11 @@ struct StrandiOSApp: App {
         // target, so the hook there never runs on iOS.
         DemoDayHarness.applyLaunchArgsIfNeeded()
         #endif
-        // Segmented pickers like the app's own: the chosen one white with dark text.
+        // Segmented pickers like the app's own: the chosen one in ink with paper text.
         let segments = UISegmentedControl.appearance()
-        segments.selectedSegmentTintColor = .white
+        segments.selectedSegmentTintColor = UIColor(StrandPalette.gold)
         if let font = UIFont(name: SkinFont.face(.medium), size: 14) {
-            segments.setTitleTextAttributes([.font: font, .foregroundColor: UIColor.white], for: .normal)
+            segments.setTitleTextAttributes([.font: font, .foregroundColor: UIColor(StrandPalette.textPrimary)], for: .normal)
             segments.setTitleTextAttributes([.font: font, .foregroundColor: UIColor(StrandPalette.goldDeepText)], for: .selected)
         }
         // Debug-only canary: trips if the App Group entitlement is missing on this target before any

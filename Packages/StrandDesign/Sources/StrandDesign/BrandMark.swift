@@ -18,10 +18,10 @@ public struct BrandMark: View {
             Circle().fill(SkinGlass.fill)
             Circle().strokeBorder(SkinGlass.edge, lineWidth: max(1, size * 0.008))
             Circle().trim(from: 0, to: 0.83)
-                .stroke(.white, style: StrokeStyle(lineWidth: size * 0.07, lineCap: .round))
+                .stroke(StrandPalette.textPrimary, style: StrokeStyle(lineWidth: size * 0.07, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .frame(width: size * 0.47, height: size * 0.47)
-            Circle().fill(.white).frame(width: size * 0.16, height: size * 0.16)
+            Circle().fill(StrandPalette.textPrimary).frame(width: size * 0.16, height: size * 0.16)
         }
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)

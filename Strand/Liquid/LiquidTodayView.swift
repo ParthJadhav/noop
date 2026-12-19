@@ -295,10 +295,10 @@ struct LiquidTodayView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(dayTitle)
                             .font(StrandFont.rounded(28))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(StrandPalette.textPrimary)
                         Text(dateLine)
                             .font(StrandFont.caption)
-                            .foregroundStyle(.white.opacity(0.78))
+                            .foregroundStyle(StrandPalette.textPrimary.opacity(0.78))
                     }
                     .contentShape(Rectangle())
                 }
@@ -362,8 +362,8 @@ struct LiquidTodayView: View {
                     .font(StrandFont.overlineScaled(8.5)).tracking(1.2)
                     .foregroundStyle(StrandPalette.textSecondary)
                     .padding(.horizontal, 8).padding(.vertical, 2.5)
-                    .background(Capsule().fill(.white.opacity(0.05))
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 1)))
+                    .background(Capsule().fill(StrandPalette.textPrimary.opacity(0.05))
+                        .overlay(Capsule().strokeBorder(StrandPalette.hairlineStrong, lineWidth: 1)))
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(StrandPalette.textTertiary)
@@ -377,17 +377,17 @@ struct LiquidTodayView: View {
     }
 
     private var heroCard: some View {
-        HStack(alignment: .top, spacing: 4) {
+        HStack(alignment: .top, spacing: 8) {
             HeroScoreCell(label: "Charge", score: displayDay?.recovery, tint: StrandPalette.chargeColor,
+                          fill: StrandPalette.chargeTile, ink: StrandPalette.chargeTileInk,
                           pill: "WHOOP", onGuide: { guideSection = .charge })
             HeroScoreCell(label: "Effort", score: displayDay?.strain, tint: StrandPalette.effortColor,
+                          fill: StrandPalette.effortTile, ink: StrandPalette.effortTileInk,
                           pill: nil, onGuide: { guideSection = .effort })
             HeroScoreCell(label: "Rest", score: restScore, tint: StrandPalette.restColor,
+                          fill: StrandPalette.restTile, ink: StrandPalette.restTileInk,
                           pill: "WHOOP", onGuide: { guideSection = .rest })
         }
-        .padding(.vertical, 16)
-        .padding(.horizontal, 12)
-        .frostedCardSurface()
     }
 
     // MARK: - Heart rate
@@ -908,7 +908,7 @@ private struct LiquidWordmark: View {
             ForEach(Array("NOOP".enumerated()), id: \.offset) { _, ch in
                 Text(String(ch))
                     .font(StrandFont.rounded(16, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(StrandPalette.textPrimary.opacity(0.5))
             }
         }
         .rotationEffect(.degrees(rot))
@@ -948,59 +948,57 @@ private struct LiquidWordmark: View {
     }
 }
 
-// MARK: - Hero score cell (count-up number over a filling vessel, tap-to-splash)
+// MARK: - Hero score cell (a pastel tile: label, the number counting up, a thin bar)
 
-/// One of the three hero scores (Charge / Effort / Rest). The vessel fills from empty and the number
-/// COUNTS UP to the value when data lands; tapping the gauge itself splashes (the number is
-/// hit-transparent so the tap reaches the vessel). The label row taps through to the scoring guide.
+/// One of the three hero scores (Charge / Effort / Rest), on its pastel tile. The number COUNTS UP to the
+/// value when data lands, over a thin bar filled to the score. The label row taps through to the guide.
 private struct HeroScoreCell: View {
     let label: String
     let score: Double?            // 0–100 (nil = no data yet)
     let tint: Color
+    let fill: Color
+    let ink: Color
     let pill: String?
     let onGuide: () -> Void
 
     private var frac: Double { score.map { max(0, min(1, $0 / 100)) } ?? 0 }
 
     var body: some View {
-        VStack(spacing: 7) {
-            Group {
-                if let score {
-                    // The dial, counting up from 12 o'clock (GlowRing draws its own centred number).
-                    GlowRing(fraction: frac, value: score, format: { "\(Int($0.rounded()))" },
-                             color: tint, diameter: 96, lineWidth: 96 * 0.11)
-                } else {
-                    ZStack {
-                        SkinDial(fraction: 0, tint: tint).frame(width: 96, height: 96)
-                        Text("—")
-                            .font(GlowRing.centerFont(diameter: 96))
-                            .foregroundStyle(StrandPalette.textSecondary)
-                    }
-                }
-            }
-            .frame(width: 96, height: 96)
-            .allowsHitTesting(false)
+        VStack(alignment: .leading, spacing: 8) {
             Button(action: onGuide) {
                 HStack(spacing: 3) {
                     Text(label.uppercased()).font(StrandFont.overline).tracking(StrandFont.overlineTracking)
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).opacity(0.6)
                 }
-                .foregroundStyle(StrandPalette.textSecondary)
+                .foregroundStyle(ink)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("\(label), \(score.map { String(Int($0.rounded())) } ?? "no data yet"). See how it is scored."))
+            Group {
+                if let score {
+                    CountUpText(value: score, format: { "\(Int($0.rounded()))" },
+                                font: StrandFont.rounded(38, weight: .bold), color: ink)
+                } else {
+                    Text("—").font(StrandFont.rounded(38, weight: .bold)).foregroundStyle(ink.opacity(0.5))
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .accessibilityHidden(true)
+            LiquidTube(frac: frac, tint: tint, height: 6)
             if let pill {
                 Text(pill)
                     .font(StrandFont.overlineScaled(8.5)).tracking(1.2)
-                    .foregroundStyle(StrandPalette.textSecondary)
+                    .foregroundStyle(ink.opacity(0.8))
                     .padding(.horizontal, 8).padding(.vertical, 2.5)
-                    .background(Capsule().fill(.white.opacity(0.05))
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 1)))
+                    .overlay(Capsule().strokeBorder(ink.opacity(0.25), lineWidth: 1))
             } else {
-                Color.clear.frame(height: 18) // keep the three labels vertically aligned
+                Color.clear.frame(height: 18) // keep the three tiles the same height
             }
         }
-        .frame(maxWidth: .infinity)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(fill, in: RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous))
     }
 }
 
@@ -1014,9 +1012,9 @@ private struct LiquidAddButton: View {
         Button { router.requestQuickActions() } label: {
             Image(systemName: "plus")
                 .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(StrandPalette.textPrimary)
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(.white.opacity(0.16)))
+                .background(Circle().fill(StrandPalette.textPrimary.opacity(0.08)))
         }
         .buttonStyle(LiquidPressStyle())
         .accessibilityLabel("Quick actions")
@@ -1118,7 +1116,7 @@ private struct LiquidBatteryButton: View {
         Button { router.openDevices() } label: {
             ZStack {
                 Circle().fill(SkinGlass.fill)
-                Circle().strokeBorder(.white.opacity(0.15), lineWidth: 1)
+                Circle().strokeBorder(SkinGlass.edge, lineWidth: 1)
                 if let pct = live.batteryPct {
                     Circle()
                         .trim(from: 0, to: max(0.02, min(1, pct / 100)))
@@ -1127,7 +1125,7 @@ private struct LiquidBatteryButton: View {
                         .padding(2.5)
                     Text("\(Int(pct.rounded()))")
                         .font(StrandFont.number(11))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(StrandPalette.textPrimary)
                     if live.charging == true {
                         // #972: the default Today never surfaced charging state — only the % ring. A small
                         // bolt over the ring gives the same signal as the "· Charging" text on Mac/Android.
@@ -1139,7 +1137,7 @@ private struct LiquidBatteryButton: View {
                 } else {
                     Image(systemName: "bolt.slash")
                         .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(StrandPalette.textPrimary.opacity(0.5))
                 }
             }
             .frame(width: 34, height: 34)

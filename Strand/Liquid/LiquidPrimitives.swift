@@ -34,7 +34,7 @@ struct LiquidTube: View {
         let bar = min(height, 6)
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.16))
+                Capsule().fill(StrandPalette.textPrimary.opacity(0.08))
                 if frac > 0 {
                     Capsule().fill(tint).frame(width: max(bar, geo.size.width * min(1, frac)))
                 }
@@ -48,7 +48,7 @@ struct LiquidTube: View {
 /// The heart-rate line. `bpm` is the recent series, drawn once it has two values.
 struct LiquidThread: View {
     let bpm: [Double]
-    var tint: Color = .white
+    var tint: Color = StrandPalette.textPrimary
     var height: CGFloat = 96
     var animated: Bool = true
 

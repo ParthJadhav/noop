@@ -588,7 +588,7 @@ private struct StressHeroGauge: View {
                     value: score,
                     format: { String(format: "%.1f", $0) },
                     font: StrandFont.rounded(34, weight: .bold),
-                    color: .white
+                    color: StrandPalette.textPrimary
                 )
                 Text("of 3")
                     .font(StrandFont.caption)

@@ -1,42 +1,33 @@
 import SwiftUI
 import CoreText
 
-// The look: one dark blue sheet, lit from the top; white type in
-// Jost; tiles lit the same way; gauges drawn as a ring of short marks. Everything else in this package
-// reads its colours from `StrandPalette`, whose values come from here.
+// The look: a soft paper sheet (warm near-black in dark mode); plain tiles on it; ink type in
+// Jost; pastel tiles for the day's scores. Everything else in this package reads its colours from
+// `StrandPalette`, whose surface values come from here.
 
-/// The sheet: one blue on every screen, the widgets and the app icon.
+/// The sheet: one colour on every screen, the widgets and the app icon.
 public enum SkinSheet {
-    static let hex = 0x090E19
-
-    /// The blue lifted `light` of the way to white.
-    public static func color(light: Double = 0) -> Color {
-        func lift(_ shift: Int) -> Double {
-            let part = Double(hex >> shift & 0xFF) / 255
-            return part + (1 - part) * light
-        }
-        return Color(.sRGB, red: lift(16), green: lift(8), blue: lift(0), opacity: 1)
-    }
-
-    /// 12% white at the top of the screen, fading evenly to 5% at the foot.
-    public static let lit = LinearGradient(colors: [color(light: 0.12), color(light: 0.05)], startPoint: .top, endPoint: .bottom)
+    /// Paper in light mode, warm near-black in dark mode.
+    public static let base = Color(light: "#F4F2EE", dark: "#141312")
+    /// The sheet as a fill, for the places that take a `ShapeStyle`.
+    public static let lit = base
 }
 
 /// The backdrop of every screen.
 public struct SkinBackdrop: View {
     public init() {}
     public var body: some View {
-        SkinSheet.lit
+        SkinSheet.base
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
 
-/// A tile's fill and edge, lit from the top like the sheet.
+/// A tile's fill and edge: solid, no gradient.
 public enum SkinGlass {
-    public static let fill = LinearGradient(colors: [.white.opacity(0.12), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom)
-    public static let edge = LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0.12)], startPoint: .top, endPoint: .bottom)
+    public static let fill = Color(light: "#FFFFFF", dark: "#201F1D")
+    public static let edge = Color(light: "#ECE8E1", dark: "#FFFFFF12")
 }
 
 // MARK: - The dial
@@ -75,8 +66,9 @@ struct SkinMarks: Shape {
 public struct SkinDial: View {
     public var fraction: Double
     public var tint: Color
+    @Environment(\.colorScheme) private var scheme
 
-    public init(fraction: Double, tint: Color = .white) {
+    public init(fraction: Double, tint: Color = StrandPalette.textPrimary) {
         self.fraction = fraction
         self.tint = tint
     }
@@ -88,9 +80,9 @@ public struct SkinDial: View {
             let count = size > 60 ? 48 : size > 30 ? 24 : 16
             let line = StrokeStyle(lineWidth: max(1.2, width / 2), lineCap: .round)
             ZStack {
-                SkinMarks(count: count, fraction: 1, length: width * 1.8).stroke(.white.opacity(0.28), style: line)
+                SkinMarks(count: count, fraction: 1, length: width * 1.8).stroke(StrandPalette.track, style: line)
                 SkinMarks(count: count, fraction: fraction, length: width * 1.8).stroke(tint, style: line)
-                    .shadow(color: tint.opacity(0.7), radius: width)   // the lit marks glow in their own colour
+                    .shadow(color: tint.opacity(scheme == .dark ? 0.7 : 0), radius: width)   // the lit marks glow in their own colour, on the dark sheet only
             }
             .padding(width / 2)
             .frame(width: geo.size.width, height: geo.size.height)

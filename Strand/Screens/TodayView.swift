@@ -1231,32 +1231,9 @@ struct TodayView: View {
                 // without tinting the rest of the dashboard. The day-cycle scene wash caps at ~0.42 opacity
                 // and fades top-down with a bottom dark scrim, no glow, so the white ring numbers + labels
                 // stay crisp and high-contrast.
-                #if os(iOS)
-                // Pull the rings up under the compact top bar, the full section gap left too much air
-                // above them now the big "Today's Synthesis" header is gone. The hero now sits over the
-                // day-cycle SCENE wash (picked by the local hour), which fades top-down behind the rings;
-                // the scene IS the atmosphere here, replacing the procedural time-of-day backdrop. It caps
-                // at ~0.42 opacity with a bottom dark scrim so the white ring numbers + labels stay crisp.
+                // The three score tiles are the hero's surface: no card around them.
                 heroSection
-                    .padding(.vertical, NoopMetrics.space4)
-                    .frame(maxWidth: .infinity)
-                    // The dark hero CARD floats over the vivid day-scene so the rings + white numbers stay
-                    // crisp, the card does the contrast work, not a muted scene (2026-06-23).
-                    .background(
-                        RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous)
-                            .fill(SkinGlass.fill)
-                    )
                     .staggeredAppear(index: 0)
-                #else
-                heroSection
-                    .padding(.vertical, NoopMetrics.space4)
-                    .frame(maxWidth: .infinity)
-                    .background(
-                        RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous)
-                            .fill(SkinGlass.fill)
-                    )
-                    .staggeredAppear(index: 0)
-                #endif
                 heartRateTrendSection.staggeredAppear(index: 1)
                 // Design Reset: rings -> Heart rate -> Your cards (the flat mockup order); the greeting +
                 // Synthesis read-out + vitals now sit below the pinned cards instead of crowding the hero.
@@ -2520,7 +2497,7 @@ struct TodayView: View {
         // Design Reset: three EQUAL clean rings (no glow, faint track) in Charge / Effort / Rest order with
         // generous spacing, mirroring the flat mockup. Sized off width so they stay equal on any phone.
         let ring = Self.heroRingDiameter(rowWidth: measured)
-        HStack(alignment: .top, spacing: 22) {
+        HStack(alignment: .top, spacing: 8) {
             // Component 4: Charge/Rest badge their real per-day merge winner; Effort has no badge.
             // A1 (#514/#706): the Charge ring is TAPPABLE (a small chevron cue overlays the ring's bottom
             // edge, INSIDE the ring frame so it adds no stacked height, keeping the #762 self-sizing row
@@ -2580,10 +2557,33 @@ struct TodayView: View {
         onRingTap: (() -> Void)? = nil,
         @ViewBuilder ring: () -> RingBody
     ) -> some View {
-        VStack(spacing: 8) {
+        let tile = Self.scoreTile(domain)
+        VStack(alignment: .leading, spacing: 8) {
+            // ONE chevron affordance at the top of every tile, so the row reads uniformly (no second cue on the
+            // Charge score). Charge's chevron opens the "what shaped it" breakdown (its richest explanation);
+            // Effort / Rest open their scoring-guide section.
+            Button { if let onRingTap { onRingTap() } else { guideSection = section } } label: {
+                HStack(spacing: 3) {
+                    // The CHARGE/EFFORT/REST hero label is localized: the catalog key is the natural-case
+                    // domain word (Charge/Effort/Rest) and `.textCase(.uppercase)` does the uppercasing in
+                    // the current locale, so a de/es/ru build shows the translated word, not the English id.
+                    Text(Self.domainLabel(domain))
+                        .textCase(.uppercase)
+                        .font(StrandFont.overline)
+                        .tracking(StrandFont.overlineTracking)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .opacity(0.6)
+                }
+                .foregroundStyle(tile.ink)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(onRingTap == nil ? Self.domainGuideAccessibilityLabel(domain)
+                                                  : "See what shaped your Charge")
             // A1: when the column is tappable (Charge), wrap the ring in a button (the body is just the ring
             // with a contentShape so the whole disc is hittable). The tappable ring carries NO in-ring cue:
-            // the single affordance is the label chevron below it (see the comment near the Button below).
+            // the single affordance is the label chevron above it.
             // The non-tappable rings render unchanged.
             if let onRingTap {
                 Button(action: onRingTap) {
@@ -2596,39 +2596,6 @@ struct TodayView: View {
             } else {
                 ring()
             }
-            // ONE chevron affordance under every ring, so the row reads uniformly (no second cue on the
-            // Charge ring). Charge's chevron opens the "what shaped it" breakdown (its richest explanation);
-            // Effort / Rest open their scoring-guide section.
-            Button { if let onRingTap { onRingTap() } else { guideSection = section } } label: {
-                HStack(spacing: 3) {
-                    // #937: an invisible LEADING twin of the trailing chevron. The word + chevron used to
-                    // centre as ONE block, which pushed the word visibly off the ring's axis (worst on short
-                    // labels like REST). Balancing the row with a same-sized clear chevron re-centres the
-                    // WORD itself under the ring while the real chevron stays visible on the trailing side.
-                    // opacity(0) keeps its layout slot (a conditional would remove it), and the HStack stays
-                    // plain leading-to-trailing content with no alignment-guide math, so LTR and RTL mirror
-                    // identically. Hidden from VoiceOver: it is a spacer, not content.
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .opacity(0)
-                        .accessibilityHidden(true)
-                    // The CHARGE/EFFORT/REST hero label is localized: the catalog key is the natural-case
-                    // domain word (Charge/Effort/Rest) and `.textCase(.uppercase)` does the uppercasing in
-                    // the current locale, so a de/es/ru build shows the translated word, not the English id.
-                    Text(Self.domainLabel(domain))
-                        .textCase(.uppercase)
-                        .font(StrandFont.overline)
-                        .tracking(StrandFont.overlineTracking)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .opacity(0.6)
-                }
-                .foregroundStyle(StrandPalette.textSecondary)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(onRingTap == nil ? Self.domainGuideAccessibilityLabel(domain)
-                                                  : "See what shaped your Charge")
             // Component 4, the real per-day source under the ring (only when this score has a value for
             // the day AND we resolved its winner; a calibrating / empty ring shows no provenance badge).
             // Apple Watch (M1): a watch-sourced score reads "Apple Watch" with its confidence bound to the
@@ -2651,6 +2618,40 @@ struct TodayView: View {
                 }
             }
         }
+        .foregroundStyle(tile.ink)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tile.fill, in: RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous))
+    }
+
+    /// A score's pastel tile: its fill and the ink that reads on it.
+    private static func scoreTile(_ domain: DomainTheme) -> (fill: Color, ink: Color) {
+        switch domain {
+        case .charge: return (StrandPalette.chargeTile, StrandPalette.chargeTileInk)
+        case .effort: return (StrandPalette.effortTile, StrandPalette.effortTileInk)
+        case .rest:   return (StrandPalette.restTile, StrandPalette.restTileInk)
+        case .stress: return (StrandPalette.stressTile, StrandPalette.stressTileInk)
+        }
+    }
+
+    /// A score on its tile: the number, big, over a thin bar filled to the score in the score's colour.
+    private func tileScore(fraction: Double, value: Double, format: @escaping (Double) -> String,
+                           domain: DomainTheme, color: Color, diameter: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            CountUpText(value: value, format: format,
+                        font: StrandFont.rounded(diameter * 0.40, weight: .bold), color: Self.scoreTile(domain).ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(StrandPalette.track)
+                    Capsule().fill(color).frame(width: geo.size.width * CGFloat(min(max(fraction, 0), 1)))
+                }
+            }
+            .frame(height: 5)
+        }
+        .frame(maxWidth: .infinity, minHeight: diameter * 0.72, alignment: .bottomLeading)
+        .accessibilityElement(children: .combine)
     }
 
     /// Whether the score behind a provenance key has a real value for the selected day, gates the ring's
@@ -2668,15 +2669,15 @@ struct TodayView: View {
     @ViewBuilder
     private func chargeRing(score: Double?, d: DailyMetric?, diameter: CGFloat) -> some View {
         if let s = score {
-            GlowRing(fraction: s / 100, value: s, format: { "\(Int($0.rounded()))" },
-                     color: StrandPalette.chargeColor, diameter: diameter, lineWidth: diameter * 0.10)
+            tileScore(fraction: s / 100, value: s, format: { "\(Int($0.rounded()))" },
+                      domain: .charge, color: StrandPalette.chargeColor, diameter: diameter)
         } else if recoveryCalibration == nil, let carried = lastScoredCharge {
             // #802: a CARRIED last-night Charge draws as a real (dimmed) ring, matching the Rest ring, rather
             // than a bare number on a faint track, which read as broken next to Rest's filled ring. Same
             // diameter, so the #762 self-sizing hero row is untouched; the dim + the row-level "Last night"
             // caption already beneath the rings mark it as carried, not today's fresh score.
-            GlowRing(fraction: carried.value / 100, value: carried.value, format: { "\(Int($0.rounded()))" },
-                     color: StrandPalette.chargeColor, diameter: diameter, lineWidth: diameter * 0.10)
+            tileScore(fraction: carried.value / 100, value: carried.value, format: { "\(Int($0.rounded()))" },
+                      domain: .charge, color: StrandPalette.chargeColor, diameter: diameter)
                 .opacity(0.8)
         } else {
             emptyHeroRing(diameter: diameter) { ringEmptyOverlay(d: d, diameter: diameter) }
@@ -2688,9 +2689,9 @@ struct TodayView: View {
     @ViewBuilder
     private func effortRing(d: DailyMetric?, diameter: CGFloat) -> some View {
         if effortStrain(d) != nil, let gv = effortGaugeValue(d) {
-            GlowRing(fraction: gv / effortGaugeMax, value: gv,
-                     format: { effortScale == .whoop ? String(format: "%.1f", $0) : "\(Int($0.rounded()))" },
-                     color: StrandPalette.effortColor, diameter: diameter, lineWidth: diameter * 0.10)
+            tileScore(fraction: gv / effortGaugeMax, value: gv,
+                      format: { effortScale == .whoop ? String(format: "%.1f", $0) : "\(Int($0.rounded()))" },
+                      domain: .effort, color: StrandPalette.effortColor, diameter: diameter)
         } else {
             emptyHeroRing(diameter: diameter) { ringNoData(diameter: diameter) }
         }
@@ -2700,8 +2701,8 @@ struct TodayView: View {
     @ViewBuilder
     private func restRing(diameter: CGFloat) -> some View {
         if let s = restScore {
-            GlowRing(fraction: s / 100, value: s, format: { "\(Int($0.rounded()))" },
-                     color: StrandPalette.restColor, diameter: diameter, lineWidth: diameter * 0.10)
+            tileScore(fraction: s / 100, value: s, format: { "\(Int($0.rounded()))" },
+                      domain: .rest, color: StrandPalette.restColor, diameter: diameter)
         } else if displayDay?.recovery != nil {
             // #898: an aggregate-import user (a daily HRV/RHR import, no in-bed session) gets a Charge from
             // WatchRecovery but NO sleep_performance, so Rest read a bare "No data" next to a lit Charge ,
@@ -2730,12 +2731,8 @@ struct TodayView: View {
     /// The faint full-circle track with a centred overlay, shown when a score is still calibrating/absent.
     @ViewBuilder
     private func emptyHeroRing<Overlay: View>(diameter: CGFloat, @ViewBuilder overlay: () -> Overlay) -> some View {
-        ZStack {
-            Circle().stroke(StrandPalette.textPrimary.opacity(0.10),
-                            style: StrokeStyle(lineWidth: diameter * 0.10, lineCap: .round))
-            overlay()
-        }
-        .frame(width: diameter, height: diameter)
+        overlay()
+            .frame(maxWidth: .infinity, minHeight: diameter * 0.72, alignment: .bottomLeading)
     }
 
     /// The effective Effort strain (NOOP 0–100 axis) the gauge shows. For TODAY this prefers the live

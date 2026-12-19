@@ -73,7 +73,11 @@ public enum AppearanceMode: String, CaseIterable, Identifiable, Sendable {
 
     /// The `ColorScheme` to force.
     public var colorScheme: ColorScheme? {
-        .dark   // the sheet is dark at every hour
+        switch self {
+        case .system: return nil
+        case .light:  return .light
+        case .dark:   return .dark
+        }
     }
 
     /// Resolve a stored raw value (tolerant of an unknown/missing value → `.system`).

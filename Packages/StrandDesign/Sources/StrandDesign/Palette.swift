@@ -31,15 +31,30 @@ public extension Color {
     /// at every one of its call sites when the colour scheme flips — no per-view environment plumbing.
     /// This is the whole light-theme strategy: only the token definitions change, never the call sites.
     init(light: String, dark: String) {
-        // The sheet is always dark, so the dark value always applies.
+        #if os(watchOS)
+        // watchOS has no UITraitCollection / dynamic-provider UIColor, and the watch app is always dark.
         self.init(hex: dark)
+        #elseif canImport(UIKit)
+        self.init(UIColor { trait in
+            let c = Color.sRGBComponents(hex: trait.userInterfaceStyle == .dark ? dark : light)
+            return UIColor(red: CGFloat(c.r), green: CGFloat(c.g), blue: CGFloat(c.b), alpha: CGFloat(c.a))
+        })
+        #elseif canImport(AppKit)
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            let c = Color.sRGBComponents(hex: isDark ? dark : light)
+            return NSColor(srgbRed: CGFloat(c.r), green: CGFloat(c.g), blue: CGFloat(c.b), alpha: CGFloat(c.a))
+        })
+        #else
+        self.init(hex: dark)
+        #endif
     }
 }
 
 // MARK: - Strand Palette
 //
-// White on a dark sheet (see Skin.swift), `#FFC9BC` for a low score, a warning or
-// the top of a scale, and ink on anything white. Names like `gold` are the app's older ones. The
+// Ink on a paper sheet, paper on a warm near-black sheet in dark mode (see Skin.swift). Each score
+// owns a pastel world: Charge peach, Effort lavender, Rest green, Stress amber. Names like `gold` are the app's older ones. The
 // "Classic" chart style keeps the red-to-green scale.
 //
 // PUBLIC API IS FROZEN: every property name below is depended on by screens across
@@ -52,32 +67,44 @@ public enum StrandPalette {
     // MARK: Surfaces — deep navy canvas, tinted frosted cards
     // Background is a near-black navy (NOT pure black); cards float just above it.
     /// The middle of the lit sheet: what a screen falls back to where it cannot draw `SkinBackdrop`.
-    public static let surfaceBase    = SkinSheet.color(light: 0.085)
+    public static let surfaceBase    = SkinSheet.base
     /// The top of the lit sheet, for navigation bars.
-    public static let surfaceTop     = SkinSheet.color(light: 0.12)
-    public static let surfaceRaised  = Color(hex: "#FFFFFF17")
+    public static let surfaceTop     = SkinSheet.base
+    public static let surfaceRaised  = Color(light: "#FFFFFF", dark: "#201F1D")
     /// Popovers, sheets and tooltips: opaque, a step above the sheet.
-    public static let surfaceOverlay = SkinSheet.color(light: 0.18)
-    public static let surfaceInset   = Color(hex: "#FFFFFF12")
-    public static let hairline       = Color(hex: "#FFFFFF24")
-    public static let hairlineStrong = Color(hex: "#FFFFFF4D")
+    public static let surfaceOverlay = Color(light: "#FFFFFF", dark: "#262523")
+    public static let surfaceInset   = Color(light: "#EEEAE4", dark: "#2A2826")
+    public static let hairline       = Color(light: "#E6E1D9", dark: "#FFFFFF1A")
+    public static let hairlineStrong = Color(light: "#D6CFC4", dark: "#FFFFFF33")
 
     // MARK: Text — deep navy-ink on paper / cool off-white on navy
-    public static let textPrimary    = Color(hex: "#FFFFFF")
-    public static let textSecondary  = Color(hex: "#FFFFFFC7")
-    public static let textTertiary   = Color(hex: "#FFFFFF99")
+    public static let textPrimary    = Color(light: "#1D1B18", dark: "#F4F2EE")
+    public static let textSecondary  = Color(light: "#57524B", dark: "#C9C4BC")
+    public static let textTertiary   = Color(light: "#7A756D", dark: "#8F8A82")
 
     // MARK: Glow — ambient bloom behind heroes / charts (additive on dark; faint warm on light)
-    public static let glowAmbient    = Color(hex: "#FFFFFF14")
+    public static let glowAmbient    = Color(light: "#00000000", dark: "#FFFFFF0F")
 
     // MARK: Accent — chrome anchor (links, selection, focus, generic accent). On DARK this is the brand
     // GOLD; on LIGHT it shifts to the deep brand BLUE so gold is reserved for the recovery/Charge world
     // and the gold FAB — keeping the light theme from reading as wall-to-wall gold (the maintainer 2026-06-16).
-    public static let accent         = Color(hex: "#FFFFFF")
-    public static let accentHover    = Color(hex: "#FFFFFF")
-    public static let accentMuted    = Color(hex: "#FFFFFF1F")
+    public static let accent         = Color(light: "#1D1B18", dark: "#F4F2EE")
+    public static let accentHover    = Color(light: "#3A3631", dark: "#FFFFFF")
+    public static let accentMuted    = Color(light: "#1D1B1814", dark: "#FFFFFF1F")
     /// Focus ring color (blue on both schemes — WHOOP has no gold).
-    public static let focusRing      = Color(hex: "#FFFFFF")
+    public static let focusRing      = Color(light: "#1D1B18", dark: "#F4F2EE")
+    /// The unlit part of a dial, slider or progress bar.
+    public static let track          = Color(light: "#1D1B181A", dark: "#FFFFFF29")
+
+    // MARK: Pastel score tiles — a fill and the ink that reads on it, per score world.
+    public static let chargeTile     = Color(light: "#FDE7D6", dark: "#3A2619")
+    public static let chargeTileInk  = Color(light: "#6B3410", dark: "#FDE7D6")
+    public static let effortTile     = Color(light: "#E4E1FB", dark: "#272448")
+    public static let effortTileInk  = Color(light: "#2E2771", dark: "#E4E1FB")
+    public static let restTile       = Color(light: "#DCF2E6", dark: "#1B3328")
+    public static let restTileInk    = Color(light: "#0F5132", dark: "#DCF2E6")
+    public static let stressTile     = Color(light: "#FBEFD6", dark: "#3A3018")
+    public static let stressTileInk  = Color(light: "#6B4A0E", dark: "#FBEFD6")
     /// Opacity for dimmed/disabled sections (shared so screens don't invent their own value).
     public static let disabledOpacity: Double = 0.45
 
@@ -134,11 +161,11 @@ public enum StrandPalette {
     // A single warm metal ramp: a deep bronze floor climbs through brand gold into a
     // bright champagne peak — no green anywhere; depleted reads as dim gold, not coral.
     // 0.00 bronze → 0.30 antique gold → 0.55 brand gold → 0.78 soft gold → 1.00 champagne.
-    public static let recovery000 = Color(hex: "#FFC9BC")
-    public static let recovery030 = Color(hex: "#FFC9BC")
-    public static let recovery055 = Color(hex: "#FFE6E0")
-    public static let recovery078 = Color(hex: "#FFFFFF")
-    public static let recovery100 = Color(hex: "#FFFFFF")
+    public static let recovery000 = Color(light: "#F2C3A4", dark: "#6B3A20")
+    public static let recovery030 = Color(light: "#EDA77C", dark: "#9A5430")
+    public static let recovery055 = Color(light: "#E68C58", dark: "#C9733F")
+    public static let recovery078 = Color(light: "#E0743A", dark: "#E99060")
+    public static let recovery100 = Color(light: "#C95E26", dark: "#F6B48A")
 
     /// Ordered gradient stops for the recovery scale (Titanium gold ramp, or the Classic red→green).
     public static var recoveryStops: [Gradient.Stop] {
@@ -157,10 +184,10 @@ public enum StrandPalette {
     // MARK: Strain / Effort ramp — the amber "Effort" colour world.
     // Deep ember → warm amber → bright amber → soft amber peak: heat/output, all in the
     // Effort accent family rather than veering into magenta.
-    public static let strain000 = Color(hex: "#FFFFFF8C")
-    public static let strain033 = Color(hex: "#FFFFFFB8")
-    public static let strain066 = Color(hex: "#FFFFFFDB")
-    public static let strain100 = Color(hex: "#FFFFFF")
+    public static let strain000 = Color(light: "#C9C3F4", dark: "#3E3878")
+    public static let strain033 = Color(light: "#A49AEB", dark: "#5C53B0")
+    public static let strain066 = Color(light: "#7F73DE", dark: "#8278DC")
+    public static let strain100 = Color(light: "#5B4ECB", dark: "#ACA3F2")
 
     public static var strainStops: [Gradient.Stop] {
         isClassic ? cStrainStops : [
@@ -175,31 +202,31 @@ public enum StrandPalette {
     public static var strainGradient: Gradient { Gradient(stops: strainStops) }
 
     // MARK: Sleep stages — the blue "Rest" colour world (Titanium); Classic adds a purple REM.
-    public static var sleepAwake: Color { isClassic ? cSleepAwake : Color(hex: "#FFC9BC") }
-    public static var sleepLight: Color { isClassic ? cSleepLight : Color(hex: "#FFFFFF5C") }
-    public static var sleepDeep:  Color { isClassic ? cSleepDeep  : Color(hex: "#FFFFFF") }
-    public static var sleepREM:   Color { isClassic ? cSleepREM   : Color(hex: "#FFFFFFA6") }
+    public static var sleepAwake: Color { isClassic ? cSleepAwake : Color(light: "#E0743A", dark: "#E99060") }
+    public static var sleepLight: Color { isClassic ? cSleepLight : Color(light: "#A9DDC1", dark: "#2F6B4B") }
+    public static var sleepDeep:  Color { isClassic ? cSleepDeep  : Color(light: "#1E7A4C", dark: "#8ED9B0") }
+    public static var sleepREM:   Color { isClassic ? cSleepREM   : Color(light: "#4FB282", dark: "#55A57C") }
 
     // MARK: HR zones — Titanium cool→warm (no green), or the Classic grey→green→yellow→orange→red.
-    public static var zone1: Color { isClassic ? cZone1 : Color(hex: "#FFFFFF4D") }
-    public static var zone2: Color { isClassic ? cZone2 : Color(hex: "#FFFFFF80") }
-    public static var zone3: Color { isClassic ? cZone3 : Color(hex: "#FFFFFFB8") }
-    public static var zone4: Color { isClassic ? cZone4 : Color(hex: "#FFFFFF") }
-    public static var zone5: Color { isClassic ? cZone5 : Color(hex: "#FFC9BC") }
+    public static var zone1: Color { isClassic ? cZone1 : Color(light: "#D6CFC4", dark: "#4A4641") }
+    public static var zone2: Color { isClassic ? cZone2 : Color(light: "#F2C3A4", dark: "#7A4628") }
+    public static var zone3: Color { isClassic ? cZone3 : Color(light: "#EDA77C", dark: "#B0643A") }
+    public static var zone4: Color { isClassic ? cZone4 : Color(light: "#E0743A", dark: "#E99060") }
+    public static var zone5: Color { isClassic ? cZone5 : Color(light: "#C2452B", dark: "#F27A5E") }
 
     /// HR zones indexed 1...5; index 0 mirrors zone1 for convenience.
     public static var hrZones: [Color] { [zone1, zone1, zone2, zone3, zone4, zone5] }
 
     // MARK: Status — Titanium gold/amber/orange, or the Classic green/amber/red.
-    public static var statusPositive: Color { isClassic ? Color(light: "#2E9E4F", dark: "#46B45A") : Color(hex: "#FFFFFF") }
-    public static var statusWarning:  Color { isClassic ? Color(light: "#CFA528", dark: "#F2C53D") : Color(hex: "#FFC9BC") }
-    public static var statusCritical: Color { isClassic ? Color(light: "#CB3A2F", dark: "#E5483B") : Color(hex: "#FFC9BC") }
+    public static var statusPositive: Color { isClassic ? Color(light: "#2E9E4F", dark: "#46B45A") : Color(light: "#3FAE74", dark: "#6CCB97") }
+    public static var statusWarning:  Color { isClassic ? Color(light: "#CFA528", dark: "#F2C53D") : Color(light: "#D9A23A", dark: "#EBC067") }
+    public static var statusCritical: Color { isClassic ? Color(light: "#CB3A2F", dark: "#E5483B") : Color(light: "#D9534F", dark: "#F27A5E") }
 
     // MARK: Per-metric accents — HRV / SpO₂ / energy / risk. Classic leans the traditional hues (purple HRV, red risk).
-    public static var metricCyan:   Color { isClassic ? Color(light: "#2E92B4", dark: "#3FA9C9") : Color(hex: "#FFFFFF") }
-    public static var metricPurple: Color { isClassic ? Color(light: "#6A4FC0", dark: "#8E6FD6") : Color(hex: "#FFFFFF") }
-    public static var metricAmber:  Color { isClassic ? Color(light: "#CFA528", dark: "#F2C53D") : Color(hex: "#FFFFFF") }
-    public static var metricRose:   Color { isClassic ? Color(light: "#CB3A2F", dark: "#E5483B") : Color(hex: "#FFC9BC") }
+    public static var metricCyan:   Color { isClassic ? Color(light: "#2E92B4", dark: "#3FA9C9") : Color(light: "#2E92B4", dark: "#5BB8D6") }
+    public static var metricPurple: Color { isClassic ? Color(light: "#6A4FC0", dark: "#8E6FD6") : Color(light: "#5B4ECB", dark: "#ACA3F2") }
+    public static var metricAmber:  Color { isClassic ? Color(light: "#CFA528", dark: "#F2C53D") : Color(light: "#D9A23A", dark: "#EBC067") }
+    public static var metricRose:   Color { isClassic ? Color(light: "#CB3A2F", dark: "#E5483B") : Color(light: "#D9534F", dark: "#F27A5E") }
 
     // MARK: - Titanium & Gold domain "colour worlds" (NEW)
     //
@@ -213,32 +240,32 @@ public enum StrandPalette {
     // full red→green / blue / green→red in Classic regardless of these.
 
     /// Charge (recovery) — gold world / Classic green.
-    public static var chargeColor: Color  { isClassic ? Color(light: "#2E9E4F", dark: "#46B45A") : Color(hex: "#FFFFFF") }
-    public static var chargeDeep: Color    { isClassic ? Color(light: "#207A3C", dark: "#2E9E4F") : Color(hex: "#FFFFFF99") }
-    public static var chargeBright: Color  { isClassic ? Color(light: "#5FBE6E", dark: "#86D98E") : Color(hex: "#FFFFFF") }
-    public static var chargeGlow: Color    { isClassic ? Color(light: "#2E9E4F", dark: "#46B45A") : Color(hex: "#FFFFFF") }
+    public static var chargeColor: Color  { isClassic ? Color(light: "#2E9E4F", dark: "#46B45A") : Color(light: "#E0743A", dark: "#E99060") }
+    public static var chargeDeep: Color    { isClassic ? Color(light: "#207A3C", dark: "#2E9E4F") : Color(light: "#EDA77C", dark: "#9A5430") }
+    public static var chargeBright: Color  { isClassic ? Color(light: "#5FBE6E", dark: "#86D98E") : Color(light: "#C95E26", dark: "#F6B48A") }
+    public static var chargeGlow: Color    { isClassic ? Color(light: "#2E9E4F", dark: "#46B45A") : Color(light: "#E0743A", dark: "#E99060") }
     /// Diagonal accent pair for the Charge card wash + gauge stroke (deep → bright).
     public static var chargeGradient: Gradient { Gradient(colors: [chargeDeep, chargeBright]) }
 
     /// Effort (strain) — amber world / Classic blue.
-    public static var effortColor: Color   { isClassic ? Color(light: "#3A74C4", dark: "#4A90E2") : Color(hex: "#FFFFFF") }
-    public static var effortDeep: Color    { isClassic ? Color(light: "#284F9C", dark: "#2F6FCB") : Color(hex: "#FFFFFF99") }
-    public static var effortBright: Color  { isClassic ? Color(light: "#5E92D6", dark: "#7FB2E8") : Color(hex: "#FFFFFF") }
-    public static var effortGlow: Color    { isClassic ? Color(light: "#3A74C4", dark: "#4A90E2") : Color(hex: "#FFFFFF") }
+    public static var effortColor: Color   { isClassic ? Color(light: "#3A74C4", dark: "#4A90E2") : Color(light: "#5B4ECB", dark: "#ACA3F2") }
+    public static var effortDeep: Color    { isClassic ? Color(light: "#284F9C", dark: "#2F6FCB") : Color(light: "#A49AEB", dark: "#5C53B0") }
+    public static var effortBright: Color  { isClassic ? Color(light: "#5E92D6", dark: "#7FB2E8") : Color(light: "#4A3DB8", dark: "#C4BDF7") }
+    public static var effortGlow: Color    { isClassic ? Color(light: "#3A74C4", dark: "#4A90E2") : Color(light: "#5B4ECB", dark: "#ACA3F2") }
     public static var effortGradient: Gradient { Gradient(colors: [effortDeep, effortBright]) }
 
     /// Rest (sleep) — blue world / Classic indigo.
-    public static var restColor: Color     { isClassic ? Color(light: "#3A80D6", dark: "#6FA8E8") : Color(hex: "#FFFFFF") }
-    public static var restDeep: Color      { isClassic ? Color(light: "#203E73", dark: "#2A4C8F") : Color(hex: "#FFFFFF99") }
-    public static var restBright: Color    { isClassic ? Color(light: "#6A4FC0", dark: "#8E6FD6") : Color(hex: "#FFFFFF") }
-    public static var restGlow: Color      { isClassic ? Color(light: "#3A80D6", dark: "#6FA8E8") : Color(hex: "#FFFFFF") }
+    public static var restColor: Color     { isClassic ? Color(light: "#3A80D6", dark: "#6FA8E8") : Color(light: "#3FAE74", dark: "#6CCB97") }
+    public static var restDeep: Color      { isClassic ? Color(light: "#203E73", dark: "#2A4C8F") : Color(light: "#A9DDC1", dark: "#2F6B4B") }
+    public static var restBright: Color    { isClassic ? Color(light: "#6A4FC0", dark: "#8E6FD6") : Color(light: "#1E7A4C", dark: "#8ED9B0") }
+    public static var restGlow: Color      { isClassic ? Color(light: "#3A80D6", dark: "#6FA8E8") : Color(light: "#3FAE74", dark: "#6CCB97") }
     public static var restGradient: Gradient { Gradient(colors: [restDeep, restBright]) }
 
     /// Stress — blue→gold→orange world / Classic green→amber→red.
-    public static var stressColor: Color   { isClassic ? Color(light: "#CFA528", dark: "#F2C53D") : Color(hex: "#FFFFFF") }
-    public static var stressDeep: Color    { isClassic ? Color(light: "#2E9E4F", dark: "#46B45A") : Color(hex: "#FFFFFF80") }
-    public static var stressBright: Color  { isClassic ? Color(light: "#CB3A2F", dark: "#E5483B") : Color(hex: "#FFC9BC") }
-    public static var stressGlow: Color    { isClassic ? Color(light: "#CFA528", dark: "#F2C53D") : Color(hex: "#FFFFFF") }
+    public static var stressColor: Color   { isClassic ? Color(light: "#CFA528", dark: "#F2C53D") : Color(light: "#D9A23A", dark: "#EBC067") }
+    public static var stressDeep: Color    { isClassic ? Color(light: "#2E9E4F", dark: "#46B45A") : Color(light: "#3FAE74", dark: "#6CCB97") }
+    public static var stressBright: Color  { isClassic ? Color(light: "#CB3A2F", dark: "#E5483B") : Color(light: "#D9534F", dark: "#F27A5E") }
+    public static var stressGlow: Color    { isClassic ? Color(light: "#CFA528", dark: "#F2C53D") : Color(light: "#D9A23A", dark: "#EBC067") }
     /// 3-stop gauge ramp: calm → balanced → high.
     public static var stressGradient: Gradient { Gradient(colors: [stressDeep, stressColor, stressBright]) }
 
@@ -247,11 +274,11 @@ public enum StrandPalette {
     public static var scenicCenter: Color { surfaceTop }
     public static var scenicEdge: Color { surfaceBase }
     /// Star tint for the scenic starfield (very faint on light; the hero suppresses stars there).
-    public static let scenicStar       = Color(hex: "#FFFFFF")
+    public static let scenicStar       = Color(light: "#1D1B18", dark: "#FFFFFF")
 
     /// Frosted-card tint endpoints (white→warm on light; the accent wash sits over them).
-    public static let cardFillTop      = Color(hex: "#FFFFFF1F")
-    public static let cardFillBottom   = Color(hex: "#FFFFFF0D")
+    public static let cardFillTop      = Color(light: "#FFFFFF", dark: "#201F1D")
+    public static let cardFillBottom   = Color(light: "#FFFFFF", dark: "#201F1D")
 
     // MARK: - Titanium & Gold core tokens (NEW)
     //
@@ -261,32 +288,32 @@ public enum StrandPalette {
 
     /// Brand gold — primary accent. Gold FILLS stay bright (dark text on them is legible in both schemes);
     /// only a hair deeper on light so the fill doesn't wash out against white.
-    public static let gold          = Color(hex: "#FFFFFF")
+    public static let gold          = Color(light: "#1D1B18", dark: "#F4F2EE")
     /// Bright blue — accent highlight / hover (was champagne).
-    public static let goldLight     = Color(hex: "#FFFFFF")
+    public static let goldLight     = Color(light: "#3A3631", dark: "#FFFFFF")
     /// Deep blue — accent low stop (was bronze).
-    public static let goldDeep      = Color(hex: "#FFFFFF")
+    public static let goldDeep      = Color(light: "#1D1B18", dark: "#E6E2DB")
     /// Near-black brown — text / icons placed ON gold surfaces (scheme-invariant; gold fills stay gold).
     /// Ink, for text and icons on anything white.
-    public static let goldDeepText  = SkinSheet.color()
+    public static let goldDeepText  = Color(light: "#FFFFFF", dark: "#141312")
     /// A switch that is on: the system green.
     public static let switchOn      = Color.green
     /// Four lines that have to be told apart on one chart (Compare).
-    public static let seriesColors: [Color] = [Color(hex: "#FFFFFF"), Color(hex: "#8FB2FF"), Color(hex: "#F2B84B"), Color(hex: "#FF9C8A")]
+    public static let seriesColors: [Color] = [Color(light: "#1D1B18", dark: "#F4F2EE"), Color(light: "#5B4ECB", dark: "#ACA3F2"), Color(light: "#D9A23A", dark: "#EBC067"), Color(light: "#E0743A", dark: "#E99060")]
     /// The bright core dot at a gauge arc tip / sparkline head. White reads as a highlight on the dark
     /// canvas; on light it would vanish into the white card, so it flips to a deep ink that reads as a
     /// crisp centre on the (deepened) coloured tip bead.
     public static let tipCore       = Color(hex: "#FFFFFF")
     /// High-vis signal yellow — sparing emphasis (badges / alerts); deepened on light to stay visible.
-    public static let signalYellow  = Color(hex: "#FFC9BC")
+    public static let signalYellow  = Color(light: "#D9A23A", dark: "#EBC067")
     /// 135–155° gold ramp for buttons, ring fills, FAB (light → gold → deep).
     public static let goldGradient  = Gradient(colors: [goldLight, gold, goldDeep])
 
     /// Brushed-titanium ramp (top highlight → mid body → low → deep) for tiles, avatars and icon plates.
     /// Shifted to a MID-grey ramp on light so brushed-metal tiles stay visible against white cards.
-    public static let titaniumTop   = Color(hex: "#FFFFFF")
-    public static let titaniumMid   = Color(hex: "#FFFFFFE0")
-    public static let titaniumLow   = Color(hex: "#FFFFFFB8")
+    public static let titaniumTop   = Color(light: "#EEEAE4", dark: "#4A4641")
+    public static let titaniumMid   = Color(light: "#E2DDD5", dark: "#3A3733")
+    public static let titaniumLow   = Color(light: "#D3CCC1", dark: "#2E2B28")
     public static let titaniumDeep  = Color(hex: "#6B737B")
     /// 150° titanium ramp for tiles / avatars / icon plates.
     public static let titaniumGradient = Gradient(colors: [titaniumTop, titaniumMid, titaniumLow, titaniumDeep])
