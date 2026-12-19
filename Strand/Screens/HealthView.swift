@@ -24,16 +24,13 @@ struct HealthView: View {
     // MARK: - Body
 
     var body: some View {
-        ScreenScaffold(title: "Health Monitor",
+        ScreenScaffold(title: "Health",
                        subtitle: "Live vitals, streamed from the strap.",
                        // PERF (scroll): lazy column — byte-identical layout (LazyVStack == eager VStack
                        // alignment/spacing/header); builds the trailing vitals/skin-temp/age sections on
                        // demand instead of all up-front.
                        onRefresh: { await repo.refresh() },
-                       lazy: true,
-                       // The day-of-sky liquid backdrop, matching Today / Sleep / Trends: a fixed,
-                       // full-bleed time-of-day sky behind the scroll content (does not scroll).
-                       topBackground: liquidScaffoldSky()) {
+                       lazy: true) {
             if repo.days.isEmpty {
                 // First run / no history: whether to show the empty state or the full live stack depends
                 // on whether a strap is streaming live HR — a `live`-dependent choice. It's isolated to
@@ -773,7 +770,6 @@ private struct FitnessAgeSection: View {
                             .frame(width: 96, height: 96)
                         CountUpNumber(value: Double(shown), font: StrandFont.rounded(30))
                             .foregroundStyle(.white)
-                            .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
                             .allowsHitTesting(false)
                     }
                     VStack(alignment: .leading, spacing: NoopMetrics.space1) {
@@ -1053,7 +1049,6 @@ private struct VitalitySection: View {
                         VStack(spacing: 0) {
                             CountUpNumber(value: v, font: StrandFont.rounded(38))
                                 .foregroundStyle(.white)
-                                .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
                             Text("of 100").font(StrandFont.caption).foregroundStyle(StrandPalette.textSecondary)
                         }
                         .allowsHitTesting(false)
@@ -1331,7 +1326,7 @@ private struct HealthHubLinksSection: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(tint)
                         .frame(width: 30, height: 30)
-                        .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title).font(StrandFont.headline).foregroundStyle(StrandPalette.textPrimary)
@@ -1392,7 +1387,7 @@ private struct HealthHubLinksSection: View {
 /// what ships. Reads the same injected `repo`/`profile` environment objects as the live app.
 struct FitnessAgeDemoScreen: View {
     var body: some View {
-        ScreenScaffold(title: "Health Monitor", subtitle: "Fitness Age", onRefresh: {}) {
+        ScreenScaffold(title: "Health", subtitle: "Fitness Age", onRefresh: {}) {
             FitnessAgeSection()
         }
     }
@@ -1401,7 +1396,7 @@ struct FitnessAgeDemoScreen: View {
 /// Deterministic render target for `--demo-screen vitality` (pair with `--demo-seed`).
 struct VitalityDemoScreen: View {
     var body: some View {
-        ScreenScaffold(title: "Health Monitor", subtitle: "Vitality", onRefresh: {}) {
+        ScreenScaffold(title: "Health", subtitle: "Vitality", onRefresh: {}) {
             VitalitySection()
         }
     }

@@ -376,7 +376,7 @@ struct AppleHealthView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(StrandPalette.metricCyan)
                         .frame(width: 30, height: 30)
-                        .background(StrandPalette.metricCyan.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .background(StrandPalette.metricCyan.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .accessibilityHidden(true)
                     Text("Apple Health (Live)")
                         .font(StrandFont.headline)
@@ -424,8 +424,7 @@ struct AppleHealthView: View {
                     } label: {
                         Label("Enable Apple Health", systemImage: "heart.fill")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(StrandPalette.metricCyan)
+                    .buttonStyle(NoopButtonStyle())
                     if health.auth == .denied {
                         Text("If you don't see the prompt, enable NOOP under Settings › Health › Data Access & Devices.")
                             .font(StrandFont.footnote)

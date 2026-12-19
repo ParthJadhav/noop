@@ -75,8 +75,7 @@ struct AutoWorkoutCard: View {
                     } label: {
                         Label("Save it", systemImage: "checkmark")
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(StrandPalette.accent)
+                    .buttonStyle(NoopButtonStyle())
                     .disabled(saving)
 
                     Button("Not a workout") { dismiss(w) }

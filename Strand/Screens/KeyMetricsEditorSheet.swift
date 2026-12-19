@@ -74,7 +74,7 @@ struct KeyMetricsEditorSheet: View {
                         .foregroundStyle(item.enabled ? StrandPalette.textPrimary : StrandPalette.textTertiary)
                 }
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
                 .accessibilityLabel("Show \(item.metric.title)")
 
                 Spacer(minLength: 0)
@@ -155,8 +155,7 @@ struct KeyMetricsEditorSheet: View {
                 commit()
                 dismiss()
             }
-            .buttonStyle(.borderedProminent)
-            .tint(StrandPalette.accent)
+            .buttonStyle(NoopButtonStyle())
             // At least one tile must stay visible — an empty grid reads as a bug, not a choice.
             .disabled(!items.contains { $0.enabled })
             .accessibilityLabel("Done editing Key Metrics")

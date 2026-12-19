@@ -281,22 +281,24 @@ struct AutomationsView: View {
                 set: { inactivity.activeEndMinutes = Self.minutes(from: $0) })
     }
 
-    /// A label/help row with a native −[value]+ stepper, clamped to `range` and moved by `step`.
+    /// A label/help row with the dial-style slider beneath, clamped to `range` and moved by `step`.
     private func stepperRow(label: String, help: String, value: Binding<Int>,
                             suffix: String, range: ClosedRange<Int>, step: Int) -> some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(StrandFont.body).foregroundStyle(StrandPalette.textPrimary)
-                Text(help).font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 4) {
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label).font(StrandFont.body).foregroundStyle(StrandPalette.textPrimary)
+                    Text(help).font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Text("\(value.wrappedValue) \(suffix)")
+                    .font(StrandFont.bodyNumber).foregroundStyle(StrandPalette.textPrimary)
             }
-            Spacer()
-            Text("\(value.wrappedValue) \(suffix)")
-                .font(StrandFont.bodyNumber).foregroundStyle(StrandPalette.textPrimary)
-            Stepper("", value: value, in: range, step: step).labelsHidden()
+            SkinSlider(value: value, in: range, step: step, tint: StrandPalette.accent)
                 .accessibilityLabel(label)
         }
-        .frame(minHeight: 42).padding(.vertical, 4)
+        .padding(.vertical, 4)
     }
 
     // MARK: - Illness early-warning
@@ -415,7 +417,7 @@ struct AutomationsView: View {
 
     private func shortcutField(_ placeholder: String, text: Binding<String>) -> some View {
         TextField(placeholder, text: text)
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(SkinFieldStyle())
             .font(StrandFont.body)
             .frame(maxWidth: 320)
     }
@@ -499,7 +501,7 @@ private struct ToggleRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
-            Toggle("", isOn: $isOn).labelsHidden().toggleStyle(.switch).tint(StrandPalette.accent)
+            Toggle("", isOn: $isOn).labelsHidden().toggleStyle(.switch).tint(StrandPalette.switchOn)
                 .accessibilityLabel(label)
         }
         .frame(minHeight: 42).padding(.vertical, 4)

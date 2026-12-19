@@ -41,10 +41,7 @@ struct HydrationView: View {
     var body: some View {
         ScreenScaffold(title: "Hydration",
                        subtitle: "Your fluid intake today, on \(Platform.deviceNounPhrase) only.",
-                       onRefresh: { await reload() },
-                       // Liquid finish: the same full-bleed day-of-sky backdrop Today + the other liquid
-                       // tabs carry, so Hydration sits in one atmosphere.
-                       topBackground: liquidScaffoldSky()) {
+                       onRefresh: { await reload() }) {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionGap) {
                 ringSection
                 logSection
@@ -99,7 +96,6 @@ struct HydrationView: View {
                                     format: { String(format: "%.1f", $0) },
                                     font: StrandFont.rounded(40, weight: .bold),
                                     color: StrandPalette.textPrimary)
-                            .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
                         Text(String(localized: "of \(String(format: "%.1f", HydrationGoal.litres(fromML: Double(goalML)))) L"))
                             .font(StrandFont.subhead)
                             .foregroundStyle(StrandPalette.textSecondary)
@@ -125,9 +121,9 @@ struct HydrationView: View {
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous)
                     .fill(StrandPalette.surfaceRaised)
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .overlay(RoundedRectangle(cornerRadius: NoopMetrics.cardRadius, style: .continuous)
                         .strokeBorder(StrandPalette.hairline, lineWidth: 1))
             )
     }
@@ -412,13 +408,9 @@ private struct HydrationAmountSheet: View {
                     .foregroundStyle(StrandPalette.textPrimary)
                     .monospacedDigit()
             }
-            Stepper(value: $ml, in: Self.minML...Self.maxML, step: Self.stepML) {
-                Text("Adjust amount")
-                    .font(StrandFont.footnote)
-                    .foregroundStyle(StrandPalette.textTertiary)
-            }
-            .accessibilityLabel("Amount in millilitres")
-            .accessibilityValue("\(ml) millilitres")
+            SkinSlider(value: $ml, in: Self.minML...Self.maxML, step: Self.stepML, tint: StrandPalette.accent)
+                .accessibilityLabel("Amount in millilitres")
+                .accessibilityValue("\(ml) millilitres")
             HStack(spacing: NoopMetrics.gap) {
                 NoopButton("Cancel", kind: .secondary, fullWidth: true) { onCancel() }
                 NoopButton("Save", kind: .primary, fullWidth: true) { onSave(Self.clamp(ml)) }
@@ -426,7 +418,7 @@ private struct HydrationAmountSheet: View {
         }
         .padding(NoopMetrics.space5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(StrandPalette.surfaceBase.ignoresSafeArea())
+        .background(SkinBackdrop())
         // iOS-only sheet sizing - macOS sheets are free-floating windows and reject detents (see the
         // shared `noopSheetPresentation` note); the call site stays cross-platform via this guard.
         #if os(iOS)

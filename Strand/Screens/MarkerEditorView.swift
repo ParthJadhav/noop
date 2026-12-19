@@ -70,7 +70,7 @@ struct MarkerEditorView: View {
         // rendering the title/fields/catalog on top of each other. Matches the other editor sheets.
         .frame(width: 520, height: 720)
         #endif
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
         .keyboardDoneToolbar($focused)
     }
 

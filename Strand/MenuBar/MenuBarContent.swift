@@ -392,7 +392,7 @@ private func previewEnv(
         MenuBarLabel()
     }
     .padding(24)
-    .background(StrandPalette.surfaceBase)
+    .background(SkinBackdrop())
     .environmentObject(repo)
     .environmentObject(live)
     .environmentObject(model)

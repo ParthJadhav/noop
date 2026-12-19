@@ -4,187 +4,153 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import android.app.Activity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.noop.R
 
-// MARK: - Palette — the "Titanium & Gold" re-skin (mirrors StrandDesign/Palette.swift)
+// MARK: - Palette
 //
-// A premium dark theme built on a deep NAVY canvas (NOT pure black) with per-domain
-// accent "colour worlds": Charge/recovery = GOLD, Effort/strain = amber, Rest/sleep =
-// blue, HRV = teal, high stress = burnt orange. Gold is the dominant brand anchor —
-// no greens anywhere.
-//
-// PUBLIC API IS FROZEN: every token NAME below is depended on by screens across the
-// app, so the names never change — only the VALUES were re-themed to Titanium & Gold.
-// New tokens (gold/titanium ramps + their gradients) are ADDED at the end of the
-// object; nothing existing was removed or renamed. Hex values mirror the macOS/iOS
-// StrandPalette so all three platforms share one visual language.
+// One dark blue sheet on every screen, white type, and white data; a low score or a warning turns warm.
+// The values match StrandDesign/Palette.swift. Colours that get dimmed at their call sites are solid;
+// only the lines and insets that sit on a tile are translucent.
 
 object Palette {
 
-    // The active scheme's tokens — snapshot state, so a flip re-resolves every read below (in
-    // composables AND Canvas DrawScopes) with no call-site changes. Set by NoopTheme.
-    internal var active by mutableStateOf(DarkTokens)
-    /** True when the light scheme is active (surface code uses this for the per-scheme idiom). */
-    val isLight: Boolean get() = active === LightTokens
-
-    // Chart style — when CLASSIC, the DATA accessors below return the throwback red→green ramps
-    // (light/dark tuned). Reads ChartStylePrefs.style (snapshot state) so a flip re-colours live.
+    // Chart style: when CLASSIC, the DATA accessors below return the throwback red→green ramps.
+    // Reads ChartStylePrefs.style (snapshot state) so a flip re-colours live.
     val isClassic: Boolean get() = ChartStylePrefs.style == ChartStyle.CLASSIC
-    private val classic: ClassicRamp get() = if (isLight) ClassicLight else ClassicDark
 
     // Surfaces.
-    val surfaceBase get() = active.surfaceBase
-    val surfaceRaised get() = active.surfaceRaised
-    val surfaceOverlay get() = active.surfaceOverlay
-    val surfaceInset get() = active.surfaceInset
-    val hairline get() = active.hairline
-    val hairlineStrong get() = active.hairlineStrong
+    val surfaceBase = Color(0xFF1E222D)
+    val surfaceRaised = Color(0xFF323640)
+    val surfaceOverlay = Color(0xFF353942)
+    val surfaceInset = Color(0x12FFFFFF)
+    val hairline = Color(0x24FFFFFF)
+    val hairlineStrong = Color(0x4DFFFFFF)
 
     // Text.
-    val textPrimary get() = active.textPrimary
-    val textSecondary get() = active.textSecondary
-    val textTertiary get() = active.textTertiary
+    val textPrimary = Color(0xFFFFFFFF)
+    val textSecondary = Color(0xFFCECED1)
+    val textTertiary = Color(0xFFA5A7AB)
 
-    // Glow.
-    val glowAmbient get() = active.glowAmbient
-
-    // Accent — GOLD brand anchor.
-    val accent get() = active.accent
-    val accentHover get() = active.accentHover
-    val accentMuted get() = active.accentMuted
-    val focusRing get() = active.focusRing
+    // Accent.
+    val accent = Color(0xFFFFFFFF)
+    val accentHover = Color(0xFFFFFFFF)
+    val accentMuted = Color(0x1FFFFFFF)
+    val focusRing = Color(0xFFFFFFFF)
     const val disabledOpacity = 0.45f
 
     // Recovery / Charge gradient.
-    val recovery000 get() = active.recovery000
-    val recovery030 get() = active.recovery030
-    val recovery055 get() = active.recovery055
-    val recovery078 get() = active.recovery078
-    val recovery100 get() = active.recovery100
+    val recovery000 = Color(0xFFFFC9BC)
+    val recovery030 = Color(0xFFFFC9BC)
+    val recovery055 = Color(0xFFFFE6E0)
+    val recovery078 = Color(0xFFFFFFFF)
+    val recovery100 = Color(0xFFFFFFFF)
 
-    /** Ordered gradient stops for the recovery scale (Titanium gold, or Classic red→green). */
+    /** Ordered gradient stops for the recovery scale (warm to white, or Classic red→green). */
     val recoveryStops: List<Pair<Float, Color>>
-        get() = if (isClassic) classic.recovery
+        get() = if (isClassic) ClassicRamp.recovery
                 else listOf(0.00f to recovery000, 0.30f to recovery030, 0.55f to recovery055, 0.78f to recovery078, 1.00f to recovery100)
 
     // Strain / Effort ramp.
-    val strain000 get() = active.strain000
-    val strain033 get() = active.strain033
-    val strain066 get() = active.strain066
-    val strain100 get() = active.strain100
+    val strain000 = Color(0xFF9A9BA0)
+    val strain033 = Color(0xFFC0C1C5)
+    val strain066 = Color(0xFFDFE0E1)
+    val strain100 = Color(0xFFFFFFFF)
 
     val strainStops: List<Pair<Float, Color>>
-        get() = if (isClassic) classic.strain
+        get() = if (isClassic) ClassicRamp.strain
                 else listOf(0.00f to strain000, 0.33f to strain033, 0.66f to strain066, 1.00f to strain100)
 
     // Sleep stages (Classic adds a purple REM).
-    val sleepAwake get() = if (isClassic) classic.sleepAwake else active.sleepAwake
-    val sleepLight get() = if (isClassic) classic.sleepLight else active.sleepLight
-    val sleepDeep get() = if (isClassic) classic.sleepDeep else active.sleepDeep
-    val sleepREM get() = if (isClassic) classic.sleepREM else active.sleepREM
+    val sleepAwake get() = if (isClassic) ClassicRamp.sleepAwake else Color(0xFFFFC9BC)
+    val sleepLight get() = if (isClassic) ClassicRamp.sleepLight else Color(0xFF6F7279)
+    val sleepDeep get() = if (isClassic) ClassicRamp.sleepDeep else Color(0xFFFFFFFF)
+    val sleepREM get() = if (isClassic) ClassicRamp.sleepREM else Color(0xFFB0B2B6)
 
     // HR zones (Classic = grey→green→yellow→orange→red).
-    val zone1 get() = if (isClassic) classic.zone1 else active.zone1
-    val zone2 get() = if (isClassic) classic.zone2 else active.zone2
-    val zone3 get() = if (isClassic) classic.zone3 else active.zone3
-    val zone4 get() = if (isClassic) classic.zone4 else active.zone4
-    val zone5 get() = if (isClassic) classic.zone5 else active.zone5
+    val zone1 get() = if (isClassic) ClassicRamp.zone1 else Color(0xFF62656C)
+    val zone2 get() = if (isClassic) ClassicRamp.zone2 else Color(0xFF8F9196)
+    val zone3 get() = if (isClassic) ClassicRamp.zone3 else Color(0xFFC0C1C5)
+    val zone4 get() = if (isClassic) ClassicRamp.zone4 else Color(0xFFFFFFFF)
+    val zone5 get() = if (isClassic) ClassicRamp.zone5 else Color(0xFFFFC9BC)
 
     /** HR zones indexed 1..5; index 0 mirrors zone1 for convenience. */
     val hrZones: List<Color> get() = listOf(zone1, zone1, zone2, zone3, zone4, zone5)
 
     // Status (Classic = green/amber/red).
-    val statusPositive get() = if (isClassic) classic.statusPositive else active.statusPositive
-    val statusWarning get() = if (isClassic) classic.statusWarning else active.statusWarning
-    val statusCritical get() = if (isClassic) classic.statusCritical else active.statusCritical
+    val statusPositive get() = if (isClassic) ClassicRamp.statusPositive else Color(0xFFFFFFFF)
+    val statusWarning get() = if (isClassic) ClassicRamp.statusWarning else Color(0xFFFFC9BC)
+    val statusCritical get() = if (isClassic) ClassicRamp.statusCritical else Color(0xFFFFC9BC)
 
     // Per-metric accents (Classic = purple HRV, red risk).
-    val metricCyan get() = if (isClassic) classic.metricCyan else active.metricCyan
-    val metricPurple get() = if (isClassic) classic.metricPurple else active.metricPurple
-    val metricAmber get() = if (isClassic) classic.metricAmber else active.metricAmber
-    val metricRose get() = if (isClassic) classic.metricRose else active.metricRose
+    val metricCyan get() = if (isClassic) ClassicRamp.metricCyan else Color(0xFFFFFFFF)
+    val metricPurple get() = if (isClassic) ClassicRamp.metricPurple else Color(0xFFFFFFFF)
+    val metricAmber get() = if (isClassic) ClassicRamp.metricAmber else Color(0xFFFFFFFF)
+    val metricRose get() = if (isClassic) ClassicRamp.metricRose else Color(0xFFFFC9BC)
+
+    /** Distinct line colours for a chart of several series. */
+    val seriesColors = listOf(Color(0xFFFFFFFF), Color(0xFF8FB2FF), Color(0xFFF2B84B), Color(0xFFFF9C8A))
 
     // Domain "colour worlds" (Classic: Charge green, Effort blue, Rest indigo, Stress amber).
-    val chargeColor get() = if (isClassic) classic.chargeColor else active.chargeColor
-    val chargeDeep get() = if (isClassic) classic.chargeDeep else active.chargeDeep
-    val chargeBright get() = if (isClassic) classic.chargeBright else active.chargeBright
-    val chargeGlow get() = if (isClassic) classic.chargeColor else active.chargeGlow
+    val chargeColor get() = if (isClassic) ClassicRamp.chargeColor else Color(0xFFFFFFFF)
+    val chargeDeep get() = if (isClassic) ClassicRamp.chargeDeep else Color(0xFFA5A7AB)
+    val chargeBright get() = if (isClassic) ClassicRamp.chargeBright else Color(0xFFFFFFFF)
 
-    val effortColor get() = if (isClassic) classic.effortColor else active.effortColor
-    val effortDeep get() = if (isClassic) classic.effortDeep else active.effortDeep
-    val effortBright get() = if (isClassic) classic.effortBright else active.effortBright
-    val effortGlow get() = if (isClassic) classic.effortColor else active.effortGlow
+    val effortColor get() = if (isClassic) ClassicRamp.effortColor else Color(0xFFFFFFFF)
+    val effortDeep get() = if (isClassic) ClassicRamp.effortDeep else Color(0xFFA5A7AB)
+    val effortBright get() = if (isClassic) ClassicRamp.effortBright else Color(0xFFFFFFFF)
 
-    val restColor get() = if (isClassic) classic.restColor else active.restColor
-    val restDeep get() = if (isClassic) classic.restDeep else active.restDeep
-    val restBright get() = if (isClassic) classic.restBright else active.restBright
-    val restGlow get() = if (isClassic) classic.restColor else active.restGlow
+    val restColor get() = if (isClassic) ClassicRamp.restColor else Color(0xFFFFFFFF)
+    val restDeep get() = if (isClassic) ClassicRamp.restDeep else Color(0xFFA5A7AB)
+    val restBright get() = if (isClassic) ClassicRamp.restBright else Color(0xFFFFFFFF)
 
-    val stressColor get() = if (isClassic) classic.stressColor else active.stressColor
-    val stressDeep get() = if (isClassic) classic.stressDeep else active.stressDeep
-    val stressBright get() = if (isClassic) classic.stressBright else active.stressBright
-    val stressGlow get() = if (isClassic) classic.stressColor else active.stressGlow
+    val stressColor get() = if (isClassic) ClassicRamp.stressColor else Color(0xFFFFFFFF)
+    val stressDeep get() = if (isClassic) ClassicRamp.stressDeep else Color(0xFF8F9196)
+    val stressBright get() = if (isClassic) ClassicRamp.stressBright else Color(0xFFFFC9BC)
 
     /** Deep → bright accent pairs (gauge stroke + diagonal card wash) per domain. */
     val chargeGradientStops: List<Pair<Float, Color>> get() = listOf(0.0f to chargeDeep, 1.0f to chargeBright)
     val effortGradientStops: List<Pair<Float, Color>> get() = listOf(0.0f to effortDeep, 1.0f to effortBright)
     val restGradientStops: List<Pair<Float, Color>> get() = listOf(0.0f to restDeep, 1.0f to restBright)
-    // Stress ramp: Titanium calm-blue→gold→orange, or Classic green→amber→red.
+    // Stress ramp: white to warm, or Classic green→amber→red.
     val stressGradientStops: List<Pair<Float, Color>>
-        get() = if (isClassic) classic.stress else listOf(0.0f to stressDeep, 0.5f to stressColor, 1.0f to stressBright)
+        get() = if (isClassic) ClassicRamp.stress else listOf(0.0f to stressDeep, 0.5f to stressColor, 1.0f to stressBright)
 
-    // Scenic background.
-    val scenicCenter get() = active.scenicCenter
-    val scenicEdge get() = active.scenicEdge
-    val scenicStar get() = active.scenicStar
+    /** Ink on a white fill is [goldDeepText]. */
+    val gold = Color(0xFFFFFFFF)
+    val goldLight = Color(0xFFFFFFFF)
+    val goldDeep = Color(0xFFFFFFFF)
+    val goldDeepText = Color(0xFF090E19)
+    val signalYellow = Color(0xFFFFC9BC)
 
-    /** Frosted-card tint endpoints (the accent wash sits over them). */
-    val cardFillTop get() = active.cardFillTop
-    val cardFillBottom get() = active.cardFillBottom
-
-    // Gold & Titanium ramps.
-    val gold get() = active.gold
-    val goldLight get() = active.goldLight
-    val goldDeep get() = active.goldDeep
-    val goldDeepText get() = active.goldDeepText
-    val signalYellow get() = active.signalYellow
-
-    /** Gold gradient stops (light → gold → deep) — buttons, ring fills, FAB (135–155°). */
-    val goldGradient: List<Pair<Float, Color>> get() = listOf(0.0f to goldLight, 0.5f to gold, 1.0f to goldDeep)
-
-    val titaniumTop get() = active.titaniumTop
-    val titaniumMid get() = active.titaniumMid
-    val titaniumLow get() = active.titaniumLow
-    val titaniumDeep get() = active.titaniumDeep
+    val titaniumTop = Color(0xFFFFFFFF)
+    val titaniumMid = Color(0xFFE4E5E6)
+    val titaniumLow = Color(0xFFC0C1C5)
+    val titaniumDeep = Color(0xFF6B737B)
 
     /** Titanium gradient stops (top → mid → low → deep) — tiles / avatars / icon (150°). */
     val titaniumGradient: List<Pair<Float, Color>>
         get() = listOf(0.0f to titaniumTop, 0.40f to titaniumMid, 0.75f to titaniumLow, 1.0f to titaniumDeep)
 
-    /** Gauge-tip / sparkline-head core — white on dark, deep ink on light. */
-    val tipCore get() = active.tipCore
+    /** Sparkline-head core. */
+    val tipCore = Color(0xFFFFFFFF)
 
     // MARK: - Sampling helpers (mirror StrandPalette.sample / recoveryColor)
 
@@ -252,7 +218,7 @@ object Palette {
         Brush.horizontalGradient(*strainStops.toTypedArray())
 }
 
-// MARK: - DomainTheme (NEW — Titanium & Gold per-domain colour worlds)
+// MARK: - DomainTheme (per-domain colours)
 //
 // Maps a daily-score domain (Charge / Effort / Rest / Stress) to its accent
 // "colour world": a primary colour, a deep→bright gradient for gauge strokes and
@@ -291,15 +257,6 @@ enum class DomainTheme {
             Effort -> Palette.effortBright
             Rest -> Palette.restBright
             Stress -> Palette.stressBright
-        }
-
-    /** The world's glow colour for blooms and gauge end-caps. */
-    val glow: Color
-        get() = when (this) {
-            Charge -> Palette.chargeGlow
-            Effort -> Palette.effortGlow
-            Rest -> Palette.restGlow
-            Stress -> Palette.stressGlow
         }
 
     /** Deep → bright gradient stops for gauge strokes and the diagonal card wash. */
@@ -410,17 +367,17 @@ object Metrics {
 
 // MARK: - Typography (ported from StrandDesign/Typography.swift §9.2)
 //
-// Helvetica Neue on Apple; on Android we use a Helvetica-Neue FontFamily where one
-// is bundled in res/font, else FontFamily.SansSerif as the documented substitute
-// (no Helvetica asset is bundled, so the platform grotesque stands in) with the same
-// sizes/weights. Numeric/live styles stay in the house sans and request TABULAR
-// figures via fontFeatureSettings = "tnum" (mirroring iOS .monospacedDigit()) so live
-// values don't reflow; Monospace is reserved for the `mono` raw/log style only.
+// Jost everywhere, the same three files StrandDesign ships. Numeric/live styles request TABULAR
+// figures via fontFeatureSettings = "tnum" (mirroring iOS .monospacedDigit()) so live values don't reflow; Monospace is reserved for the `mono` raw/log style only.
 
 object NoopType {
-    // Helvetica Neue family — falls back to the platform grotesque (SansSerif) when
-    // no res/font/helvetica_neue asset is bundled, per the v3 type spec.
-    private val sans = FontFamily.SansSerif
+    // SemiBold text is set in the Medium file and Bold in the SemiBold one, as on iOS.
+    private val sans = FontFamily(
+        Font(R.font.jost_regular, FontWeight.Normal),
+        Font(R.font.jost_medium, FontWeight.Medium),
+        Font(R.font.jost_medium, FontWeight.SemiBold),
+        Font(R.font.jost_semibold, FontWeight.Bold),
+    )
     private val monoFamily = FontFamily.Monospace
 
     /** Display 64–80 / Bold — the recovery ring number. Tight tracking (≈ -0.04em),
@@ -451,7 +408,7 @@ object NoopType {
     /** Mono 13 — raw / log views. */
     val mono = TextStyle(fontFamily = monoFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp)
 
-    /** A numeric style at an arbitrary size — the house sans with TABULAR figures
+    /** A numeric style at an arbitrary size — Jost with TABULAR figures
      *  ('tnum') so live values don't reflow. Mirrors StrandFont.number. */
     fun number(size: Float, weight: FontWeight = FontWeight.SemiBold) = TextStyle(
         fontFamily = sans, fontWeight = weight, fontSize = size.sp, fontFeatureSettings = "tnum",
@@ -474,30 +431,27 @@ object NoopType {
 
 // MARK: - Material3 bridge
 
-/** Build the Material3 colour scheme from a token set. Dark/light differ only in the builder used
- *  (which sets sensible defaults for the slots we don't override); the NOOP surfaces are all driven
- *  by `Palette.*` directly, so this only feeds Material components (text fields, switches, etc.). */
-private fun noopColorScheme(t: PaletteTokens, dark: Boolean): ColorScheme {
-    val base = if (dark) darkColorScheme() else lightColorScheme()
-    return base.copy(
-        primary = t.accent,
-        onPrimary = if (dark) t.surfaceBase else t.goldDeepText,
-        primaryContainer = t.accentMuted,
-        onPrimaryContainer = if (dark) t.accentHover else t.accent,
-        secondary = t.metricPurple,
-        onSecondary = if (dark) t.surfaceBase else Color(0xFFFFFFFF),
-        background = t.surfaceBase,
-        onBackground = t.textPrimary,
-        surface = t.surfaceRaised,
-        onSurface = t.textPrimary,
-        surfaceVariant = t.surfaceOverlay,
-        onSurfaceVariant = t.textSecondary,
-        outline = t.hairline,
-        outlineVariant = t.hairlineStrong,
-        error = t.statusCritical,
-        onError = if (dark) t.surfaceBase else Color(0xFFFFFFFF),
-    )
-}
+/** The Material3 colour scheme. NOOP's own surfaces read `Palette.*` directly, so this only feeds
+ *  Material components (text fields, switches, menus). */
+private val NoopColorScheme = darkColorScheme(
+    primary = Palette.accent,
+    onPrimary = Palette.goldDeepText,
+    primaryContainer = Palette.accentMuted,
+    onPrimaryContainer = Palette.textPrimary,
+    secondary = Palette.textSecondary,
+    onSecondary = Palette.goldDeepText,
+    background = Palette.surfaceBase,
+    onBackground = Palette.textPrimary,
+    surface = Palette.surfaceRaised,
+    onSurface = Palette.textPrimary,
+    surfaceVariant = Palette.surfaceOverlay,
+    onSurfaceVariant = Palette.textSecondary,
+    surfaceContainer = Palette.surfaceOverlay,
+    outline = Palette.hairlineStrong,
+    outlineVariant = Palette.hairline,
+    error = Palette.recovery000,
+    onError = Palette.goldDeepText,
+)
 
 private val NoopMaterialTypography = Typography(
     displayLarge = NoopType.display(72f),
@@ -520,37 +474,23 @@ private val NoopShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
-/**
- * NoopTheme — instrument-grade, now System / Light / Dark. The chosen mode (default System) drives
- * both `Palette.active` (so every `Palette.*` read re-resolves) and the Material scheme. The write to
- * `Palette.active` is guarded + idempotent, and happens before children compose, so there's no flash
- * and no recomposition loop (NoopTheme itself never reads `active`).
- */
+/** The one theme: dark, whatever the phone is set to. */
 @Composable
 fun NoopTheme(content: @Composable () -> Unit) {
-    val dark = when (AppearancePrefs.mode) {
-        AppearanceMode.LIGHT -> false
-        AppearanceMode.DARK -> true
-        AppearanceMode.SYSTEM -> isSystemInDarkTheme()
-    }
-    val tokens = if (dark) DarkTokens else LightTokens
-    if (Palette.active !== tokens) Palette.active = tokens
-
-    // Status-/nav-bar icon appearance: light icons on the dark theme, dark icons on the warm-paper
-    // light theme (otherwise the icons are invisible). Edge-to-edge keeps the bars transparent.
+    // Light status-/nav-bar icons; edge-to-edge keeps the bars transparent over the sheet.
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             (view.context as? Activity)?.window?.let { window ->
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !dark
-                controller.isAppearanceLightNavigationBars = !dark
+                controller.isAppearanceLightStatusBars = false
+                controller.isAppearanceLightNavigationBars = false
             }
         }
     }
 
     MaterialTheme(
-        colorScheme = noopColorScheme(tokens, dark),
+        colorScheme = NoopColorScheme,
         typography = NoopMaterialTypography,
         shapes = NoopShapes,
         content = content,

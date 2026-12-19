@@ -273,7 +273,7 @@ struct RootView: View {
             }
             // One continuous flat WHOOP-grey surface behind the brand header, the list rows, and the
             // status pill, no black-vs-vibrancy seam (Design Reset, 2026-06-23).
-            .background(StrandPalette.surfaceBase)
+            .background(SkinBackdrop())
             .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 280)
         } detail: {
             // The crossfade `.id` lives on the INNER switched content, not on the detail-column root
@@ -292,7 +292,7 @@ struct RootView: View {
             }
             .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24), value: selection)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(StrandPalette.surfaceBase.ignoresSafeArea())
+            .background(SkinBackdrop())
         }
         .task {
             await repo.refresh()
@@ -408,7 +408,7 @@ struct RootView: View {
         // over the sidebar's top edge); the lockup sits just below them.
         .padding(.horizontal, 16).padding(.top, 30).padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
     }
 
     @ViewBuilder private var detail: some View {

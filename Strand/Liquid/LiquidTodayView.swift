@@ -40,11 +40,6 @@ struct LiquidTodayView: View {
     @State private var showSettings = false
     @State private var showSupport = false
     @State private var synthesisExpanded = false
-    @State private var showLiveSession = false
-
-    /// Live Sessions (silent guardian) beta gate — the SAME key the Settings toggle writes. Default ON
-    /// (the entry is BETA-labelled in-UI); off removes the Start-session control entirely.
-    @AppStorage(LiveSessionPrefs.betaKey) private var liveSessionsBeta = true
 
     // day navigation (0 = today, 1 = yesterday, …)
     @State private var selectedDayOffset = 0
@@ -71,13 +66,6 @@ struct LiquidTodayView: View {
     @State private var refreshing = false
     @State private var pullHaptic = 0
     private let pullThreshold: CGFloat = 80
-
-    /// Mock Vitality purple (#9b7bff) has no exact StrandPalette token in this theme.
-    private let liquidPurple = Color(.sRGB, red: 0x9b / 255, green: 0x7b / 255, blue: 0xff / 255, opacity: 1)
-    /// The liquid heart pink (matches LiquidThread's default + the mockup #ff6b81).
-    private let liquidHeart = Color(.sRGB, red: 1, green: 107 / 255, blue: 129 / 255, opacity: 1)
-    /// Hero card fill: a translucent near-black so it floats over the sky (mock rgba(13,14,20,.78)).
-    private let heroFill = Color(.sRGB, red: 13 / 255, green: 14 / 255, blue: 20 / 255, opacity: 0.80)
 
     // MARK: - Day navigation (ported from classic Today: swipe + calendar, day-keyed reads)
 
@@ -189,7 +177,6 @@ struct LiquidTodayView: View {
                     heartRateSection
                     yourCardsSection
                     synthesisSection
-                    recoveryVitalsSection
                     keyMetricsSection
                     lastWorkoutsSection
                     dataSourcesSection
@@ -207,24 +194,10 @@ struct LiquidTodayView: View {
         }
         .coordinateSpace(name: Self.pullSpace)
         .onPreferenceChange(PullOffsetKey.self) { handlePull($0) }
-        // The sky is a FIXED full-bleed backdrop drawn behind the scroll content, edge-to-edge under the
-        // status bar. A ScrollView background does not scroll with the content, so pulling down never
-        // moves the sky (the exact behaviour the scaffold uses on the classic Today).
-        .background(alignment: .top) {
-            ZStack(alignment: .top) {
-                StrandPalette.surfaceBase
-                // Reduce-motion (and low-power) users get the same sky posed still — no twinkle/breath.
-                // Also static until the first data load settles, so launch isn't fighting a live sky too.
-                Group {
-                    if reduceMotion || !dataLoaded { LiquidSkyStatic(hour: liveHour) }
-                    else { LiquidSky(hour: liveHour) }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 340, alignment: .top)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-            .ignoresSafeArea()
+        .background(SkinBackdrop())
+        // WHOOP-style floating + : Start Activity / Strength Trainer / Add Activity.
+        .overlay(alignment: .bottomTrailing) {
+            ActivityFab(recents: recentSports)
         }
         // Swipe left/right to change DAYS (WHOOP-style). Tab-swipe is disabled on Today in RootTabView so
         // this owns the horizontal gesture here.
@@ -244,7 +217,7 @@ struct LiquidTodayView: View {
         .sheet(isPresented: $showSettings) {
             NavigationStack {
                 SettingsView()
-                    .background(StrandPalette.surfaceBase.ignoresSafeArea())
+                    .background(SkinBackdrop())
                     .liquidSheetDoneChrome { showSettings = false }
             }
         }
@@ -252,14 +225,10 @@ struct LiquidTodayView: View {
         .sheet(isPresented: $showSupport) {
             NavigationStack {
                 SupportView()
-                    .background(StrandPalette.surfaceBase.ignoresSafeArea())
+                    .background(SkinBackdrop())
                     .liquidSheetDoneChrome { showSupport = false }
             }
         }
-        // Live Session (silent guardian, beta): the in-session screen owns the whole display — full
-        // screen on iOS (nothing should compete with the ring mid-workout), a sheet on macOS where
-        // fullScreenCover doesn't exist.
-        .liveSessionCover(isPresented: $showLiveSession)
         #if os(macOS)
         // Hide the mac window toolbar's vibrant material so the full-bleed day-of-sky reads dark + edge-to-edge
         // at the top instead of the white scroll-under-titlebar wash.
@@ -277,10 +246,10 @@ struct LiquidTodayView: View {
         let progress = min(1, max(0, pullY / pullThreshold))
         return ZStack {
             if refreshing {
-                LiquidVessel(value: 0.6, tint: liquidHeart, animated: true)
+                LiquidVessel(value: 0.6, tint: StrandPalette.accent, animated: true)
                     .frame(width: 34, height: 34)
             } else if pullY > 2 {
-                LiquidVessel(value: progress, tint: liquidHeart, animated: false)
+                LiquidVessel(value: progress, tint: StrandPalette.accent, animated: false)
                     .frame(width: 30, height: 30)
                     .opacity(progress)
                     .scaleEffect(0.7 + 0.3 * progress)
@@ -322,11 +291,9 @@ struct LiquidTodayView: View {
                         Text(dayTitle)
                             .font(StrandFont.rounded(28))
                             .foregroundStyle(.white)
-                            .shadow(color: .black.opacity(0.4), radius: 10, y: 1)
                         Text(dateLine)
                             .font(StrandFont.caption)
                             .foregroundStyle(.white.opacity(0.78))
-                            .shadow(color: .black.opacity(0.35), radius: 8, y: 1)
                     }
                     .contentShape(Rectangle())
                 }
@@ -349,7 +316,6 @@ struct LiquidTodayView: View {
                             .font(.system(size: 19, weight: .semibold))
                             .foregroundStyle(StrandPalette.chargeColor)
                             .frame(width: 34, height: 34)
-                            .shadow(color: .black.opacity(0.3), radius: 6, y: 1)
                     }
                     .buttonStyle(LiquidPressStyle())
                     .accessibilityLabel("Support NOOP: help and contact.")
@@ -369,65 +335,21 @@ struct LiquidTodayView: View {
             LiquidWordmark()
                 .padding(.top, 30)
             heroCard.padding(.top, 22)
-            if liveSessionsBeta {
-                liveSessionStartRow.padding(.top, 10)
-            }
         }
-    }
-
-    /// One-tap Live Session start (silent guardian, beta) — sits directly under the hero scores, the
-    /// Charge its band is gated on. Same translucent chrome as the hero card so it reads as part of the
-    /// sky scene, quiet by design.
-    private var liveSessionStartRow: some View {
-        Button { showLiveSession = true } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "shield.lefthalf.filled")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(StrandPalette.metricCyan)
-                Text("Start session")
-                    .font(StrandFont.subhead)
-                    .foregroundStyle(StrandPalette.textPrimary)
-                Text("BETA")
-                    .font(StrandFont.overlineScaled(8.5)).tracking(1.2)
-                    .foregroundStyle(StrandPalette.textSecondary)
-                    .padding(.horizontal, 8).padding(.vertical, 2.5)
-                    .background(Capsule().fill(.white.opacity(0.05))
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 1)))
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(StrandPalette.textTertiary)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(heroFill)
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(.white.opacity(0.11), lineWidth: 1))
-            )
-        }
-        .buttonStyle(LiquidPressStyle())
-        .accessibilityLabel("Start a live session. Beta. Silent strap coaching against today's Charge.")
     }
 
     private var heroCard: some View {
         HStack(alignment: .top, spacing: 4) {
             HeroScoreCell(label: "Charge", score: displayDay?.recovery, tint: StrandPalette.chargeColor,
-                          pill: "WHOOP", animated: dataLoaded, onGuide: { guideSection = .charge })
+                          pill: "WHOOP", onGuide: { guideSection = .charge })
             HeroScoreCell(label: "Effort", score: displayDay?.strain, tint: StrandPalette.effortColor,
-                          pill: nil, animated: dataLoaded, onGuide: { guideSection = .effort })
+                          pill: nil, onGuide: { guideSection = .effort })
             HeroScoreCell(label: "Rest", score: restScore, tint: StrandPalette.restColor,
-                          pill: "WHOOP", animated: dataLoaded, onGuide: { guideSection = .rest })
+                          pill: "WHOOP", onGuide: { guideSection = .rest })
         }
         .padding(.vertical, 16)
         .padding(.horizontal, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(heroFill)
-                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .strokeBorder(.white.opacity(0.11), lineWidth: 1))
-                .shadow(color: .black.opacity(0.6), radius: 30, y: 16)
-        )
+        .frostedCardSurface()
     }
 
     // MARK: - Heart rate
@@ -446,7 +368,7 @@ struct LiquidTodayView: View {
                         // Isolated leaf: it observes LiveState so the ~1 Hz HR notifies re-render ONLY
                         // this card, never the whole Today. Shows the current bpm live with a rolling
                         // beat-by-beat trace; falls back to today's banked 5-minute trace when idle.
-                        LiquidLiveHR(tint: liquidHeart, fallback: hrValues, animated: dataLoaded)
+                        LiquidLiveHR(tint: StrandPalette.accent, fallback: hrValues, animated: dataLoaded)
                         HStack(spacing: 4) {
                             Spacer()
                             Text("Full day").font(StrandFont.caption).foregroundStyle(StrandPalette.accent)
@@ -466,7 +388,7 @@ struct LiquidTodayView: View {
     private var yourCardsSection: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("YOUR CARDS").font(StrandFont.overline).tracking(1.6)
+                Text("YOUR CARDS").font(StrandFont.overline).tracking(StrandFont.overlineTracking)
                     .foregroundStyle(StrandPalette.textTertiary)
                 Spacer()
                 Button { showCustomise = true } label: {
@@ -487,7 +409,7 @@ struct LiquidTodayView: View {
     }
 
     /// One "Your cards" row for a given card type — honours the user's CUSTOMISE selection + order.
-    /// Wired cards show real values; the rest render "–" for now (they still appear, so add/remove/
+    /// Wired cards show real values; the rest render "—" for now (they still appear, so add/remove/
     /// reorder is reflected). stress → Stress screen, sleep → Sleep, everything else → Health.
     @ViewBuilder
     private func liquidCard(for card: DashboardCard) -> some View {
@@ -497,10 +419,10 @@ struct LiquidTodayView: View {
                      value: stressText, tint: StrandPalette.accent, frac: fracOver(stress, 3))
         case .fitnessAge:
             cardLink(dest: metricDetail("fitness_age"), title: card.title, sub: card.subtitle,
-                     value: unitText(fitnessAge, card.unit), tint: StrandPalette.chargeColor, frac: 0.5)
+                     value: unitText(fitnessAge, card.unit), tint: StrandPalette.chargeColor, frac: nil)
         case .vitality:
             cardLink(dest: metricDetail("vitality"), title: card.title, sub: card.subtitle,
-                     value: intText(vitality), tint: liquidPurple, frac: frac(vitality))
+                     value: intText(vitality), tint: StrandPalette.accent, frac: frac(vitality))
         case .hrv:
             cardLink(dest: metricDetail("hrv"), title: card.title, sub: card.subtitle,
                      value: unitText(displayDay?.avgHrv, card.unit), tint: StrandPalette.metricCyan,
@@ -519,23 +441,23 @@ struct LiquidTodayView: View {
         case .bloodOxygen:
             // Not wired to a real read yet — render EMPTY (not half-full) so it doesn't imply a reading.
             cardLink(dest: metricDetail("spo2"), title: card.title, sub: card.subtitle,
-                     value: "–", tint: StrandPalette.metricCyan, frac: nil)
+                     value: "—", tint: StrandPalette.metricCyan, frac: nil)
         case .skinTemp:
             cardLink(dest: metricDetail("skin_temp"), title: card.title, sub: card.subtitle,
-                     value: "–", tint: StrandPalette.metricAmber, frac: nil)
+                     value: "—", tint: StrandPalette.metricAmber, frac: nil)
         case .calories:
             cardLink(dest: metricDetail("active_kcal"), title: card.title, sub: card.subtitle,
-                     value: "–", tint: StrandPalette.metricAmber, frac: nil)
+                     value: "—", tint: StrandPalette.metricAmber, frac: nil)
         case .sleep:
             cardLink(dest: SleepView(), title: card.title, sub: card.subtitle,
                      value: sleepText, tint: StrandPalette.restColor, frac: fracOver(displayDay?.totalSleepMin, 480))
         case .hydration:
             cardLink(dest: HydrationView(), title: card.title, sub: card.subtitle,
-                     value: "–", tint: StrandPalette.metricCyan, frac: nil)
+                     value: "—", tint: StrandPalette.metricCyan, frac: nil)
         case .coupled:
             // A tap-through to the full Coupled day screen. No value.
             cardLink(dest: CoupledView(), title: card.title, sub: card.subtitle,
-                     value: "", tint: StrandPalette.chargeColor, frac: 0.6)
+                     value: "", tint: StrandPalette.chargeColor, frac: nil)
         }
     }
 
@@ -555,7 +477,7 @@ struct LiquidTodayView: View {
                                       value: String, tint: Color, frac: Double?) -> some View {
         NavigationLink { dest } label: {
             HStack(spacing: 12) {
-                LiquidVessel(value: frac, tint: tint, animated: false).frame(width: 30, height: 30)
+                SkinDial(fraction: frac ?? 0, tint: tint).frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title.uppercased()).font(StrandFont.overlineScaled(11)).tracking(1.0)
                         .foregroundStyle(StrandPalette.textPrimary)
@@ -568,12 +490,7 @@ struct LiquidTodayView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(StrandPalette.surfaceRaised)
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(StrandPalette.hairline, lineWidth: 1))
-            )
+            .frostedCardSurface()
         }
         .buttonStyle(LiquidPressStyle())
     }
@@ -615,7 +532,7 @@ struct LiquidTodayView: View {
                 card {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text("SYNTHESIS").font(StrandFont.overline).tracking(1.6)
+                            Text("SYNTHESIS").font(StrandFont.overline).tracking(StrandFont.overlineTracking)
                                 .foregroundStyle(StrandPalette.textSecondary)
                             Spacer()
                             Text(synthesisExpanded ? "hide" : "show").font(StrandFont.caption)
@@ -635,59 +552,23 @@ struct LiquidTodayView: View {
         }
     }
 
-    // MARK: - Recovery vitals
-
-    private var recoveryVitalsSection: some View {
-        // PER-FIELD, today-first carry: each vital reads today's own value, else falls back to the prior
-        // day that recorded it (`vitalsDay`). Coalesce ONCE so the number and its fill fraction agree.
-        let hrv = displayDay?.avgHrv ?? vitalsDay?.avgHrv
-        let rhr = (displayDay?.restingHr ?? vitalsDay?.restingHr).map(Double.init)
-        let resp = displayDay?.respRateBpm ?? vitalsDay?.respRateBpm
-        return card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("RECOVERY VITALS").font(StrandFont.overline).tracking(1.6)
-                        .foregroundStyle(StrandPalette.textSecondary)
-                    Spacer()
-                    if let line = vitalsProvenanceLine {
-                        Text(line).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
-                    }
-                }
-                vitalRow("Heart-rate variability", unitText(hrv, "ms"),
-                         StrandPalette.metricCyan, fracOver(hrv, 120))
-                vitalRow("Resting heart rate", unitText(rhr, "bpm"),
-                         StrandPalette.metricRose, fracOver(rhr, 100))
-                vitalRow("Breaths per minute", unitText(resp, "rpm", decimals: 1),
-                         StrandPalette.accent, fracOver(resp, 24))
-            }
-        }
-    }
-
-    private func vitalRow(_ label: String, _ value: String, _ tint: Color, _ frac: Double?) -> some View {
-        HStack(spacing: 12) {
-            LiquidVessel(value: frac, tint: tint, animated: false).frame(width: 26, height: 26)
-            Text(label).font(StrandFont.subhead).foregroundStyle(StrandPalette.textSecondary)
-            Spacer()
-            Text(value).font(StrandFont.number(15)).foregroundStyle(StrandPalette.textPrimary)
-        }
-    }
-
     // MARK: - Key metrics grid
 
     private var keyMetricsSection: some View {
-        // HRV / Rest HR tiles share the recovery vitals' per-field today-first carry so they don't blank at
-        // the rollover while Recovery/Strain/Sleep stay strictly today's own (they are scored surfaces).
+        // The scores live in the hero, so they are not repeated here. PER-FIELD, today-first carry: each
+        // vital reads today's own value, else the prior day that recorded it (`vitalsDay`), so the tiles
+        // don't blank at the rollover; the header says when a value is carried.
         let hrv = displayDay?.avgHrv ?? vitalsDay?.avgHrv
         let rhr = (displayDay?.restingHr ?? vitalsDay?.restingHr).map(Double.init)
+        let resp = displayDay?.respRateBpm ?? vitalsDay?.respRateBpm
         return VStack(spacing: 8) {
-            sectionHead("KEY METRICS", trailing: "14-day trend")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                ktile("Recovery", intText(displayDay?.recovery), "%", StrandPalette.chargeColor, frac(displayDay?.recovery))
-                ktile("Strain", intText(displayDay?.strain), "%", StrandPalette.effortColor, frac(displayDay?.strain))
+            sectionHead("KEY METRICS", trailing: vitalsProvenanceLine ?? "")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
                 ktile("Sleep", sleepText, "", StrandPalette.restColor, fracOver(displayDay?.totalSleepMin, 480))
                 ktile("HRV", intText(hrv), "ms", StrandPalette.metricCyan, fracOver(hrv, 120))
                 ktile("Rest HR", intText(rhr), "bpm", StrandPalette.metricRose, fracOver(rhr, 100))
-                ktile("Steps", stepsText, "", StrandPalette.chargeColor, fracOver(stepCount, 10000))
+                ktile("Breaths", resp.map { String(format: "%.1f", $0) } ?? "—", "rpm",
+                      StrandPalette.accent, fracOver(resp, 24))
             }
             NavigationLink { MetricExplorerView() } label: {
                 Text("Show all metrics").font(StrandFont.subhead).foregroundStyle(StrandPalette.accent)
@@ -711,15 +592,21 @@ struct LiquidTodayView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(StrandPalette.surfaceRaised)
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(StrandPalette.hairline, lineWidth: 1))
-        )
+        .frostedCardSurface(cornerRadius: 16)
     }
 
     // MARK: - Last workouts
+
+    /// Up to four distinct sports from the latest workouts, for the Start Activity shortcuts.
+    private var recentSports: [String] {
+        var seen: [String] = []
+        for w in workouts {
+            let name = WorkoutSource.displaySport(w.sport)
+            if !seen.contains(name) { seen.append(name) }
+            if seen.count == 4 { break }
+        }
+        return seen
+    }
 
     private var lastWorkoutsSection: some View {
         VStack(spacing: 8) {
@@ -786,7 +673,7 @@ struct LiquidTodayView: View {
 
     private func sectionHead(_ title: String, trailing: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(StrandFont.overline).tracking(1.6).foregroundStyle(StrandPalette.textTertiary)
+            Text(title).font(StrandFont.overline).tracking(StrandFont.overlineTracking).foregroundStyle(StrandPalette.textTertiary)
             Spacer()
             Text(trailing).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
         }
@@ -798,12 +685,7 @@ struct LiquidTodayView: View {
         content()
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(StrandPalette.surfaceRaised)
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(StrandPalette.hairline, lineWidth: 1))
-            )
+            .frostedCardSurface()
     }
 
     // MARK: - Data
@@ -903,19 +785,14 @@ struct LiquidTodayView: View {
 
     private var stepCount: Double? { displayDay?.steps.map(Double.init) ?? stepsEst }
 
-    private var liveHour: Double {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
-        return Double(c.hour ?? 0) + Double(c.minute ?? 0) / 60
-    }
-
     // MARK: - Formatting
 
     private func frac(_ v: Double?) -> Double? { v.map { max(0, min(1, $0 / 100)) } }
     private func fracOver(_ v: Double?, _ over: Double) -> Double? { v.map { max(0, min(1, $0 / over)) } }
-    private func intText(_ v: Double?) -> String { v.map { String(Int($0.rounded())) } ?? "–" }
+    private func intText(_ v: Double?) -> String { v.map { String(Int($0.rounded())) } ?? "—" }
 
     private func unitText(_ v: Double?, _ unit: String, decimals: Int = 0) -> String {
-        guard let v else { return "–" }
+        guard let v else { return "—" }
         let n = decimals > 0 ? String(format: "%.\(decimals)f", v) : String(Int(v.rounded()))
         return unit.isEmpty ? n : "\(n) \(unit)"
     }
@@ -923,12 +800,12 @@ struct LiquidTodayView: View {
     private var stressText: String { stress.map { String(Int($0.rounded())) } ?? "Calibrating" }
 
     private var sleepText: String {
-        guard let m = displayDay?.totalSleepMin else { return "–" }
+        guard let m = displayDay?.totalSleepMin else { return "—" }
         return "\(Int(m) / 60)h \(Int(m) % 60)m"
     }
 
     private var stepsText: String {
-        guard let s = stepCount else { return "–" }
+        guard let s = stepCount else { return "—" }
         let f = NumberFormatter()
         f.numberStyle = .decimal
         return f.string(from: NSNumber(value: Int(s))) ?? "\(Int(s))"
@@ -940,7 +817,7 @@ struct LiquidTodayView: View {
     private var effortScale: EffortScale { UnitPrefs.resolveEffortScale(effortScaleRaw) }
 
     private func effortText(_ s: Double?) -> String {
-        guard let s else { return "–" }
+        guard let s else { return "—" }
         // Route through the shared formatter instead of hardcoding *21: a default (0–100) user was shown the
         // WHOOP-scaled number here while the hero + Workouts table showed 0–100, two numbers for one workout.
         return UnitFormatter.effortDisplay(s, scale: effortScale)
@@ -1007,7 +884,6 @@ private struct LiquidWordmark: View {
                     .foregroundStyle(.white.opacity(0.5))
             }
         }
-        .shadow(color: .black.opacity(0.25), radius: 6, y: 1)
         .rotationEffect(.degrees(rot))
         .scaleEffect(x: scaleX, y: scaleY)
         .offset(x: dx)
@@ -1055,34 +931,31 @@ private struct HeroScoreCell: View {
     let score: Double?            // 0–100 (nil = no data yet)
     let tint: Color
     let pill: String?
-    let animated: Bool
     let onGuide: () -> Void
 
-    @State private var shown: Double = 0
-
-    private var frac: Double? { score.map { max(0, min(1, $0 / 100)) } }
+    private var frac: Double { score.map { max(0, min(1, $0 / 100)) } ?? 0 }
 
     var body: some View {
         VStack(spacing: 7) {
-            ZStack {
-                LiquidVessel(value: frac, tint: tint, animated: animated)
-                    .frame(width: 96, height: 96)
-                Group {
-                    if score != nil {
-                        CountUpNumber(value: shown, font: StrandFont.rounded(26))
-                    } else {
-                        Text("–").font(StrandFont.rounded(26))
+            Group {
+                if let score {
+                    // The dial, counting up from 12 o'clock (GlowRing draws its own centred number).
+                    GlowRing(fraction: frac, value: score, format: { "\(Int($0.rounded()))" },
+                             color: tint, diameter: 96, lineWidth: 96 * 0.11)
+                } else {
+                    ZStack {
+                        SkinDial(fraction: 0, tint: tint).frame(width: 96, height: 96)
+                        Text("—")
+                            .font(GlowRing.centerFont(diameter: 96))
+                            .foregroundStyle(StrandPalette.textSecondary)
                     }
                 }
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .allowsHitTesting(false)   // taps fall through to the vessel → splash
             }
+            .frame(width: 96, height: 96)
+            .allowsHitTesting(false)
             Button(action: onGuide) {
                 HStack(spacing: 3) {
-                    Text(label.uppercased()).font(StrandFont.overline).tracking(1.6)
+                    Text(label.uppercased()).font(StrandFont.overline).tracking(StrandFont.overlineTracking)
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).opacity(0.6)
                 }
                 .foregroundStyle(StrandPalette.textSecondary)
@@ -1101,13 +974,6 @@ private struct HeroScoreCell: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .onAppear { rollTo(score) }
-        .onChangeCompat(of: score) { v in rollTo(v) }
-    }
-
-    private func rollTo(_ v: Double?) {
-        guard let v else { shown = 0; return }
-        withAnimation(.easeOut(duration: 0.9)) { shown = v }   // counts up in step with the vessel filling
     }
 }
 
@@ -1161,7 +1027,7 @@ private struct LiquidLiveHR: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("BEATS PER MINUTE").font(StrandFont.overline).tracking(1.6)
+                    Text("BEATS PER MINUTE").font(StrandFont.overline).tracking(StrandFont.overlineTracking)
                         .foregroundStyle(StrandPalette.textSecondary)
                     Text(subtitle).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
                 }
@@ -1211,7 +1077,7 @@ private struct LiquidLiveHR: View {
     private func stat(_ label: String, _ v: Double?) -> some View {
         HStack(spacing: 5) {
             Text(label).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
-            Text(v.map { String(Int($0.rounded())) } ?? "–")
+            Text(v.map { String(Int($0.rounded())) } ?? "—")
                 .font(StrandFont.captionNumber).foregroundStyle(StrandPalette.textSecondary)
         }
     }
@@ -1224,7 +1090,7 @@ private struct LiquidBatteryButton: View {
     var body: some View {
         Button { router.openDevices() } label: {
             ZStack {
-                Circle().fill(Color(.sRGB, red: 10 / 255, green: 11 / 255, blue: 16 / 255, opacity: 0.5))
+                Circle().fill(SkinGlass.fill)
                 Circle().strokeBorder(.white.opacity(0.15), lineWidth: 1)
                 if let pct = live.batteryPct {
                     Circle()
@@ -1233,8 +1099,8 @@ private struct LiquidBatteryButton: View {
                         .rotationEffect(.degrees(-90))
                         .padding(2.5)
                     Text("\(Int(pct.rounded()))")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.9))
+                        .font(StrandFont.number(11))
+                        .foregroundStyle(.white)
                     if live.charging == true {
                         // #972: the default Today never surfaced charging state — only the % ring. A small
                         // bolt over the ring gives the same signal as the "· Charging" text on Mac/Android.
@@ -1335,21 +1201,6 @@ private extension View {
         if #available(iOS 16.4, *) { self.presentationCompactAdaptation(.popover) } else { self }
         #else
         self
-        #endif
-    }
-
-    /// Present the Live Session screen: fullScreenCover on iOS (the guardian owns the display mid-
-    /// workout), a plain sheet on macOS where fullScreenCover doesn't exist. The session view calls
-    /// `onClose` itself once the summary is dismissed.
-    @ViewBuilder func liveSessionCover(isPresented: Binding<Bool>) -> some View {
-        #if os(iOS)
-        self.fullScreenCover(isPresented: isPresented) {
-            LiveSessionView(onClose: { isPresented.wrappedValue = false })
-        }
-        #else
-        self.sheet(isPresented: isPresented) {
-            LiveSessionView(onClose: { isPresented.wrappedValue = false })
-        }
         #endif
     }
 }

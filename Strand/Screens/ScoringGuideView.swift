@@ -119,7 +119,7 @@ struct ScoringGuideView: View {
         // A long explainer scroll → open full-height, with a grabber for swipe-to-dismiss.
         .noopSheetPresentation(largeFirst: true)
         #endif
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
     }
 
     // MARK: - Header / footer
@@ -153,8 +153,7 @@ struct ScoringGuideView: View {
             Button(action: onClose) {
                 Text("Got it").frame(minWidth: 120).padding(.vertical, 4)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(StrandPalette.accent)
+            .buttonStyle(NoopButtonStyle())
             .keyboardShortcut(.defaultAction)
         }
         .padding(16)

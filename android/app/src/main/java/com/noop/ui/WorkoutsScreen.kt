@@ -20,7 +20,7 @@ import androidx.compose.material.icons.Icons
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -75,10 +75,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -87,7 +86,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.noop.analytics.WorkoutSport
 import com.noop.data.WorkoutRow
@@ -199,12 +197,6 @@ fun WorkoutsScreen(vm: AppViewModel) {
     LazyScreenScaffold(
         title = "Workouts",
         subtitle = "Every session, threaded together.",
-        // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the time-of-day liquid sky settles
-        // into the theme canvas behind the header + top rows (bled full-width up behind the status bar via
-        // the scaffold's topBackground plumbing), and the cards float OVER it on the flat surface below. The
-        // Android equivalent of the iOS `ScreenScaffold(topBackground: liquidScaffoldSky())`. This screen has
-        // no day-cycle preference gate (unlike Today), so the sky is always on.
-        topBackground = { LiquidScreenSky() },
     ) {
         // Start (or stop) a workout right here, not only on Live — mirrors the Live control (#115).
         item {
@@ -303,6 +295,7 @@ fun WorkoutsScreen(vm: AppViewModel) {
     dialog?.let { target ->
         ManualWorkoutDialog(
             editing = target.editing,
+            recents = recentSports(allRows),
             onDismiss = { dialog = null },
             onSave = { row, replacing ->
                 vm.saveManualWorkout(row, replacing)
@@ -532,7 +525,7 @@ private fun FilterPillMenu(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(if (active) Palette.effortColor.copy(alpha = 0.14f) else Palette.surfaceInset.copy(alpha = 0.6f))
+                .background(if (active) Palette.effortColor.copy(alpha = 0.14f) else Palette.surfaceInset)
                 .clickable { open = true }
                 .padding(horizontal = 10.dp, vertical = 6.dp)
                 .semantics { this.contentDescription = "$contentDescription: $title" },
@@ -591,23 +584,12 @@ private fun MergeSportDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
 private fun sessionSelectionKey(row: WorkoutRow): String = "${row.startTs}|${row.sport}"
 
 // MARK: - Liquid hero tokens (the liquid Workouts restyle)
-//
-// The frosted card the Effort vessel floats on, mirroring the iOS/Today LiquidTodayView heroCard. `fill`
-// is a translucent near-black (mock rgba(13,14,20,.80)) so it floats over the day-of-sky; the vessel + the
-// white count-up read crisp on it. Radius 26 + a white@0.11 hairline give the frosted-glass edge. (These
-// are file-scoped to Workouts — the Today equivalents are private to that file.)
-private val LIQUID_HERO_FILL: Color = Color(red = 13f / 255f, green = 14f / 255f, blue = 20f / 255f, alpha = 0.80f)
-private val LIQUID_HERO_RADIUS: Dp = 26.dp
 
-// MARK: - Effort hero (typical-effort liquid vessel over the day-of-sky)
+// MARK: - Effort hero
 //
-// The liquid restyle of the Effort hero: the typical session Effort as a filling LiquidVessel with the
-// headline number counting up over it (the Today HeroScoreVessel idiom), inside a translucent near-black
-// frosted card that floats over the screen-level liquid sky. The vessel FILL fraction reads the AVERAGE
-// per-session strain on the stored 0–100 Effort axis (scale-independent, so the fill is identical whether
-// the user's display scale is Effort 0–100 or WHOOP 0–21); the count-up NUMBER is shown on the user's
-// scale via UnitFormatter, exactly as the old StrainGauge label was. The scenic backdrop + BevelGauge are
-// gone — the frosted card does the contrast work over the sky, matching the iOS liquid hero.
+// The vessel FILL fraction reads the AVERAGE per-session strain on the stored 0–100 Effort axis
+// (scale-independent, so the fill is identical whether the user's display scale is Effort 0–100 or WHOOP 0–21);
+// the count-up NUMBER is shown on the user's scale via UnitFormatter, exactly as the old StrainGauge label was.
 
 @Composable
 private fun EffortHero(
@@ -626,15 +608,10 @@ private fun EffortHero(
     val totalTimeH = rows.mapNotNull { it.durationS }.sum() / 3600.0
     val modal = groups.firstOrNull()
 
-    // The liquid hero CARD: a translucent near-black that floats over the day-of-sky so the vessel + white
-    // count-up read crisp. Radius 26 + a faint white hairline give the frosted-glass edge of the iOS liquid
-    // heroCard (heroFill = rgba(13,14,20,.80), stroke white@0.11). Matches the Today pilot.
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(LIQUID_HERO_RADIUS))
-            .background(LIQUID_HERO_FILL)
-            .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(LIQUID_HERO_RADIUS))
+            .frostedCardSurface()
             .padding(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -647,20 +624,16 @@ private fun EffortHero(
                     LiquidVessel(
                         value = fraction,
                         tint = Palette.effortColor,
-                        // Only slosh once a real Effort value is loaded; an empty window poses static + empty.
                         animated = hasEffort,
                         modifier = Modifier.size(140.dp),
                     )
                     if (hasEffort) {
-                        // Count-up number over the vessel — white, tabular, a soft shadow for legibility,
-                        // hit-transparent so the tap reaches the vessel (splash). Honours the Effort scale.
                         CountUpText(
                             // `shownEffort` is already the display-scaled value, so the interpolated `it` is
                             // in the user's scale — roll it up with the same one-decimal format as before.
                             value = shownEffort,
                             format = { oneDecimal(it) },
-                            style = NoopType.number(30f, weight = FontWeight.Bold)
-                                .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), offset = Offset(0f, 1f), blurRadius = 6f)),
+                            style = NoopType.number(30f, weight = FontWeight.Bold),
                             color = Color.White,
                             modifier = Modifier.clearAndSetSemantics {},
                         )
@@ -960,7 +933,7 @@ private fun SessionsSection(
                 visible.forEachIndexed { idx, row ->
                     SessionRow(
                         row = row,
-                        background = if (idx % 2 == 1) Palette.surfaceInset.copy(alpha = 0.4f) else Color.Transparent,
+                        background = if (idx % 2 == 1) Palette.surfaceInset else Color.Transparent,
                         selectionMode = selectionMode,
                         selected = sessionSelectionKey(row) in selectedKeys,
                         onToggleRow = onToggleRow,
@@ -970,11 +943,11 @@ private fun SessionsSection(
                         onDelete = onDelete,
                         onClick = { selectedRow = it },
                     )
-                    if (idx != visible.lastIndex) FullDivider(alpha = 0.5f)
+                    if (idx != visible.lastIndex) FullDivider()
                 }
                 // "Show more" pages in the next [SESSIONS_PAGE_SIZE] bouts. Hidden once everything is shown.
                 if (remaining > 0) {
-                    FullDivider(alpha = 0.5f)
+                    FullDivider()
                     val more = minOf(remaining, SESSIONS_PAGE_SIZE)
                     Box(
                         modifier = Modifier
@@ -1006,7 +979,7 @@ private fun SelectPill(selectionMode: Boolean, onToggle: () -> Unit) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selectionMode) Palette.effortColor.copy(alpha = 0.14f) else Palette.surfaceInset.copy(alpha = 0.6f))
+            .background(if (selectionMode) Palette.effortColor.copy(alpha = 0.14f) else Palette.surfaceInset)
             .clickable(onClick = onToggle)
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .semantics {
@@ -1290,7 +1263,15 @@ private fun WorkoutDetailSheet(vm: AppViewModel, row: WorkoutRow, onDismiss: () 
                 val unitSystem = UnitPrefs.system(LocalContext.current)
                 DetailRow("Distance", UnitFormatter.distanceFromKilometers(row.distanceM / 1000.0, unitSystem))
             }
-            if (!row.notes.isNullOrBlank()) DetailRow("Notes", row.notes)
+            // Strength Trainer log (or any notes) saved with the session.
+            if (!row.notes.isNullOrBlank()) {
+                NoopCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Overline("Log")
+                        Text(row.notes, style = NoopType.body, color = Palette.textPrimary)
+                    }
+                }
+            }
 
             // #796 - per-session Effort contribution. The session's captured strain re-homed from a plain
             // value row into a prominent Effort-amber card (the big count-up value + the "This session"
@@ -1527,9 +1508,11 @@ private fun Cell(text: String, modifier: Modifier, color: Color? = null) {
 // dialog to plain numeric fields — the persisted startTs is identical).
 
 @Composable
-private fun ManualWorkoutDialog(
+internal fun ManualWorkoutDialog(
     editing: WorkoutRow?,
     onDismiss: () -> Unit,
+    /** Recent sport names for the top of the activity list. */
+    recents: List<String> = emptyList(),
     onSave: (row: WorkoutRow, replacing: WorkoutRow?) -> Unit,
 ) {
     val nowSec = System.currentTimeMillis() / 1000
@@ -1540,24 +1523,21 @@ private fun ManualWorkoutDialog(
     var startMillis by remember {
         mutableStateOf((editing?.startTs ?: (nowSec - 3_600)) * 1000L)
     }
-    var durationMin by remember {
-        mutableStateOf(
-            editing?.let { (((it.durationS ?: (it.endTs - it.startTs).toDouble()) / 60).roundToInt()).coerceAtLeast(1).toString() }
-                ?: "45",
-        )
+    val initialMin = remember {
+        editing?.let { (((it.durationS ?: (it.endTs - it.startTs).toDouble()) / 60).roundToInt()).coerceAtLeast(1) } ?: 45
     }
+    var durationMin by remember { mutableStateOf(initialMin) }
     var avgHr by remember { mutableStateOf(editing?.avgHr?.toString() ?: "") }
     var kcal by remember { mutableStateOf(editing?.energyKcal?.let { it.roundToInt().toString() } ?: "") }
+    var showActivities by remember { mutableStateOf(false) }
 
+    val hrText = avgHr.trim()
+    val kText = kcal.trim()
+    val hr: Int? = hrText.toIntOrNull()
+    val k: Double? = kText.toDoubleOrNull()
     // Build the validated row (null disables Save). Start = the chosen date+time. Captured fields preserved.
     val built: WorkoutRow? = run {
-        val dur = durationMin.trim().toIntOrNull()
-        val hrText = avgHr.trim()
-        val kText = kcal.trim()
         // A typed-but-unparseable number is invalid (e.g. "abc" in Avg HR) — reject before building.
-        val hr: Int? = if (hrText.isEmpty()) null else hrText.toIntOrNull()
-        val k: Double? = if (kText.isEmpty()) null else kText.toDoubleOrNull()
-        if (dur == null) return@run null
         if (hrText.isNotEmpty() && hr == null) return@run null
         if (kText.isNotEmpty() && k == null) return@run null
         // A manual workout ALWAYS lives under the strap source (where live-tracked sessions land), so
@@ -1565,7 +1545,7 @@ private fun ManualWorkoutDialog(
         val base = WorkoutEditing.buildManualRow(
             deviceId = "my-whoop",
             startSeconds = (startMillis / 1000L).coerceAtMost(nowSec),
-            durationMin = dur,
+            durationMin = durationMin,
             sport = sport,
             avgHr = hr,
             energyKcal = k,
@@ -1573,17 +1553,29 @@ private fun ManualWorkoutDialog(
         ) ?: return@run null
         WorkoutEditing.preservingCaptured(base, editing)
     }
+    // Why Add is off. Nothing while no activity is chosen: the row already says "Choose activity".
+    val validationNote: String? = when {
+        built != null || sport.isBlank() -> null
+        hrText.isNotEmpty() && (hr == null || hr !in 25..250) -> "Average HR must be 25-250 bpm."
+        kText.isNotEmpty() && (k == null || k < 0 || k > 20_000) -> "Calories must be 0-20,000."
+        else -> "Check the values and try again."
+    }
+    val durationLabel = (durationMin / 60).let { h ->
+        val m = durationMin % 60
+        if (h > 0 && m > 0) "${h}h ${m}m" else if (h > 0) "${h}h" else "${m}m"
+    }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Palette.surfaceOverlay,
-        title = {
-            // A small Effort-world glyph so the dialog reads as part of the workouts (amber) world.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    NoopSheet(onDismiss = onDismiss) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // A small Effort-world glyph so the sheet reads as part of the workouts world.
                 Box(
                     modifier = Modifier
                         .size(30.dp)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(Palette.effortColor.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1594,56 +1586,126 @@ private fun ManualWorkoutDialog(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                Spacer(Modifier.width(10.dp))
-                Text(if (editing == null) "Add Workout" else "Edit Workout",
-                    style = NoopType.title2, color = Palette.textPrimary)
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SportPickerField(sport, onChange = { sport = it })
-                StartTimeField(startMillis, onPick = { startMillis = it })
-                DialogField("Duration (minutes)", durationMin, onChange = { durationMin = it }, numeric = true)
-                DialogField("Avg HR (bpm, optional)", avgHr, onChange = { avgHr = it }, numeric = true)
-                DialogField("Calories (kcal, optional)", kcal, onChange = { kcal = it }, numeric = true)
-                if (built == null) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(if (editing == null) "Add Workout" else "Edit Workout",
+                        style = NoopType.title2, color = Palette.textPrimary)
                     Text(
-                        "Enter a sport, a positive duration (≤ 24h), and valid HR (25-250) / calories (0-20,000).",
-                        style = NoopType.footnote, color = Palette.statusWarning,
-                    )
-                }
-                // #18: editing the Avg HR on a row that carries CAPTURED strain/zones saves the typed
-                // average while the HR graph, zones and Effort stay from the recorded session
-                // (preservingCaptured keeps them verbatim). That mismatch is silent, so say so plainly.
-                // We do NOT re-score from one number. Parity with macOS ManualWorkoutSheet.avgHrEditedNote.
-                if (built != null && WorkoutEditing.avgHrEdited(built, editing)) {
-                    Text(
-                        "Avg HR is shown as typed. The HR graph, zones and Effort stay from the recorded session.",
-                        style = NoopType.footnote, color = Palette.statusWarning,
+                        if (editing == null) "Log a session you tracked elsewhere." else "Adjust this session's details.",
+                        style = NoopType.subhead, color = Palette.textSecondary,
                     )
                 }
             }
-        },
-        confirmButton = {
-            // Pass `replacing` only when editing an existing MANUAL or DETECTED row (the repo replaces
-            // it: a manual key change deletes the stale row; a detected original is durably dismissed).
-            // Duplicating an imported WHOOP/Apple row is a pure ADD — never pass it, or a changed key
-            // would delete the imported original.
-            val replacing = editing?.takeIf {
-                val c = WorkoutEditing.classify(it.source)
-                c == WorkoutSource.MANUAL || c == WorkoutSource.DETECTED
+
+            SheetField("Activity") {
+                SkinRow(
+                    value = sport.ifEmpty { "Choose activity" }, muted = sport.isEmpty(), chevron = true,
+                    modifier = Modifier.clickable(onClickLabel = "Choose activity", role = Role.Button) { showActivities = true },
+                )
             }
-            TextButton(onClick = { built?.let { onSave(it, replacing) } }, enabled = built != null) {
-                Text(if (editing == null) "Add" else "Save",
-                    style = NoopType.body, color = if (built != null) Palette.accent else Palette.textTertiary)
+            SheetField("Start") { StartTiles(startMillis, onPick = { startMillis = it }) }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Overline("Duration")
+                    Spacer(Modifier.weight(1f))
+                    Text(durationLabel, style = NoopType.bodyNumber, color = Palette.textPrimary)
+                }
+                // The range is fixed when the sheet opens so it doesn't move under the finger.
+                SkinSlider(
+                    value = durationMin, onValueChange = { durationMin = it },
+                    range = minOf(5, initialMin)..maxOf(240, initialMin), step = 5,
+                    label = "Duration in minutes", valueText = durationLabel,
+                )
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", style = NoopType.body, color = Palette.textSecondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                SheetField("Avg HR", Modifier.weight(1f)) {
+                    SkinField(avgHr, { avgHr = it }, placeholder = "optional", unit = "bpm",
+                        keyboardType = KeyboardType.Number, frosted = true)
+                }
+                SheetField("Calories", Modifier.weight(1f)) {
+                    SkinField(kcal, { kcal = it }, placeholder = "optional", unit = "kcal",
+                        keyboardType = KeyboardType.Number, frosted = true)
+                }
             }
-        },
-    )
+            if (validationNote != null) {
+                Text(validationNote, style = NoopType.footnote, color = Palette.statusWarning)
+            }
+            // #18: editing the Avg HR on a row that carries CAPTURED strain/zones saves the typed
+            // average while the HR graph, zones and Effort stay from the recorded session
+            // (preservingCaptured keeps them verbatim). That mismatch is silent, so say so plainly.
+            // We do NOT re-score from one number. Parity with macOS ManualWorkoutSheet.avgHrEditedNote.
+            if (built != null && WorkoutEditing.avgHrEdited(built, editing)) {
+                Text(
+                    "Avg HR is shown as typed. The HR graph, zones and Effort stay from the recorded session.",
+                    style = NoopType.footnote, color = Palette.statusWarning,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NoopButton("Cancel", kind = NoopButtonKind.Tertiary, onClick = onDismiss)
+                Spacer(Modifier.weight(1f))
+                // Pass `replacing` only when editing an existing MANUAL or DETECTED row (the repo replaces
+                // it: a manual key change deletes the stale row; a detected original is durably dismissed).
+                // Duplicating an imported WHOOP/Apple row is a pure ADD — never pass it, or a changed key
+                // would delete the imported original.
+                val replacing = editing?.takeIf {
+                    val c = WorkoutEditing.classify(it.source)
+                    c == WorkoutSource.MANUAL || c == WorkoutSource.DETECTED
+                }
+                NoopButton(
+                    if (editing == null) "Add" else "Save", leadingIcon = Icons.Filled.Check, enabled = built != null,
+                ) { built?.let { onSave(it, replacing) } }
+            }
+        }
+    }
+
+    if (showActivities) {
+        // Free text stays possible: an unlisted sport saves exactly as typed (#519).
+        ActivityPicker(
+            selected = sport, recents = recents, onDismiss = { showActivities = false }, allowCustom = true,
+        ) { sport = it }
+    }
+}
+
+/** An overline label over one of the sheet's inputs. */
+@Composable
+private fun SheetField(label: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = modifier) {
+        Overline(label)
+        content()
+    }
+}
+
+/**
+ * Absolute start date and time for the manual add/edit sheet, as two tiles (#598; parity with the iOS
+ * sheet). Each opens its own system picker, capped at now: you can't log a workout in the future.
+ */
+@Composable
+private fun StartTiles(millis: Long, onPick: (Long) -> Unit) {
+    val context = LocalContext.current
+    val cal = remember(millis) { Calendar.getInstance().apply { timeInMillis = millis } }
+    fun pick(change: Calendar.() -> Unit) =
+        onPick((cal.clone() as Calendar).apply(change).timeInMillis.coerceAtMost(System.currentTimeMillis()))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SkinRow(
+            value = remember(millis) { SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(cal.time) },
+            modifier = Modifier.weight(1f).clickable(onClickLabel = "Change start date", role = Role.Button) {
+                DatePickerDialog(
+                    context,
+                    { _, y, mo, d -> pick { set(Calendar.YEAR, y); set(Calendar.MONTH, mo); set(Calendar.DAY_OF_MONTH, d) } },
+                    cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH),
+                ).apply { datePicker.maxDate = System.currentTimeMillis() }.show()
+            },
+        )
+        SkinRow(
+            value = remember(millis) { SimpleDateFormat("h:mm a", Locale.getDefault()).format(cal.time) },
+            modifier = Modifier.weight(1f).clickable(onClickLabel = "Change start time", role = Role.Button) {
+                TimePickerDialog(
+                    context,
+                    { _, h, mi -> pick { set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, mi); set(Calendar.SECOND, 0) } },
+                    cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false,
+                ).show()
+            },
+        )
+    }
 }
 
 /**
@@ -1654,54 +1716,6 @@ private fun ManualWorkoutDialog(
  * tapping anything keeps whatever was typed. The list only shows while the typed text is a partial
  * match (an exact catalogue hit, or a free-typed sport, collapses it).
  */
-/**
- * Absolute start date + time for the manual add/edit dialog — parity with the macOS/iOS sheet's
- * DatePicker (#598; the old Android sheet only took "minutes ago"). A tappable row that opens a date
- * picker, then chains to a time picker, both capped at now (you can't log a workout in the future).
- */
-@Composable
-private fun StartTimeField(millis: Long, onPick: (Long) -> Unit) {
-    val context = LocalContext.current
-    val label = remember(millis) { SimpleDateFormat("d MMM yyyy, h:mm a", Locale.US).format(java.util.Date(millis)) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Started", style = NoopType.footnote, color = Palette.textSecondary)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(Palette.surfaceInset)
-                .border(1.dp, Palette.hairline, RoundedCornerShape(10.dp))
-                .clickable {
-                    val cal = Calendar.getInstance().apply { timeInMillis = millis }
-                    DatePickerDialog(
-                        context,
-                        { _, y, mo, d ->
-                            TimePickerDialog(
-                                context,
-                                { _, h, mi ->
-                                    val c = Calendar.getInstance().apply {
-                                        timeInMillis = millis
-                                        set(Calendar.YEAR, y); set(Calendar.MONTH, mo); set(Calendar.DAY_OF_MONTH, d)
-                                        set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, mi); set(Calendar.SECOND, 0)
-                                    }
-                                    onPick(c.timeInMillis.coerceAtMost(System.currentTimeMillis()))
-                                },
-                                cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false,
-                            ).show()
-                        },
-                        cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH),
-                    ).apply { datePicker.maxDate = System.currentTimeMillis() }.show()
-                }
-                .padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = Palette.textTertiary, modifier = Modifier.width(16.dp))
-            Text(label, style = NoopType.body, color = Palette.textPrimary)
-        }
-    }
-}
-
 @Composable
 private fun SportPickerField(value: String, onChange: (String) -> Unit) {
     val sportScroll = rememberScrollState()
@@ -1782,8 +1796,8 @@ private fun CardDivider() {
 }
 
 @Composable
-private fun FullDivider(alpha: Float = 1f) {
-    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Palette.hairline.copy(alpha = alpha)))
+private fun FullDivider() {
+    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Palette.hairline))
 }
 
 // MARK: - Range model

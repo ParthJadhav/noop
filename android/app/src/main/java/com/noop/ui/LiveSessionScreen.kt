@@ -133,7 +133,7 @@ fun LiveSessionScreen(vm: AppViewModel, onClose: () -> Unit) {
     if (runner == null) return
 
     val snap by runner.snapshot.collectAsStateWithLifecycle()
-    Box(modifier = Modifier.fillMaxSize().background(Palette.surfaceBase)) {
+    Box(modifier = Modifier.fillMaxSize().background(SkinSheet)) {
         if (snap.ended) {
             LiveSessionSummary(
                 vm = vm,

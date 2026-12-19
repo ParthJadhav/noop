@@ -1,12 +1,13 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UserNotifications
 import StrandDesign
 import WhoopStore
 
 // MARK: - OnboardingWizard
 //
 // A full-screen, paged onboarding + pairing flow for NOOP. Cinematic and calm:
-// a dark surfaceBase substrate with a slow ambient glow, a bottom progress "thread"
+// the dark sheet, a bottom progress "thread"
 // that fills as you advance, Back always available, and a forward CTA per step.
 //
 // Steps:
@@ -37,15 +38,23 @@ public struct OnboardingWizard: View {
     // handles the bond→celebration transition without re-rendering the root.
 
     private enum Step: Int, CaseIterable {
-        case welcome, what, expectations, bluetooth, wear, scan, bonded, profile, importData, notifications, appearance, done
+        case welcome, what, expectations, bluetooth, wear, scan, bonded, profile, importData, notifications, done
 
         var isFirst: Bool { self == .welcome }
         var isLast: Bool { self == .done }
     }
 
+    #if os(iOS)
+    private static let margin: CGFloat = 20, top: CGFloat = 8, bottom: CGFloat = 12
+    #else
+    private static let margin: CGFloat = 40, top: CGFloat = 42, bottom: CGFloat = 36
+    #endif
+
     @State private var step: Step = .welcome
-    @State private var glow = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The way the last move went, so Back slides the opposite way to Continue.
+    @State private var goingBack = false
+    /// Kept by BondWatcher. The bonded celebration is skipped, both ways, while this is false.
+    @State private var bonded = false
 
     public var body: some View {
         ZStack {
@@ -54,8 +63,8 @@ public struct OnboardingWizard: View {
             VStack(spacing: 0) {
                 // Top chrome: a small back affordance + a step counter.
                 topBar
-                    .padding(.horizontal, 36)
-                    .padding(.top, 42)
+                    .padding(.horizontal, Self.margin)
+                    .padding(.top, Self.top)
 
                 // The paged content.
                 ZStack {
@@ -70,62 +79,44 @@ public struct OnboardingWizard: View {
                     case .profile:    ProfileStep()
                     case .importData: ImportStep()
                     case .notifications: NotificationsStep()
-                    case .appearance: AppearanceStep()
                     case .done:       DoneStep()
                     }
                 }
                 .frame(maxWidth: 620, maxHeight: .infinity)
                 .transition(stepTransition)
                 .id(step)                       // re-runs the transition per step
-                .padding(.horizontal, 40)
+                .padding(.horizontal, Self.margin)
 
                 // Bottom: the thread (progress) + the forward CTA.
                 bottomBar
-                    .padding(.horizontal, 40)
+                    .padding(.horizontal, Self.margin)
                     .padding(.top, 24)
-                    .padding(.bottom, 36)
+                    .padding(.bottom, Self.bottom)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(StrandPalette.surfaceBase.ignoresSafeArea())
-        // Reduce Motion: leave the ambient bloom at its resting frame (no breathing).
-        .onAppear { if !reduceMotion { glow = true } }
+        .background(SkinBackdrop())
+        #if os(iOS)
+        .contentShape(Rectangle())
+        .simultaneousGesture(swipeBack)
+        #endif
         // Isolated live observation — a hidden watcher slides Scan → celebration on bond
         // without subscribing the whole wizard to per-tick updates.
-        .background(BondWatcher(onBonded: handleBond))
+        .background(BondWatcher(onChange: handleBond))
     }
 
-    private func handleBond() {
-        if step == .scan { withAnimation(StrandMotion.hero) { step = .bonded } }
+    private func handleBond(_ isBonded: Bool) {
+        bonded = isBonded
+        guard isBonded, step == .scan else { return }
+        goingBack = false
+        withAnimation(StrandMotion.hero) { step = .bonded }
     }
 
     // MARK: Backgrounds
 
     private var background: some View {
-        ZStack {
-            StrandPalette.surfaceBase
-            // A slow ambient bloom that breathes — the substrate feels alive. Kept subtle
-            // (≈⅓ the old gold opacity) so it's a minimal gold hint, not a wash.
-            RadialGradient(
-                colors: [StrandPalette.glowAmbient.opacity(0.18), .clear],
-                center: .center,
-                startRadius: 40,
-                endRadius: glow ? 620 : 480
-            )
-            .blendMode(.plusLighter)
-            .opacity(glow ? 0.4 : 0.28)
-            .animation(StrandMotion.breathe(reduced: reduceMotion), value: glow)
-            .ignoresSafeArea()
-
-            // A faint indigo wash from the top — instrument-grade depth.
-            LinearGradient(
-                colors: [StrandPalette.accentMuted.opacity(0.20), .clear],
-                startPoint: .top,
-                endPoint: .center
-            )
-            .ignoresSafeArea()
-        }
+        SkinBackdrop()
     }
 
     // MARK: Top bar
@@ -189,7 +180,6 @@ public struct OnboardingWizard: View {
         case .profile:    return String(localized: "Save & Continue")
         case .importData: return String(localized: "Continue")
         case .notifications: return String(localized: "Continue")
-        case .appearance: return String(localized: "Continue")
         case .done:       return String(localized: "Enter NOOP")
         }
     }
@@ -205,39 +195,66 @@ public struct OnboardingWizard: View {
     private func primaryAction() {
         if step.isLast {
             onFinished()
-        } else {
-            advance()
+            return
         }
+        #if os(iOS)
+        // Ask on the way out of the step that explains it, and move on once it's answered, whatever the answer.
+        if step == .notifications {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in
+                DispatchQueue.main.async { if step == .notifications { advance() } }
+            }
+            return
+        }
+        #endif
+        advance()
     }
 
     // MARK: Navigation
 
     private func advance() {
-        guard let next = Step(rawValue: step.rawValue + 1) else { onFinished(); return }
+        guard var next = Step(rawValue: step.rawValue + 1) else { onFinished(); return }
+        if next == .bonded, !bonded { next = .profile }
+        goingBack = false
         withAnimation(StrandMotion.gentle) { step = next }
     }
 
     private func back() {
-        guard let prev = Step(rawValue: step.rawValue - 1) else { return }
+        guard var prev = Step(rawValue: step.rawValue - 1) else { return }
+        if prev == .bonded, !bonded { prev = .scan }
+        goingBack = true
         withAnimation(StrandMotion.gentle) { step = prev }
     }
 
+    #if os(iOS)
+    /// The system back swipe: from the left edge, mostly sideways. Starting at the edge keeps it clear
+    /// of the pickers and scrolling inside a step.
+    private var swipeBack: some Gesture {
+        DragGesture(minimumDistance: 20, coordinateSpace: .global)
+            .onEnded { drag in
+                let moved = drag.translation
+                if drag.startLocation.x < 30, moved.width > 60, moved.width > 2 * abs(moved.height) { back() }
+            }
+    }
+    #endif
+
     private var stepTransition: AnyTransition {
         .asymmetric(
-            insertion: .move(edge: .trailing).combined(with: .opacity),
-            removal: .move(edge: .leading).combined(with: .opacity)
+            insertion: .move(edge: goingBack ? .leading : .trailing).combined(with: .opacity),
+            removal: .move(edge: goingBack ? .trailing : .leading).combined(with: .opacity)
         )
     }
 }
 
 /// Hidden, isolated observer — re-renders on live updates (it's just Color.clear, so no
-/// visible cost) and fires `onBonded` when the strap bonds, keeping the main wizard body
+/// visible cost) and reports when the strap bonds or drops, keeping the main wizard body
 /// out of the per-tick re-render path that caused flicker.
 private struct BondWatcher: View {
     @EnvironmentObject private var live: LiveState
-    let onBonded: () -> Void
+    let onChange: (Bool) -> Void
     var body: some View {
-        Color.clear.onChangeCompat(of: live.bonded) { newValue in if newValue { onBonded() } }
+        Color.clear
+            .onAppear { onChange(live.bonded) }
+            .onChangeCompat(of: live.bonded) { onChange($0) }
     }
 }
 
@@ -249,9 +266,6 @@ private struct WelcomeStep: View {
         StepShell {
             VStack(spacing: 24) {
                 Spacer()
-                // The hero mark — the Engraved titanium BrandMark (open gold ring +
-                // core dot on a brushed-titanium tile). Clean and flat; it draws in
-                // with a calm scale + fade, no glow.
                 BrandMark(size: 120)
                     .scaleEffect(appear ? 1 : 0.92)
                     .opacity(appear ? 1 : 0)
@@ -276,25 +290,18 @@ private struct WelcomeStep: View {
 
 private struct WhatItDoesStep: View {
     private struct Slide: Identifiable {
-        let id = UUID()
-        let icon: String
-        let tint: Color
+        // Stable: a fresh UUID per redraw made every card a new view, replaying the fade-in.
+        var id: String { title }
         let title: String
         let body: String
     }
 
     private let slides: [Slide] = [
-        .init(icon: "circle.dashed.inset.filled",
-              tint: StrandPalette.accent,
-              title: String(localized: "See recovery, beautifully"),
+        .init(title: String(localized: "See recovery, beautifully"),
               body: String(localized: "A signature ring distils HRV, resting heart rate and sleep into one calm read on whether to push or rest.")),
-        .init(icon: "waveform.path.ecg",
-              tint: StrandPalette.accent,
-              title: String(localized: "Watch your heart, live"),
+        .init(title: String(localized: "Watch your heart, live"),
               body: String(localized: "Connect a WHOOP, a heart-rate strap or a gym machine and watch each beat in real time: heart rate, variability and zones as they happen. Already have history elsewhere? Import it from WHOOP, Apple Health, Oura, Fitbit or Garmin.")),
-        .init(icon: "lock.shield",
-              tint: StrandPalette.statusPositive,
-              title: String(localized: "Own your data, offline"),
+        .init(title: String(localized: "Own your data, offline"),
               body: String(localized: "Everything lives on \(Platform.deviceNounPhrase). No account, no sync, no cloud. Your thread is yours alone.")),
     ]
 
@@ -315,14 +322,6 @@ private struct WhatItDoesStep: View {
         var body: some View {
             StrandCard {
                 HStack(spacing: 16) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(slide.tint.opacity(0.14))
-                            .frame(width: 46, height: 46)
-                        Image(systemName: slide.icon)
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundStyle(slide.tint)
-                    }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(slide.title)
                             .font(StrandFont.headline)
@@ -354,11 +353,6 @@ private struct ExpectationsStep: View {
             VStack(spacing: 12) {
                 ForEach(Array(AppChangelog.expectations.enumerated()), id: \.element.id) { index, e in
                     HStack(alignment: .top, spacing: 14) {
-                        Image(systemName: e.icon)
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(StrandPalette.accent)
-                            .frame(width: 26)
-                            .padding(.top, 2)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(e.title).font(StrandFont.headline)
                                 .foregroundStyle(StrandPalette.textPrimary)
@@ -368,10 +362,9 @@ private struct ExpectationsStep: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(14)
+                    .padding(16)
                     .frame(maxWidth: 520, alignment: .leading)
-                    .background(StrandPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(StrandPalette.hairline))
+                    .frostedCardSurface()
                     .opacity(shown ? 1 : 0)
                     .offset(y: shown ? 0 : 8)
                     .animation(StrandMotion.gentle.delay(Double(index) * 0.08), value: shown)
@@ -381,7 +374,6 @@ private struct ExpectationsStep: View {
                 // The iPhone-only reality: this is a sideloaded build, so set the re-sign + unlock
                 // expectation up front rather than letting it surprise people later (#222 / cert expiry).
                 expectationRow(
-                    icon: "iphone.gen3",
                     title: String(localized: "Installed outside the App Store"),
                     body: String(localized: "On iPhone this is a sideloaded build. Re-sign it about every 7 days on a free Apple ID (longer on a paid account). After your phone reboots, unlock it once so NOOP can read and sync its data.")
                 )
@@ -396,13 +388,8 @@ private struct ExpectationsStep: View {
 
     /// One expectation callout, matching the data-driven rows above so the iOS-only addition is visually
     /// identical to the rest of the list.
-    private func expectationRow(icon: String, title: String, body: String) -> some View {
+    private func expectationRow(title: String, body: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon)
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(StrandPalette.accent)
-                .frame(width: 26)
-                .padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(StrandFont.headline)
                     .foregroundStyle(StrandPalette.textPrimary)
@@ -412,40 +399,22 @@ private struct ExpectationsStep: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: 520, alignment: .leading)
-        .background(StrandPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(StrandPalette.hairline))
+        .frostedCardSurface()
     }
 }
 
 // MARK: - Step 3 · Bluetooth priming
 
 private struct BluetoothStep: View {
-    @State private var pulse = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         StepShell(title: String(localized: "A quick word before we connect"),
                   subtitle: String(localized: "\(Platform.deviceNoun) will ask for Bluetooth in a moment.")) {
             VStack(spacing: 24) {
-                ZStack {
-                    Circle()
-                        .stroke(StrandPalette.accent.opacity(0.25), lineWidth: 2)
-                        .frame(width: 120, height: 120)
-                        .scaleEffect(pulse ? 1.25 : 0.9)
-                        .opacity(pulse ? 0 : 0.8)
-                    Circle()
-                        .fill(StrandPalette.accentMuted.opacity(0.5))
-                        .frame(width: 86, height: 86)
-                    Image(systemName: "wave.3.right")
-                        .font(.system(size: 34, weight: .semibold))
-                        .foregroundStyle(StrandPalette.accent)
-                }
-                .frame(height: 130)
+                StepDial(systemImage: "wave.3.right")
 
                 InfoCard(
-                    icon: "lock.fill",
-                    tint: StrandPalette.statusPositive,
                     title: String(localized: "Nothing leaves your \(Platform.deviceNoun)"),
                     message: String(localized: "NOOP talks to your strap directly over Bluetooth Low Energy. There's no server in the middle. The connection is local, and so is every reading it pulls in.")
                 )
@@ -454,30 +423,28 @@ private struct BluetoothStep: View {
                     .font(StrandFont.subhead)
                     .foregroundStyle(StrandPalette.textTertiary)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 460)
             }
         }
-        .onAppear { if !reduceMotion { withAnimation(StrandMotion.breathe) { pulse = true } } }
     }
 }
 
 // MARK: - Step 4 · Wear & wake
 
 private struct WearStep: View {
+    @EnvironmentObject private var model: AppModel
     var body: some View {
         StepShell(title: String(localized: "Put your strap on"),
                   subtitle: String(localized: "And make sure it's charged.")) {
             VStack(spacing: 22) {
                 ZStack {
-                    Circle()
-                        .fill(StrandPalette.accent.opacity(0.16))
-                        .frame(width: 130, height: 130)
-                        .blur(radius: 24)
-                    Image(systemName: "applewatch.side.right")
-                        .font(.system(size: 58, weight: .regular))
+                    SkinDial(fraction: 1)
+                    StrapGlyph()
                         .foregroundStyle(StrandPalette.textPrimary)
+                        .frame(height: 56)
                 }
-                .frame(height: 140)
+                .frame(width: 132, height: 132)
 
                 VStack(spacing: 12) {
                     Checkline(text: String(localized: "Wear it snug on your wrist or bicep, sensor against skin."))
@@ -487,6 +454,29 @@ private struct WearStep: View {
                 .frame(maxWidth: 440)
             }
         }
+        // The step before explained why, so this is the moment for the system's Bluetooth prompt.
+        .onAppear { model.ble.startBluetooth() }
+    }
+}
+
+/// A screenless strap: a wide band, its sensor pod and the clasp.
+private struct StrapGlyph: View {
+    var body: some View {
+        Canvas { context, size in
+            let h = size.height, w = size.width
+            let band = CGRect(x: w / 2 - h * 0.23, y: 0, width: h * 0.46, height: h)
+            let pod = CGRect(x: w / 2 - h * 0.26, y: h * 0.33, width: h * 0.52, height: h * 0.34)
+            let clasp = CGRect(x: w / 2 - h * 0.15, y: h * 0.57, width: h * 0.3, height: h * 0.03)
+            var strap = context
+            strap.clip(to: Path(pod), options: .inverse)
+            strap.opacity = 0.45
+            strap.fill(Path(roundedRect: band, cornerRadius: h * 0.09), with: .foreground)
+            var podShape = Path(roundedRect: pod, cornerRadius: h * 0.07)
+            podShape.addRoundedRect(in: clasp, cornerSize: CGSize(width: h * 0.015, height: h * 0.015))
+            context.fill(podShape, with: .foreground, style: FillStyle(eoFill: true))
+        }
+        .aspectRatio(0.6, contentMode: .fit)
+        .accessibilityHidden(true)
     }
 }
 
@@ -509,7 +499,12 @@ private struct ScanStep: View {
                   subtitle: live.bonded ? String(localized: "Bonded. You're set.") : String(localized: "Pick your strap below, then tap Scan. NOOP will find it.")) {
             VStack(spacing: 24) {
                 RadarSweep(active: scanning && !live.bonded, bonded: live.bonded)
-                    .frame(width: 220, height: 220)
+                    .frame(width: 160, height: 160)
+                    .overlay {
+                        StrapGlyph()
+                            .foregroundStyle(StrandPalette.textPrimary)
+                            .frame(height: 68)
+                    }
 
                 statusLine
 
@@ -650,14 +645,8 @@ private struct BondedStep: View {
             VStack(spacing: 26) {
                 Spacer()
                 ZStack {
-                    Circle()
-                        .fill(StrandPalette.statusPositive)
-                        .frame(width: 160, height: 160)
-                        .blur(radius: 70)
-                        .opacity(bloom ? 0.5 : 0.0)
-                        .blendMode(.plusLighter)
-                    // A ring materialises — a taste of the signature component.
-                    RecoveryRing(score: 100, supporting: nil, diameter: 200, lineWidth: 14, showsLabel: false)
+                    SkinDial(fraction: bloom ? 1 : 0)
+                        .frame(width: 200, height: 200)
                         .scaleEffect(bloom ? 1 : 0.7)
                         .opacity(bloom ? 1 : 0)
                     Image(systemName: "checkmark")
@@ -696,8 +685,8 @@ private struct BondedStep: View {
 private struct ProfileStep: View {
     @EnvironmentObject private var profile: ProfileStore
 
-    // Imperial/Metric display preference (D#103). The stored profile is always SI; the steppers keep
-    // operating in SI (0.5 kg / 1 cm) and only the DISPLAYED value re-labels to lb / ft-in.
+    // Imperial/Metric display preference (D#103). The stored profile is always SI; the sliders keep
+    // writing SI and only the DISPLAYED value re-labels to lb / ft-in.
     @AppStorage(UnitPrefs.systemKey) private var unitSystemRaw = UnitSystem.metric.rawValue
     private var unitSystem: UnitSystem { UnitSystem(rawValue: unitSystemRaw) ?? .metric }
 
@@ -712,9 +701,9 @@ private struct ProfileStep: View {
             VStack(spacing: 16) {
                 StrandCard {
                     VStack(spacing: 18) {
-                        Stepper(value: $profile.age, in: 13...100) {
-                            FieldRow(label: String(localized: "Age"), value: String(localized: "\(profile.age) yrs"))
-                        }
+                        ProfileSlider(label: String(localized: "Age"), text: String(localized: "\(profile.age) yrs"),
+                                      value: Binding(get: { Double(profile.age) }, set: { profile.age = Int($0) }),
+                                      range: 13...100, step: 1)
 
                         Divider().overlay(StrandPalette.hairline)
 
@@ -728,6 +717,7 @@ private struct ProfileStep: View {
                             .pickerStyle(.segmented)
                             .labelsHidden()
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
                         Divider().overlay(StrandPalette.hairline)
 
@@ -745,23 +735,24 @@ private struct ProfileStep: View {
                             .pickerStyle(.segmented)
                             .labelsHidden()
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
                         Divider().overlay(StrandPalette.hairline)
 
-                        // Steppers, not sliders — matches the Age row above and the macOS Settings
-                        // profile editor (same ranges/steps), so every numeric profile field is
-                        // consistent across onboarding and Settings on both platforms.
-                        Stepper(value: $profile.weightKg, in: 30...250, step: 0.5) {
-                            FieldRow(label: String(localized: "Weight"),
-                                     value: UnitFormatter.massFromKilograms(profile.weightKg, system: unitSystem))
-                        }
+                        // Whole pounds and inches in imperial, so the value shown never lands between marks.
+                        ProfileSlider(label: String(localized: "Weight"),
+                                      text: unitSystem == .imperial
+                                          ? "\(Int(UnitFormatter.kgToPounds(profile.weightKg).rounded())) lb"
+                                          : UnitFormatter.massFromKilograms(profile.weightKg, system: unitSystem),
+                                      value: $profile.weightKg, range: 30...250,
+                                      step: unitSystem == .imperial ? 0.45359237 : 0.5)
 
                         Divider().overlay(StrandPalette.hairline)
 
-                        Stepper(value: $profile.heightCm, in: 120...230, step: 1) {
-                            FieldRow(label: String(localized: "Height"),
-                                     value: UnitFormatter.heightFromCentimeters(profile.heightCm, system: unitSystem))
-                        }
+                        ProfileSlider(label: String(localized: "Height"),
+                                      text: UnitFormatter.heightFromCentimeters(profile.heightCm, system: unitSystem),
+                                      value: $profile.heightCm, range: 120...230,
+                                      step: unitSystem == .imperial ? 2.54 : 1)
                     }
                 }
 
@@ -788,18 +779,9 @@ private struct ImportStep: View {
         StepShell(title: String(localized: "Bring your history"),
                   subtitle: String(localized: "Optional: import now, or continue and return to Data Sources later.")) {
             VStack(spacing: 18) {
-                ZStack {
-                    Circle()
-                        .fill(StrandPalette.accentMuted.opacity(0.45))
-                        .frame(width: 96, height: 96)
-                    Image(systemName: "square.and.arrow.down")
-                        .font(.system(size: 40, weight: .regular))
-                        .foregroundStyle(StrandPalette.accent)
-                }
+                StepDial(systemImage: "square.and.arrow.down")
 
                 InfoCard(
-                    icon: "clock.arrow.circlepath",
-                    tint: StrandPalette.accent,
                     title: String(localized: "History fills the dashboard immediately"),
                     message: String(localized: "A WHOOP export backfills recovery, strain, sleep and workouts. Apple Health can add HR, HRV, sleep, SpO₂, steps, workouts and weight.")
                 )
@@ -910,26 +892,11 @@ private struct ImportStep: View {
 // MARK: - Step 9 · Notifications (wrist alerts priming)
 
 private struct NotificationsStep: View {
-    @State private var pulse = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         StepShell(title: String(localized: "Stay in the loop"),
                   subtitle: String(localized: "NOOP can tap your wrist when your \(Platform.deviceNoun) needs you. No glance at the screen required.")) {
             VStack(spacing: 24) {
-                ZStack {
-                    Circle()
-                        .stroke(StrandPalette.accent.opacity(0.25), lineWidth: 2)
-                        .frame(width: 120, height: 120)
-                        .scaleEffect(pulse ? 1.2 : 0.9)
-                        .opacity(pulse ? 0 : 0.8)
-                    Circle()
-                        .fill(StrandPalette.accentMuted.opacity(0.5))
-                        .frame(width: 86, height: 86)
-                    Image(systemName: "bell.badge")
-                        .font(.system(size: 32, weight: .semibold))
-                        .foregroundStyle(StrandPalette.accent)
-                }
-                .frame(height: 130)
+                StepDial(systemImage: "bell")
 
                 #if os(iOS)
                 // iOS gives an app no way to observe *other* apps' notifications, and the per-app picker
@@ -937,8 +904,6 @@ private struct NotificationsStep: View {
                 // keep only what iOS genuinely does: NOOP's own strain nudges + smart alarm buzz the strap
                 // directly over BLE.
                 InfoCard(
-                    icon: "applewatch.radiowaves.left.and.right",
-                    tint: StrandPalette.statusPositive,
                     title: String(localized: "A buzz, not a banner"),
                     message: String(localized: "NOOP taps your strap so an alert lands on your wrist instead of your screen. No need to reach for it. Everything stays on \(Platform.deviceNounPhrase).")
                 )
@@ -946,12 +911,11 @@ private struct NotificationsStep: View {
                 VStack(spacing: 12) {
                     Checkline(text: String(localized: "Strain nudges and your smart alarm tap your wrist the moment they fire."))
                     Checkline(text: String(localized: "It all stays on your strap and \(Platform.deviceNounPhrase): no account, no cloud."))
+                    Checkline(text: String(localized: "When the system prompt appears, choose Allow so alarm and battery alerts reach you too."))
                 }
                 .frame(maxWidth: 460)
                 #else
                 InfoCard(
-                    icon: "applewatch.radiowaves.left.and.right",
-                    tint: StrandPalette.statusPositive,
                     title: String(localized: "A buzz, not a banner"),
                     message: String(localized: "When the \(Platform.deviceNoun) apps you choose send a notification, NOOP taps your strap: Slack, Calendar, Messages, whatever matters. Everything stays on \(Platform.deviceNounPhrase).")
                 )
@@ -964,7 +928,6 @@ private struct NotificationsStep: View {
                 #endif
             }
         }
-        .onAppear { if !reduceMotion { withAnimation(StrandMotion.breathe) { pulse = true } } }
     }
 }
 
@@ -976,23 +939,9 @@ private struct DoneStep: View {
         StepShell {
             VStack(spacing: 22) {
                 Spacer()
-                ZStack {
-                    Circle()
-                        .fill(StrandPalette.recovery100)
-                        .frame(width: 120, height: 120)
-                        .blur(radius: 64)
-                        .opacity(appear ? 0.5 : 0)
-                        .blendMode(.plusLighter)
-                    Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
-                        .font(.system(size: 52, weight: .light))
-                        .foregroundStyle(
-                            LinearGradient(gradient: StrandPalette.recoveryGradient,
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                        )
-                        .scaleEffect(appear ? 1 : 0.8)
-                        .opacity(appear ? 1 : 0)
-                }
-                .frame(height: 130)
+                BrandMark(size: 120)
+                    .scaleEffect(appear ? 1 : 0.92)
+                    .opacity(appear ? 1 : 0)
 
                 VStack(spacing: 10) {
                     Text("Your thread starts here.")
@@ -1014,42 +963,13 @@ private struct DoneStep: View {
 
 // MARK: - Step shell (shared layout for each page)
 
-/// Lets a brand-new user pick the app's look up front (and learn it's changeable) — the same
-/// System / Light / Dark setting that lives in Settings → Appearance. Selecting re-themes the whole
-/// app live (the shared `@AppStorage(AppearanceMode.storageKey)` drives `preferredColorScheme`), so
-/// the wizard itself IS the preview.
-private struct AppearanceStep: View {
-    @AppStorage(AppearanceMode.storageKey) private var appearanceRaw = AppearanceMode.system.rawValue
-    private var binding: Binding<AppearanceMode> {
-        Binding(get: { AppearanceMode(rawValue: appearanceRaw) ?? .system },
-                set: { appearanceRaw = $0.rawValue })
-    }
-    var body: some View {
-        StepShell(title: String(localized: "Make it yours"),
-                  subtitle: String(localized: "Choose how NOOP looks. The whole app updates as you tap. You can change this any time in Settings → Appearance.")) {
-            VStack(spacing: 28) {
-                Image(systemName: "circle.lefthalf.filled")
-                    .font(.system(size: 56, weight: .light))
-                    .foregroundStyle(StrandPalette.accent)
-                    .frame(height: 96)
-                SegmentedPillControl(AppearanceMode.allCases, selection: binding) { $0.label }
-                    .frame(maxWidth: 320)
-                Text("System follows your \(Platform.deviceNoun)'s light or dark setting.")
-                    .font(StrandFont.footnote)
-                    .foregroundStyle(StrandPalette.textTertiary)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: 460)
-        }
-    }
-}
-
 private struct StepShell<Content: View>: View {
     var title: String? = nil
     var subtitle: String? = nil
     @ViewBuilder var content: () -> Content
 
     var body: some View {
+        GeometryReader { page in
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 20) {
                 if title != nil || subtitle != nil {
@@ -1071,103 +991,45 @@ private struct StepShell<Content: View>: View {
                 }
                 content()
             }
-            .frame(maxWidth: .infinity)
             .padding(.vertical, 24)
+            .frame(maxWidth: .infinity, minHeight: page.size.height)
+        }
         }
     }
 }
 
-// MARK: - Radar sweep
+// MARK: - Dials
 
+/// The dial, full once bonded; while it searches, a run of lit marks travels round it.
 private struct RadarSweep: View {
     var active: Bool
     var bonded: Bool
-    @State private var angle: Double = 0
-    @State private var ping = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        GeometryReader { geo in
-            let size = min(geo.size.width, geo.size.height)
-            ZStack {
-                // Concentric rings.
-                ForEach(1...3, id: \.self) { i in
-                    Circle()
-                        .stroke(StrandPalette.hairline.opacity(0.7), lineWidth: 1)
-                        .frame(width: size * Double(i) / 3, height: size * Double(i) / 3)
-                }
-                // Cross hairs.
-                Path { p in
-                    p.move(to: CGPoint(x: size / 2, y: 0)); p.addLine(to: CGPoint(x: size / 2, y: size))
-                    p.move(to: CGPoint(x: 0, y: size / 2)); p.addLine(to: CGPoint(x: size, y: size / 2))
-                }
-                .stroke(StrandPalette.hairline.opacity(0.5), lineWidth: 1)
-
-                // The sweeping wedge.
-                if active {
-                    sweepWedge(size: size)
-                        .rotationEffect(.degrees(angle))
-                }
-
-                // Center node — accent while searching, mint when bonded.
-                Circle()
-                    .fill(bonded ? StrandPalette.recovery100 : StrandPalette.accent)
-                    .frame(width: 14, height: 14)
-                    .shadow(color: (bonded ? StrandPalette.recovery100 : StrandPalette.accent).opacity(0.8),
-                            radius: ping ? 10 : 4)
-
-                // A discovered "blip" once bonded.
-                if bonded {
-                    Circle()
-                        .fill(StrandPalette.statusPositive)
-                        .frame(width: 12, height: 12)
-                        .shadow(color: StrandPalette.statusPositive.opacity(0.9), radius: 8)
-                        .position(x: size * 0.70, y: size * 0.36)
-                        .transition(.scale.combined(with: .opacity))
-                }
+        if active && !reduceMotion {
+            TimelineView(.animation) { clock in
+                SkinDial(fraction: 0.2)
+                    .rotationEffect(.degrees(clock.date.timeIntervalSinceReferenceDate.remainder(dividingBy: 2.4) / 2.4 * 360))
             }
-            .frame(width: size, height: size)
+        } else {
+            SkinDial(fraction: bonded ? 1 : active ? 0.2 : 0)
         }
-        .onAppear {
-            if active { startSweep() }
-            ping = true
-        }
-        .onChangeCompat(of: active) { isActive in
-            if isActive { startSweep() }
-        }
-        .animation(StrandMotion.breathe(reduced: reduceMotion), value: ping)
     }
+}
 
-    private func sweepWedge(size: CGFloat) -> some View {
-        let radius = size / 2
-        return AngularGradient(
-            gradient: Gradient(colors: [StrandPalette.accent.opacity(0.0),
-                                        StrandPalette.accent.opacity(0.45)]),
-            center: .center,
-            startAngle: .degrees(-50),
-            endAngle: .degrees(0)
-        )
-        .mask(
-            Path { p in
-                let c = CGPoint(x: radius, y: radius)
-                p.move(to: c)
-                p.addArc(center: c, radius: radius,
-                         startAngle: .degrees(-50), endAngle: .degrees(0), clockwise: false)
-                p.closeSubpath()
-            }
-        )
-        .frame(width: size, height: size)
-        .blendMode(.plusLighter)
-    }
-
-    private func startSweep() {
-        // Reduce Motion: keep the wedge still (the static rings/crosshairs/blip
-        // still convey "searching" / "found") instead of spinning forever.
-        guard !reduceMotion else { return }
-        angle = 0
-        withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) {
-            angle = 360
+/// The picture at the top of a step: one glyph inside the dial.
+private struct StepDial: View {
+    let systemImage: String
+    var body: some View {
+        ZStack {
+            SkinDial(fraction: 1)
+            Image(systemName: systemImage)
+                .font(.system(size: 34, weight: .medium))
+                .foregroundStyle(StrandPalette.textPrimary)
         }
+        .frame(width: 132, height: 132)
+        .accessibilityHidden(true)
     }
 }
 
@@ -1181,10 +1043,8 @@ private struct ThreadProgress: View {
                 Capsule()
                     .fill(StrandPalette.hairline)
                 Capsule()
-                    .fill(LinearGradient(gradient: StrandPalette.recoveryGradient,
-                                         startPoint: .leading, endPoint: .trailing))
+                    .fill(StrandPalette.accent)
                     .frame(width: max(6, geo.size.width * progress))
-                    .shadow(color: StrandPalette.recovery078.opacity(0.6), radius: 6)
                     .animation(StrandMotion.gentle, value: progress)
             }
         }
@@ -1194,21 +1054,11 @@ private struct ThreadProgress: View {
 // MARK: - Reusable pieces
 
 private struct InfoCard: View {
-    let icon: String
-    let tint: Color
     let title: String
     let message: String
     var body: some View {
         StrandCard {
             HStack(alignment: .top, spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(tint.opacity(0.14))
-                        .frame(width: 40, height: 40)
-                    Image(systemName: icon)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(tint)
-                }
                 VStack(alignment: .leading, spacing: 5) {
                     Text(title)
                         .font(StrandFont.headline)
@@ -1240,6 +1090,51 @@ private struct Checkline: View {
             Spacer(minLength: 0)
         }
     }
+}
+
+/// A labelled slider in the dial's style. Drag to fine-tune, so a long range still lands exactly.
+private struct ProfileSlider: View {
+    let label: String
+    let text: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+
+    var body: some View {
+        VStack(spacing: 8) {
+            FieldRow(label: label, value: text)
+            HStack(spacing: 8) {
+                nudge("minus", by: -step)
+                SkinSlider(value: Binding(get: { value }, set: set), in: range, step: step, tint: StrandPalette.accent)
+                    .accessibilityLabel(label)
+                    .accessibilityValue(text)
+                nudge("plus", by: step)
+            }
+        }
+    }
+
+    /// One step either way: a long range (hundreds of pounds) is hard to land exactly by finger.
+    private func nudge(_ icon: String, by amount: Double) -> some View {
+        Button { set(value + amount) } label: {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(StrandPalette.textSecondary)
+                .frame(width: 32, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHidden(true)
+    }
+
+    private func set(_ new: Double) {
+        let snapped = snapToStep(new, step: step, range: range)
+        if snapped != value { value = snapped }
+    }
+}
+
+/// The nearest whole number of steps, kept inside the range.
+func snapToStep(_ value: Double, step: Double, range: ClosedRange<Double>) -> Double {
+    min(max((value / step).rounded() * step, range.lowerBound), range.upperBound)
 }
 
 private struct FieldRow: View {
@@ -1324,14 +1219,13 @@ private struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .frame(maxWidth: .infinity)
-            .foregroundStyle(Color.white)
+            .foregroundStyle(StrandPalette.goldDeepText)
             .padding(.vertical, 14)
             .padding(.horizontal, 20)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                Capsule()
                     .fill(configuration.isPressed ? StrandPalette.accentHover : StrandPalette.accent)
             )
-            .shadow(color: StrandPalette.accent.opacity(0.4), radius: 12, y: 4)
             .scaleEffect(configuration.isPressed ? 0.985 : 1)
             .animation(StrandMotion.interactive, value: configuration.isPressed)
     }
@@ -1345,11 +1239,11 @@ private struct SecondaryButtonStyle: ButtonStyle {
             .padding(.vertical, 11)
             .padding(.horizontal, 18)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(StrandPalette.surfaceOverlay)
+                Capsule()
+                    .fill(SkinGlass.fill)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                Capsule()
                     .stroke(configuration.isPressed ? StrandPalette.hairlineStrong : StrandPalette.hairline, lineWidth: 1)
             )
             .scaleEffect(configuration.isPressed ? 0.985 : 1)

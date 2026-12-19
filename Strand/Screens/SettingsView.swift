@@ -67,16 +67,8 @@ struct SettingsView: View {
     @AppStorage(UnitPrefs.effortScaleKey) private var effortScaleRaw = EffortScale.hundred.rawValue
     // Live-HR Live Activity (Lock Screen + Dynamic Island), iOS only (#336). Default on.
     @AppStorage(UnitPrefs.liveActivityKey) private var liveActivityEnabled = true
-    // Alternate app icon (iOS only) — false = Titanium (primary AppIcon), true = Blue Titanium
-    // ("AppIcon-Navy"). Display-only preference; the live switch goes through setAlternateIconName.
-    @AppStorage("appIcon.alt") private var useNavyIcon = false
-    // Light/Dark/System theme. Read by both app roots' .preferredColorScheme; default follows the OS.
-    @AppStorage(AppearanceMode.storageKey) private var appearanceRaw = AppearanceMode.system.rawValue
     // Chart colour style: Titanium (brand) or Classic (throwback red→green). Re-colours gauges + charts.
     @AppStorage(ChartStyle.storageKey) private var chartStyleRaw = ChartStyle.titanium.rawValue
-    // Day-cycle scene backdrop behind Today (#698). Default ON. Off swaps the scene for a plain dark
-    // canvas. TodayView reads the same key to gate its SceneScreenBackground.
-    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = true
     // Hydration tracker (opt-in, MVP). Default OFF — when off the hydration dashboard card + detail are
     // hidden. Mirrors the Android pref so the toggle reads the same on both platforms.
     @AppStorage(HydrationStore.enabledKey) private var hydrationEnabled = false
@@ -167,11 +159,7 @@ struct SettingsView: View {
 
     var body: some View {
         ScreenScaffold(title: "Settings",
-                       subtitle: "Your numbers, your strap, and how NOOP works. All on \(Platform.deviceNounPhrase).",
-                       // The day-of-sky liquid backdrop, matching Today / Health / Sleep / Trends / Devices:
-                       // a fixed, full-bleed time-of-day sky behind the scroll content (it does not scroll).
-                       // Settings' own frosted cards sit on the dark canvas below the sky band, unchanged.
-                       topBackground: liquidScaffoldSky()) {
+                       subtitle: "Your numbers, your strap, and how NOOP works. All on \(Platform.deviceNounPhrase).") {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
                 // Everyday sections stay expanded (S3): the ones a first-run user actually needs.
                 profilePhotoCard.staggeredAppear(index: 0)
@@ -289,17 +277,9 @@ struct SettingsView: View {
             blurb: "These power your heart-rate zones, calorie estimates and recovery baselines. Keep them accurate."
         ) {
             VStack(spacing: 0) {
-                FormRow(label: "Age") {
-                    HStack(spacing: 12) {
-                        Text("\(profile.age)")
-                            .font(StrandFont.bodyNumber)
-                            .foregroundStyle(StrandPalette.textPrimary)
-                            .frame(minWidth: 28, alignment: .trailing)
-                        Stepper("Age", value: $profile.age, in: 13...100)
-                            .labelsHidden()
-                            .accessibilityLabel("Age, \(profile.age) years")
-                    }
-                }
+                sliderRow("Age", text: "\(profile.age)",
+                          value: Binding(get: { Double(profile.age) }, set: { profile.age = Int($0) }),
+                          range: 13...100, step: 1)
                 rowDivider
                 FormRow(label: "Sex") {
                     Picker("Sex", selection: $profile.sex) {
@@ -313,82 +293,68 @@ struct SettingsView: View {
                     .accessibilityLabel("Sex")
                 }
                 rowDivider
-                FormRow(label: "Weight") {
-                    // Imperial mode steps in pounds and stores the kg equivalent; metric steps in kg.
-                    if unitSystem == .imperial {
-                        poundsField(weightKg: $profile.weightKg)
-                    } else {
-                        measureField(value: $profile.weightKg, unit: "kg",
-                                     range: 30...250, step: 0.5, format: "%.1f",
-                                     accessibility: String(localized: "Weight in kilograms"))
-                    }
+                // Imperial mode slides in pounds / inches and stores the SI equivalent.
+                if unitSystem == .imperial {
+                    let lb = converted($profile.weightKg, by: UnitFormatter.poundsPerKilogram)
+                    sliderRow("Weight", text: "\(Int(lb.wrappedValue)) lb", value: lb, range: 66...551, step: 1)
+                } else {
+                    sliderRow("Weight", text: String(format: "%.1f kg", profile.weightKg),
+                              value: $profile.weightKg, range: 30...250, step: 0.5)
                 }
                 rowDivider
-                FormRow(label: "Height") {
-                    // Imperial mode steps in whole inches and stores the cm equivalent; metric steps in cm.
-                    if unitSystem == .imperial {
-                        feetInchesField(heightCm: $profile.heightCm)
-                    } else {
-                        measureField(value: $profile.heightCm, unit: "cm",
-                                     range: 120...230, step: 1, format: "%.0f",
-                                     accessibility: String(localized: "Height in centimetres"))
-                    }
+                if unitSystem == .imperial {
+                    let parts = UnitFormatter.cmToFeetInches(profile.heightCm)
+                    sliderRow("Height", text: "\(parts.feet)′ \(parts.inches)″",
+                              value: converted($profile.heightCm, by: 1 / UnitFormatter.centimetersPerInch),
+                              range: 47...91, step: 1)
+                } else {
+                    sliderRow("Height", text: String(format: "%.0f cm", profile.heightCm),
+                              value: $profile.heightCm, range: 120...230, step: 1)
                 }
                 rowDivider
                 // Waist (optional). Unlike the rows above it, an empty waist is valid (0 = unset) —
                 // it's the ONE measurement that ADDS the VO₂max estimate alongside Fitness Age. It does
                 // NOT sharpen the Fitness Age itself (the body term cancels in the Nes model), so it sits
                 // apart with an honest "adds your VO₂max estimate" note rather than implying it tunes the age.
-                FormRow(label: "Waist (optional)") {
-                    // Imperial mode steps in whole inches and stores the cm equivalent; metric steps in cm.
-                    if unitSystem == .imperial {
-                        waistInchesField(waistCm: $profile.waistCm)
-                    } else {
-                        waistCentimetresField(waistCm: $profile.waistCm)
-                    }
+                // The slider's far left is "Not set".
+                if unitSystem == .imperial {
+                    let inches = converted(optional($profile.waistCm, floor: 23 * UnitFormatter.centimetersPerInch),
+                                           by: 1 / UnitFormatter.centimetersPerInch)
+                    sliderRow("Waist (optional)",
+                              text: profile.waistCm > 0 ? "\(Int(inches.wrappedValue)) in" : String(localized: "Not set"),
+                              muted: profile.waistCm <= 0, value: inches, range: 23...63, step: 1)
+                } else {
+                    sliderRow("Waist (optional)",
+                              text: profile.waistCm > 0 ? String(format: "%.0f cm", profile.waistCm) : String(localized: "Not set"),
+                              muted: profile.waistCm <= 0,
+                              value: optional($profile.waistCm, floor: 59), range: 59...160, step: 1)
                 }
                 Text("Optional: adds your VO₂max estimate. The Fitness Age itself doesn't need it. Measure around your middle, at the navel.")
                     .font(StrandFont.footnote)
                     .foregroundStyle(StrandPalette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
                 rowDivider
-                FormRow(label: "Max heart rate") {
-                    VStack(alignment: .trailing, spacing: 6) {
-                        HStack(spacing: 8) {
-                            hrMaxField
-                            Text("bpm")
-                                .font(StrandFont.caption)
-                                .foregroundStyle(StrandPalette.textTertiary)
-                        }
-                        Text(profile.hrMaxOverride > 0
-                             ? "Manual override"
-                             : "Auto · \(profile.hrMax) bpm (Tanaka)")
-                            .font(StrandFont.footnote)
-                            .foregroundStyle(profile.hrMaxOverride > 0
-                                             ? StrandPalette.accent
-                                             : StrandPalette.textTertiary)
-                    }
-                }
+                // Max heart rate: the slider's far left is Auto (0 stored).
+                sliderRow("Max heart rate",
+                          text: profile.hrMaxOverride > 0 ? "\(profile.hrMaxOverride) bpm" : String(localized: "Auto"),
+                          muted: profile.hrMaxOverride == 0,
+                          value: Binding(get: { Double(max(profile.hrMaxOverride, 99)) },
+                                         set: { profile.hrMaxOverride = $0 <= 99 ? 0 : Int($0) }),
+                          range: 99...230, step: 1)
+                Text(profile.hrMaxOverride > 0
+                     ? "Manual override"
+                     : "Auto · \(profile.hrMax) bpm (Tanaka)")
+                    .font(StrandFont.footnote)
+                    .foregroundStyle(profile.hrMaxOverride > 0
+                                     ? StrandPalette.accent
+                                     : StrandPalette.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 rowDivider
                 // Step calibration (#139/#132): daily steps = @57 counter ticks ÷ this divisor.
                 // 1.0 = raw pass-through until the true 5/MG tick rate is known. The divisor goes
-                // up to 30 because a 5/MG motion counter can overcount by ~24×; the stepper uses a
-                // variable increment (fine near 1.0, coarse up top) so high values stay reachable.
-                FormRow(label: "Step calibration") {
-                    HStack(spacing: 10) {
-                        Text(String(format: "%.1f", profile.stepTicksPerStep))
-                            .font(StrandFont.bodyNumber)
-                            .foregroundStyle(StrandPalette.textPrimary)
-                            .frame(minWidth: 44, alignment: .trailing)
-                        Stepper("Step calibration") {
-                            profile.stepTicksPerStep = ProfileStore.steppedStepScale(profile.stepTicksPerStep, up: true)
-                        } onDecrement: {
-                            profile.stepTicksPerStep = ProfileStore.steppedStepScale(profile.stepTicksPerStep, up: false)
-                        }
-                            .labelsHidden()
-                            .accessibilityLabel("Step calibration, \(String(format: "%.1f", profile.stepTicksPerStep)) counter ticks per step")
-                    }
-                }
+                // up to 30 because a 5/MG motion counter can overcount by ~24×.
+                sliderRow("Step calibration", text: String(format: "%.1f", profile.stepTicksPerStep),
+                          value: $profile.stepTicksPerStep, range: ProfileStore.stepScaleRange, step: 0.1)
                 Text("Counter ticks per step. Leave at 1.0 unless your steps run high. On a WHOOP 5/MG they can run very high (10× or more), so this goes up to 30. Walk a known 1,000 steps and divide NOOP's count by the real count to get your value.")
                     .font(StrandFont.footnote)
                     .foregroundStyle(StrandPalette.textTertiary)
@@ -434,142 +400,30 @@ struct SettingsView: View {
         return String(localized: "Not calibrated")
     }
 
-    /// Numeric weight/height field: tabular value + small +/- stepper.
-    private func measureField(value: Binding<Double>, unit: String,
-                              range: ClosedRange<Double>, step: Double,
-                              format: String, accessibility: String) -> some View {
-        HStack(spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(String(format: format, value.wrappedValue))
+    /// Label and value on one line, the dial-style slider beneath. Every number in Settings is set this way.
+    private func sliderRow(_ label: LocalizedStringKey, text: String, muted: Bool = false,
+                           value: Binding<Double>, range: ClosedRange<Double>, step: Double) -> some View {
+        VStack(spacing: 4) {
+            FormRow(label: label) {
+                Text(text)
                     .font(StrandFont.bodyNumber)
-                    .foregroundStyle(StrandPalette.textPrimary)
-                    .frame(minWidth: 48, alignment: .trailing)
-                Text(unit)
-                    .font(StrandFont.caption)
-                    .foregroundStyle(StrandPalette.textTertiary)
+                    .foregroundStyle(muted ? StrandPalette.textTertiary : StrandPalette.textPrimary)
             }
-            Stepper(accessibility, value: value, in: range, step: step)
-                .labelsHidden()
-                .accessibilityLabel(accessibility)
+            SkinSlider(value: value, in: range, step: step, tint: StrandPalette.accent)
+                .accessibilityLabel(label)
+                .accessibilityValue(text)
         }
     }
 
-    /// Imperial weight entry: shows pounds, steps in 1-lb increments, and writes the kg equivalent back
-    /// to the SI-stored profile. Range mirrors the metric 30…250 kg (≈66…551 lb).
-    private func poundsField(weightKg: Binding<Double>) -> some View {
-        let lb = Binding<Double>(
-            get: { UnitFormatter.kgToPounds(weightKg.wrappedValue) },
-            set: { weightKg.wrappedValue = $0 / UnitFormatter.poundsPerKilogram }
-        )
-        return HStack(spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(String(format: "%.0f", lb.wrappedValue))
-                    .font(StrandFont.bodyNumber)
-                    .foregroundStyle(StrandPalette.textPrimary)
-                    .frame(minWidth: 48, alignment: .trailing)
-                Text("lb")
-                    .font(StrandFont.caption)
-                    .foregroundStyle(StrandPalette.textTertiary)
-            }
-            Stepper("Weight in pounds", value: lb, in: 66...551, step: 1)
-                .labelsHidden()
-                .accessibilityLabel("Weight, \(Int(lb.wrappedValue.rounded())) pounds")
-        }
+    /// A stored-in-SI measurement shown and stepped in another unit (pounds, inches).
+    private func converted(_ si: Binding<Double>, by factor: Double) -> Binding<Double> {
+        Binding(get: { (si.wrappedValue * factor).rounded() }, set: { si.wrappedValue = $0 / factor })
     }
 
-    /// Imperial height entry: shows feet′ inches″, steps in whole inches, and writes the cm equivalent
-    /// back to the SI-stored profile. Range mirrors the metric 120…230 cm (≈47…91 in).
-    private func feetInchesField(heightCm: Binding<Double>) -> some View {
-        let inches = Binding<Double>(
-            get: { UnitFormatter.cmToInches(heightCm.wrappedValue).rounded() },
-            set: { heightCm.wrappedValue = $0 * UnitFormatter.centimetersPerInch }
-        )
-        let parts = UnitFormatter.cmToFeetInches(heightCm.wrappedValue)
-        return HStack(spacing: 10) {
-            Text("\(parts.feet)′ \(parts.inches)″")
-                .font(StrandFont.bodyNumber)
-                .foregroundStyle(StrandPalette.textPrimary)
-                .frame(minWidth: 56, alignment: .trailing)
-            Stepper("Height in inches", value: inches, in: 47...91, step: 1)
-                .labelsHidden()
-                .accessibilityLabel("Height, \(parts.feet) feet \(parts.inches) inches")
-        }
-    }
-
-    /// Metric waist entry: 0 = unset (shows a muted "Not set" rather than a misleading 0 cm). Steps in
-    /// 1-cm increments; the first increment from unset lands at a sensible 80 cm so the stepper doesn't
-    /// crawl up from the range floor. Mirrors `measureField` but tolerant of the optional empty state.
-    private func waistCentimetresField(waistCm: Binding<Double>) -> some View {
-        let set = waistCm.wrappedValue > 0
-        return HStack(spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(set ? String(format: "%.0f", waistCm.wrappedValue) : String(localized: "Not set"))
-                    .font(StrandFont.bodyNumber)
-                    .foregroundStyle(set ? StrandPalette.textPrimary : StrandPalette.textTertiary)
-                    .frame(minWidth: 48, alignment: .trailing)
-                if set {
-                    Text("cm")
-                        .font(StrandFont.caption)
-                        .foregroundStyle(StrandPalette.textTertiary)
-                }
-            }
-            Stepper("Waist in centimetres") {
-                waistCm.wrappedValue = min(160, (set ? waistCm.wrappedValue : 79) + 1)
-            } onDecrement: {
-                // Stepping below the 60-cm floor clears it back to unset (optional).
-                let next = waistCm.wrappedValue - 1
-                waistCm.wrappedValue = next < 60 ? 0 : next
-            }
-                .labelsHidden()
-                .accessibilityLabel(set ? "Waist, \(Int(waistCm.wrappedValue.rounded())) centimetres" : "Waist not set")
-        }
-    }
-
-    /// Imperial waist entry: 0 = unset (muted "Not set"); otherwise shows whole inches and stores the cm
-    /// equivalent — the same metric/imperial treatment as Height. First increment from unset lands near a
-    /// sensible 31″. Range mirrors the metric 60…160 cm (≈24…63 in).
-    private func waistInchesField(waistCm: Binding<Double>) -> some View {
-        let set = waistCm.wrappedValue > 0
-        let inches = set ? UnitFormatter.cmToInches(waistCm.wrappedValue).rounded() : 0
-        return HStack(spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(set ? "\(Int(inches))" : "Not set")
-                    .font(StrandFont.bodyNumber)
-                    .foregroundStyle(set ? StrandPalette.textPrimary : StrandPalette.textTertiary)
-                    .frame(minWidth: 48, alignment: .trailing)
-                if set {
-                    Text("in")
-                        .font(StrandFont.caption)
-                        .foregroundStyle(StrandPalette.textTertiary)
-                }
-            }
-            Stepper("Waist in inches") {
-                let nextIn = (set ? inches : 30) + 1
-                waistCm.wrappedValue = min(160, nextIn * UnitFormatter.centimetersPerInch)
-            } onDecrement: {
-                let nextIn = inches - 1
-                // Stepping below the ~24″ floor clears it back to unset (optional).
-                waistCm.wrappedValue = nextIn < 24 ? 0 : nextIn * UnitFormatter.centimetersPerInch
-            }
-                .labelsHidden()
-                .accessibilityLabel(set ? "Waist, \(Int(inches)) inches" : "Waist not set")
-        }
-    }
-
-    /// HR-max override: 0 = auto. Shown as a compact tabular value with a stepper.
-    private var hrMaxField: some View {
-        HStack(spacing: 10) {
-            Text(profile.hrMaxOverride > 0 ? "\(profile.hrMaxOverride)" : "Auto")
-                .font(StrandFont.bodyNumber)
-                .foregroundStyle(profile.hrMaxOverride > 0
-                                 ? StrandPalette.textPrimary
-                                 : StrandPalette.textTertiary)
-                .frame(minWidth: 44, alignment: .trailing)
-            Stepper("Max heart rate override",
-                    value: $profile.hrMaxOverride, in: 0...230, step: 1)
-                .labelsHidden()
-                .accessibilityLabel("Max heart rate override, \(profile.hrMaxOverride == 0 ? "automatic" : "\(profile.hrMaxOverride) bpm")")
-        }
+    /// An optional measurement: 0 means unset, and the slider's lowest stop (`floor`) is that unset state.
+    private func optional(_ value: Binding<Double>, floor: Double) -> Binding<Double> {
+        Binding(get: { value.wrappedValue > 0 ? value.wrappedValue : floor },
+                set: { value.wrappedValue = $0 < floor + 0.5 ? 0 : $0 })
     }
 
     // MARK: - Units
@@ -624,29 +478,15 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Appearance (Theme everywhere; alternate app icon iOS-only)
+    // MARK: - Appearance
 
-    /// Theme (System / Light / Dark) on every platform, plus the iOS app-icon choice. The Theme picker
-    /// writes `AppearanceMode.storageKey`, which both app roots read via `.preferredColorScheme`; because
-    /// every palette token is a dynamic `Color(light:dark:)`, the whole UI re-resolves on change.
     private var appearanceCard: some View {
         SettingsSection(
             icon: "circle.lefthalf.filled",
             title: "Appearance",
-            blurb: "Choose Light, Dark, or follow your system. Dark is the signature near-black; Light keeps the same clean look on a bright canvas."
+            blurb: "Classic colours the charts from red to green. Default keeps them white."
         ) {
             VStack(spacing: 0) {
-                FormRow(label: "Theme") {
-                    Picker("Theme", selection: $appearanceRaw) {
-                        ForEach(AppearanceMode.allCases) { mode in
-                            Text(mode.label).tag(mode.rawValue)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .fixedSize()
-                    .accessibilityLabel("Theme")
-                }
                 FormRow(label: "Chart colours") {
                     // Default = NOOP's clean metric ramps; Classic = the throwback red→amber→green
                     // readiness scale (cool→hot zones, green→red stress). Both schemes.
@@ -660,60 +500,9 @@ struct SettingsView: View {
                     .fixedSize()
                     .accessibilityLabel("Chart colours")
                 }
-                #if os(iOS)
-                FormRow(label: "App icon") {
-                    Picker("App icon", selection: $useNavyIcon) {
-                        Text("Default").tag(false)
-                        Text("Navy").tag(true)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .fixedSize()
-                    .accessibilityLabel("App icon")
-                    .onChangeCompat(of: useNavyIcon) { applyAppIcon($0) }
-                }
-                #endif
-
-                Divider().overlay(StrandPalette.hairline).padding(.vertical, 4)
-                // MARK: Day-cycle background — the time-of-day scene behind Today (#698). On by default.
-                // Off swaps it for the plain dark canvas for people who find the moving scene distracting.
-                Toggle(isOn: $showDayCycleBackground) {
-                    Text("Day-cycle background")
-                        .font(StrandFont.subhead)
-                        .foregroundStyle(StrandPalette.textPrimary)
-                }
-                .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
-                Text("Shows a soft sunrise, day, dusk and night scene behind the Today screen. Turn it off for a plain dark canvas. Your cards stay exactly as readable.")
-                    .font(StrandFont.caption)
-                    .foregroundStyle(StrandPalette.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
-
-    #if os(iOS)
-    /// Apply the alternate-icon choice. Runs on the main actor (UIKit requirement) and tolerates the
-    /// no-op cases (already-set, unsupported); on failure it surfaces the error and reverts the toggle
-    /// so the control never disagrees with what's actually on the Home Screen.
-    private func applyAppIcon(_ useNavy: Bool) {
-        Task { @MainActor in
-            let target = useNavy ? "AppIcon-Navy" : nil
-            // No-op if iOS already shows the requested icon (avoids a needless system prompt).
-            guard UIApplication.shared.supportsAlternateIcons,
-                  UIApplication.shared.alternateIconName != target else { return }
-            do {
-                try await UIApplication.shared.setAlternateIconName(target)
-            } catch {
-                useNavyIcon = !useNavy
-                backupAlertTitle = String(localized: "Couldn't change the app icon")
-                backupAlertMessage = error.localizedDescription
-                showBackupAlert = true
-            }
-        }
-    }
-    #endif
 
     // MARK: - Strap
 
@@ -777,7 +566,7 @@ struct SettingsView: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
                 .onChangeCompat(of: continuousHrvEnabled) { on in model.ble.setKeepRealtimeForData(on) }
                 Text("Keeps the detailed beat-to-beat heart-rate stream running all day and night, not just while a live screen is open, so NOOP captures much more for overnight HRV, recovery and sleep. Uses more battery: your strap streams heart rate continuously while connected.")
                     .font(StrandFont.caption)
@@ -794,7 +583,7 @@ struct SettingsView: View {
                             .foregroundStyle(StrandPalette.textPrimary)
                     }
                     .toggleStyle(.switch)
-                    .tint(StrandPalette.accent)
+                    .tint(StrandPalette.switchOn)
                     .onChangeCompat(of: continuousHrvOvernightOnly) { _ in
                         model.ble.setKeepRealtimeForData(PuffinExperiment.keepRealtimeForDataEnabled)
                     }
@@ -819,7 +608,7 @@ struct SettingsView: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
                 Text("Shows your live heart rate on the Lock Screen and in the Dynamic Island while the strap is connected. Turn it off to keep your live HR out of the Dynamic Island. (Any one already showing clears within a moment.)")
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)
@@ -980,7 +769,7 @@ struct SettingsView: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
                 .accessibilityHint("Adds a water-log card to your dashboard")
 
                 Text("Adds a simple fluid log with a daily goal that adjusts to your effort. Tap to add a sip, cup or bottle and watch a progress ring fill. On \(Platform.deviceNounPhrase) only. Nothing is synced.")
@@ -996,7 +785,7 @@ struct SettingsView: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
                 .accessibilityHint("Offers to save a workout when it spots sustained elevated heart rate")
 
                 Text("After a sync, NOOP looks over your recent heart rate for a sustained, raised stretch that looks like exercise and offers to save it. It only ever suggests. Nothing is saved until you tap Save, and you can dismiss any suggestion. Deliberately conservative, so the odd workout may be missed. On \(Platform.deviceNounPhrase) only.")
@@ -1012,7 +801,7 @@ struct SettingsView: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
                 .accessibilityHint("Stops the screen dimming while a workout is recording")
 
                 Text("Holds the screen awake while you're recording a workout, so your live heart rate stays visible without the device dimming. Only applies during a recording. The screen sleeps normally the rest of the time. Leaving it on does use a bit more battery, and means your unlocked screen stays visible for the whole workout, so flip it off if that's a concern.")
@@ -1032,7 +821,6 @@ struct SettingsView: View {
     /// model — a 4.0 owner still needs the export to share decoded streams.
     @ViewBuilder private var experimentalCard: some View {
         liquidTodayCard
-        liveSessionsCard
         if showFiveMGControls { fiveMGCard }
         sleepStagingCard
         rawSensorDiagnosticsCard
@@ -1044,44 +832,18 @@ struct SettingsView: View {
     private var liquidTodayCard: some View {
         SettingsSection(
             icon: "drop.fill",
-            title: "Experimental · Liquid Today",
-            blurb: "A redesigned Today screen in the new liquid language: the scores as living liquid, a time-of-day sky, and a calmer layout. Same numbers, new look."
+            title: "Today screen",
+            blurb: "Two layouts for the Today screen, with the same numbers."
         ) {
             VStack(alignment: .leading, spacing: NoopMetrics.rowSpacing) {
                 Toggle(isOn: $liquidTodayEnabled) {
-                    Text("Liquid Today (prototype)")
+                    Text("New layout")
                         .font(StrandFont.subhead)
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
-                Text("Replaces the Today tab with the prototype redesign. Turn it off any time to return to the classic dashboard. Reads the same live data from your strap.")
-                    .font(StrandFont.caption)
-                    .foregroundStyle(StrandPalette.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    /// Live Sessions (beta) — the silent-guardian in-workout coach. Default ON (the entry itself is
-    /// BETA-labelled on the Liquid Today); off removes the Start-session control entirely. Same key the
-    /// Today entry reads (`LiveSessionPrefs.betaKey`).
-    @AppStorage(LiveSessionPrefs.betaKey) private var liveSessionsBeta = true
-    private var liveSessionsCard: some View {
-        SettingsSection(
-            icon: "shield.lefthalf.filled",
-            title: "Experimental · Live Sessions",
-            blurb: "A one-tap guarded workout: the strap watches your heart rate against a band gated on today's Charge, and only ever buzzes to correct course. Silence means you're on track."
-        ) {
-            VStack(alignment: .leading, spacing: NoopMetrics.rowSpacing) {
-                Toggle(isOn: $liveSessionsBeta) {
-                    Text("Live Sessions (beta)")
-                        .font(StrandFont.subhead)
-                        .foregroundStyle(StrandPalette.textPrimary)
-                }
-                .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
-                Text("Silence-first strap coaching during workouts.")
+                .tint(StrandPalette.switchOn)
+                Text("Turn it off to go back to the classic dashboard.")
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1105,7 +867,7 @@ struct SettingsView: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
                 Text("A transparent cardiorespiratory recipe that recovers deep and REM better than the default staging. Opt-in and experimental: it only changes how already-detected nights are split into stages (detection and scores are unchanged), and the default staging stays in place if you leave this off. Takes effect on the next nights staged.")
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)
@@ -1153,7 +915,7 @@ struct SettingsView: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
                 Text("On a 5/MG connection NOOP will send a puffin realtime-stream request after the handshake, and log what comes back. If you have a 5/MG strap, turning this on and sharing your strap log helps map the protocol. No effect on WHOOP 4.0.")
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)
@@ -1168,7 +930,7 @@ struct SettingsView: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
                 Text("WHOOP 5/MG straps hand a fresh app only live heart rate. The official app switches on the deeper streams (high-rate HR + motion + history) by writing a set of feature flags, a sequence two independent projects have documented. With this on, the button below sends that exact sequence to your strap. Unlike everything else here it does write to the strap, but it's reversible (it only changes which data the strap chooses to emit) and is the same thing the official app does. Experimental: it may do nothing on your firmware. iPhone/Android only. A Mac can't write to a 5/MG.")
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)
@@ -1215,7 +977,7 @@ struct SettingsView: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
                 .onChangeCompat(of: broadcastHrEnabled) { on in model.ble.setBroadcastHr(on) }
                 Text("Makes your WHOOP 5.0/MG advertise its heart rate as a standard Bluetooth HR sensor, so a Garmin (Edge/watch), Zwift or gym equipment can use it during a workout. Applied on the next connection (and immediately if connected); writes the strap's whoop_live_hr_in_adv_ind_pkt flag. Reversible. iPhone-side only. A Mac can't write to a 5/MG.")
                     .font(StrandFont.caption)
@@ -1244,7 +1006,7 @@ struct SettingsView: View {
                         .foregroundStyle(StrandPalette.textPrimary)
                 }
                 .toggleStyle(.switch)
-                .tint(StrandPalette.accent)
+                .tint(StrandPalette.switchOn)
                 Text("Saves every raw 5/MG frame (with a timestamp and the live heart rate) to a JSON file you can share to help map the biometric layout. This only records frames the strap already sent (it never writes to your strap), so it is safe to leave on. Export the file and attach it to a protocol-mapping issue.")
                     .font(StrandFont.caption)
                     .foregroundStyle(StrandPalette.textTertiary)
@@ -1345,7 +1107,7 @@ struct SettingsView: View {
                 .foregroundStyle(StrandPalette.textPrimary)
         }
         .toggleStyle(.switch)
-        .tint(StrandPalette.accent)
+        .tint(StrandPalette.switchOn)
         .onChangeCompat(of: debugExportOn) { on in ScheduledDebugExport.setEnabled(on) }
 
         if debugExportOn {
@@ -2270,7 +2032,7 @@ private struct DiagnosticsSheet: View {
             .padding(16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
     }
 }
 #endif
@@ -2352,7 +2114,7 @@ struct StepsCalibrationSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .noopSheetPresentation(largeFirst: true)
         #endif
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
         .task { await loadIfNeeded() }
     }
 
@@ -2561,17 +2323,10 @@ struct StepsCalibrationSheet: View {
                     Spacer()
                 }
 
-                Slider(value: $draftManual, in: 0...sliderMax, step: 0.5) {
-                    Text("Manual steps coefficient")
-                } minimumValueLabel: {
-                    Text("Auto").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
-                } maximumValueLabel: {
-                    Text("High").font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
-                } onEditingChanged: { editing in
-                    // Commit on release — snap a tiny drag back to 0 (auto) so "auto" is reachable.
-                    if !editing { profile.stepsManualCoefficient = draftManual < 0.5 ? 0 : draftManual }
-                }
-                .tint(StrandPalette.accent)
+                // Far left is Auto. Saved as it moves; a tiny drag snaps back to 0 (auto).
+                SkinSlider(value: $draftManual, in: 0...sliderMax, step: 0.5, tint: StrandPalette.accent)
+                    .onChangeCompat(of: draftManual) { profile.stepsManualCoefficient = $0 < 0.5 ? 0 : $0 }
+                    .accessibilityLabel("Manual steps coefficient")
                 .accessibilityValue(draftManual > 0
                                     ? "\(String(format: "%.1f", draftManual)) steps per motion unit"
                                     : "Automatic")
@@ -2716,7 +2471,7 @@ private struct FormRow<Control: View>: View {
         // iPhone-width (402pt) so the narrow Backup row stays in the preview's blast radius —
         // at 720 the three-up button row had slack and the truncation regression slipped through. (#188)
         .frame(width: 402, height: 900)
-        .background(StrandPalette.surfaceBase)
+        .background(SkinBackdrop())
         .preferredColorScheme(.dark)
 }
 #endif

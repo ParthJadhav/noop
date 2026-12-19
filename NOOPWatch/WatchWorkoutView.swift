@@ -173,7 +173,7 @@ struct WatchWorkoutView: View {
                 Image(systemName: "heart.fill")
                     .font(.system(size: 13))
                     .foregroundStyle(StrandPalette.statusCritical)
-                Text(workout.bpm.map(String.init) ?? "–")
+                Text(workout.bpm.map(String.init) ?? "—")
                     .font(StrandFont.rounded(40, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(StrandPalette.textPrimary)
@@ -192,9 +192,9 @@ struct WatchWorkoutView: View {
     /// Effort. Whole kcal, SF-Rounded, never a fabricated number (a dash until the builder reports any).
     private var statsRow: some View {
         HStack(spacing: 6) {
-            stat("ENERGY", workout.activeKcal.map { "\($0)" } ?? "–", unit: "kcal",
+            stat("ENERGY", workout.activeKcal.map { "\($0)" } ?? "—", unit: "kcal",
                  tint: StrandPalette.effortColor)
-            stat("AVG HR", workout.avgBpm.map(String.init) ?? "–", unit: "bpm",
+            stat("AVG HR", workout.avgBpm.map(String.init) ?? "—", unit: "bpm",
                  tint: StrandPalette.metricRose)
         }
     }

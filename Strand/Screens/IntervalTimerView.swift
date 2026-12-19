@@ -99,7 +99,7 @@ struct IntervalTimerView: View {
     // MARK: Body
 
     var body: some View {
-        ScreenScaffold(title: "Interval Timer",
+        ScreenScaffold(title: "Intervals",
                        subtitle: "Silent haptic HIIT: the strap buzzes the transitions") {
             VStack(alignment: .leading, spacing: NoopMetrics.sectionSpacing) {
                 let cards: [AnyView] = [
@@ -345,24 +345,18 @@ struct IntervalTimerView: View {
 
     private func configStepper(title: String, unit: String?, value: Binding<Int>,
                                range: ClosedRange<Int>, step: Int, tint: Color) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(StrandFont.headline).foregroundStyle(StrandPalette.textPrimary)
-                Text("\(range.lowerBound)-\(range.upperBound)\(unit.map { " \($0)" } ?? "") · step \(step)")
-                    .font(StrandFont.footnote).foregroundStyle(StrandPalette.textTertiary)
-            }
-            Spacer()
+        VStack(spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(title).font(StrandFont.headline).foregroundStyle(StrandPalette.textPrimary)
+                Spacer()
                 Text("\(value.wrappedValue)")
                     .font(StrandFont.number(24))
                     .foregroundStyle(tint)
-                    .frame(minWidth: 44, alignment: .trailing)
                 if let unit {
                     Text(unit).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
                 }
             }
-            Stepper("", value: value, in: range, step: step)
-                .labelsHidden()
+            SkinSlider(value: value, in: range, step: step, tint: tint)
                 .accessibilityLabel("\(title) \(unit ?? "")")
         }
     }

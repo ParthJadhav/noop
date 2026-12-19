@@ -19,7 +19,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -44,17 +43,9 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun WhatsNewSheet(onClose: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = Palette.surfaceBase,
-    ) {
+    SkinSurface {
         Column(modifier = Modifier.fillMaxSize()) {
-            // A scenic Charge-tinted hero behind the title region — the same premium backdrop
-            // the Today rings float over, so the changelog opens on-brand.
-            Box {
-                ScenicHeroBackground(modifier = Modifier.matchParentSize(), domain = DomainTheme.Charge, starCount = 28)
-                Header(onClose = onClose)
-            }
+            Header(onClose = onClose)
             Hairline()
 
             Column(

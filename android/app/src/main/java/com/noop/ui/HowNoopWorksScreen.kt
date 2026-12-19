@@ -24,7 +24,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,7 +45,7 @@ import androidx.compose.ui.unit.dp
 // means, and where each number comes from (the provenance badges).
 //
 // Presented as a full-screen sheet, mirroring ScoringGuideScreen / WhatsNewSheet:
-// a fixed scenic header with a close button, a scrollable column of cards, and a
+// a fixed header with a close button, a scrollable column of cards, and a
 // "Got it" footer. The four section bodies are the single approved source of truth,
 // shared VERBATIM across macOS / iOS / Android — do not paraphrase or re-wrap the
 // wording; keep it identical to the Swift HowNoopWorks primer. Honest per the
@@ -124,18 +123,9 @@ private enum class PrimerSection(
 fun HowNoopWorksScreen(onClose: () -> Unit) {
     val scroll = rememberScrollState()
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+    SkinSurface {
         Column(modifier = Modifier.fillMaxSize()) {
-            // A scenic Charge-tinted hero behind the title region, the same premium backdrop
-            // ScoringGuideScreen opens over, so the two explainers feel like one family.
-            Box {
-                ScenicHeroBackground(
-                    modifier = Modifier.matchParentSize(),
-                    domain = DomainTheme.Charge,
-                    starCount = 28,
-                )
-                Header(onClose = onClose)
-            }
+            Header(onClose = onClose)
             Hairline()
 
             Column(

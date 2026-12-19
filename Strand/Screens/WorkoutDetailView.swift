@@ -59,14 +59,23 @@ struct WorkoutDetailView: View {
                        // zone-split chart and the effort card). The LazyVStack path builds the off-screen
                        // ones on demand — byte-identical layout — so a tall detail doesn't materialise the
                        // map + both charts before the header is even on screen.
-                       lazy: true,
-                       // The day-of-sky liquid backdrop, matching the Workouts list this detail opens from
-                       // and every other liquid screen. Fixed and full-bleed; it does not scroll. This
-                       // screen is presented in a sheet wrapped in a NavigationStack by WorkoutsView, so it
-                       // needs no extra macOS NavigationStack of its own.
-                       topBackground: liquidScaffoldSky()) {
+                       lazy: true) {
             headerCard
             statStrip
+            // Strength Trainer log (or any notes) saved with the session.
+            if let notes = row.notes, !notes.isEmpty {
+                NoopCard(padding: NoopMetrics.cardInnerPadding) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("LOG")
+                            .font(StrandFont.overline).tracking(StrandFont.overlineTracking)
+                            .foregroundStyle(StrandPalette.textSecondary)
+                        Text(verbatim: notes)
+                            .font(StrandFont.body).foregroundStyle(StrandPalette.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
             routeCard
             hrCurveCard
             zonesCard
@@ -162,15 +171,15 @@ struct WorkoutDetailView: View {
                      caption: String(localized: "active"),
                      accent: StrandPalette.effortColor)
             StatTile(label: "Avg HR",
-                     value: row.avgHr.map { "\($0)" } ?? "–",
+                     value: row.avgHr.map { "\($0)" } ?? "—",
                      caption: row.avgHr != nil ? "bpm" : nil,
                      accent: row.avgHr != nil ? StrandPalette.metricRose : StrandPalette.textTertiary)
             StatTile(label: "Max HR",
-                     value: row.maxHr.map { "\($0)" } ?? "–",
+                     value: row.maxHr.map { "\($0)" } ?? "—",
                      caption: row.maxHr != nil ? "bpm" : nil,
                      accent: row.maxHr != nil ? StrandPalette.metricRose : StrandPalette.textTertiary)
             StatTile(label: "Calories",
-                     value: row.energyKcal.map { grouped($0) } ?? "–",
+                     value: row.energyKcal.map { grouped($0) } ?? "—",
                      caption: row.energyKcal != nil ? "kcal" : nil,
                      accent: row.energyKcal != nil ? StrandPalette.metricAmber : StrandPalette.textTertiary)
             if row.distanceM != nil {
@@ -228,16 +237,16 @@ struct WorkoutDetailView: View {
     }
 
     /// Avg pace from the row's GPS distance + duration, in the user's unit system: "m:ss /km" (metric) or
-    /// "m:ss /mi" (imperial). "–" when distance or duration is missing/zero (pace undefined — honest).
+    /// "m:ss /mi" (imperial). "—" when distance or duration is missing/zero (pace undefined — honest).
     private var paceLabel: String {
-        guard let m = row.distanceM, m > 0 else { return "–" }
+        guard let m = row.distanceM, m > 0 else { return "—" }
         let secs = row.durationS ?? Double(row.endTs - row.startTs)
-        guard secs > 0 else { return "–" }
+        guard secs > 0 else { return "—" }
         let km = m / 1000.0
         let (perUnit, label): (Double, String) = unitSystem == .imperial
             ? (km * UnitFormatter.milesPerKilometer, "/mi")
             : (km, "/km")
-        guard perUnit > 0 else { return "–" }
+        guard perUnit > 0 else { return "—" }
         let secsPerUnit = Int((secs / perUnit).rounded())
         return "\(secsPerUnit / 60):\(String(format: "%02d", secsPerUnit % 60)) \(label)"
     }
@@ -272,7 +281,7 @@ struct WorkoutDetailView: View {
                     )
                 } footer: {
                     ChartFooter([
-                        ("Avg", row.avgHr.map { String(localized: "\($0) bpm") } ?? "–"),
+                        ("Avg", row.avgHr.map { String(localized: "\($0) bpm") } ?? "—"),
                         ("Peak", row.maxHr.map { String(localized: "\($0) bpm") } ?? String(localized: "\(Int((values.max() ?? 0).rounded())) bpm")),
                         ("Low", String(localized: "\(Int((values.min() ?? 0).rounded())) bpm")),
                     ])
@@ -469,14 +478,14 @@ struct WorkoutDetailView: View {
         end > start ? "\(timeLabel(start))-\(timeLabel(end))" : timeLabel(start)
     }
     private func durationLabel(_ s: Double?) -> String {
-        guard let s, s > 0 else { return "–" }
+        guard let s, s > 0 else { return "—" }
         let total = Int(s.rounded())
         let h = total / 3600, m = (total % 3600) / 60
         if h > 0 { return String(localized: "\(h)h \(m)m") }
         return String(localized: "\(m)m")
     }
     private func distanceLabel(_ m: Double?) -> String {
-        guard let m, m > 0 else { return "–" }
+        guard let m, m > 0 else { return "—" }
         return UnitFormatter.distanceFromMeters(m, system: unitSystem)
     }
     private func grouped(_ v: Double) -> String {

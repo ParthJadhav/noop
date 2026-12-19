@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Info
@@ -79,7 +78,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -177,19 +175,6 @@ private const val CARD_CARRIED_SLEEP = "carriedSleep"
  *  and so already re-inits to 0 on every fresh launch, reaching the same offset through the same helper. */
 private var todayDidSnapToTodayThisLaunch = false
 
-// MARK: - Liquid hero tokens (the liquid Today restyle)
-//
-// The hero card the score vessels float on, ported from the iOS LiquidTodayView. `heroFill` is a
-// translucent near-black (mock rgba(13,14,20,.80)) so it floats over the day-of-sky; the vessels + white
-// count-up numbers read crisp on it. Radius 26 + a white@0.11 hairline give the frosted-glass edge.
-private val LIQUID_HERO_FILL: Color = Color(red = 13f / 255f, green = 14f / 255f, blue = 20f / 255f, alpha = 0.80f)
-private val LIQUID_HERO_RADIUS: Dp = 26.dp
-
-// The Vitality vessel purple (#9b7bff) — no exact Palette token in this theme, so a fixed brand literal
-// matching the iOS liquid Today's `liquidPurple` (Color(.sRGB, red:0x9b, green:0x7b, blue:0xff)). Used by
-// the mini "Your cards" vessel so Vitality reads the same purple as iOS.
-private val LIQUID_PURPLE: Color = Color(red = 0x9b / 255f, green = 0x7b / 255f, blue = 0xff / 255f, alpha = 1f)
-
 /**
  * The minimal, stable slice of the BLE [com.noop.ble.LiveState] the Today top-level body reads. Pulled out
  * so a per-second heart-rate tick, which the body does not display numerically, produces an EQUAL value
@@ -255,7 +240,7 @@ fun TodayScreen(
     val activeWorkout by viewModel.activeWorkout.collectAsStateWithLifecycle()
     // PERF (#scroll-jank): the BLE live state ticks the heart rate roughly once a second. Reading the raw
     // `live` object directly in this top-level body would recompose the ENTIRE Today tree (rings, cards,
-    // scene-positioning) on every bpm change, visible as scroll stutter on real devices. The body only
+    // header) on every bpm change, visible as scroll stutter on real devices. The body only
     // needs a handful of stable, slow-changing fields, and the live HR matters here only as "is a stream
     // present" (null↔non-null), never the bpm number. Funnel those through a `derivedStateOf` snapshot so a
     // 72→73 bpm tick produces an EQUAL snapshot and the body is NOT recomposed; it only recomposes when
@@ -483,10 +468,6 @@ fun TodayScreen(
     // Both are loaded off the main thread and re-read as the day's data grows; SharedPreferences isn't
     // reactive, so the toggle is read once into local state.
     val hydrationEnabled = remember { NoopPrefs.hydrationTracking(context) }
-    // Day-cycle scene backdrop (#698). Default ON. When off, Today drops the SceneScreenBackground and
-    // the scaffold paints the plain dark surface canvas instead. SharedPreferences isn't reactive, so
-    // this is read once into local state (mirrors iOS @AppStorage in TodayView).
-    val showDayCycleBackground = remember { NoopPrefs.showDayCycleBackground(context) }
     var hydrationTotalMl by remember { mutableStateOf(0.0) }
     // #989: `days` only changes on a data refresh, which a hydration write never causes, so the card sat
     // stale after logging a drink until an unrelated sync landed. Keying on the store's mutationSeq too
@@ -519,16 +500,6 @@ fun TodayScreen(
     // existing RecoveryDriversSection (gated to the calibration countdown when the night can't score) plus
     // the folded Readiness card (S4). Not persisted, so it reopens closed. Mirrors iOS showChargeBreakdown.
     var showChargeBreakdown by remember { mutableStateOf(false) }
-    // LIVE SESSIONS (beta, default ON): the "Start session" entry under the hero + its full-screen Dialog
-    // (the same presentation the live-workout overlay / Charge breakdown use — deliberately NOT a nav
-    // destination, so dismissing it leaves the session's runner coaching and this entry is the way back
-    // in). Gated on the Settings `live_sessions_beta` flag; SharedPreferences isn't reactive, so it's read
-    // once into local state like the hydration/day-cycle gates above. The ACTIVE runner is also collected
-    // here (null ↔ runner only — the per-second snapshot is scoped inside the entry card) so a running
-    // session keeps its way-back-in card even if the beta flag was just switched off.
-    var showLiveSession by remember { mutableStateOf(false) }
-    val liveSessionsEnabled = remember { LiveSessionPrefs.enabled(context) }
-    val activeLiveSession by LiveSessionRunner.active.collectAsStateWithLifecycle()
     // S4: the Synthesis card collapses to a one-liner that expands on tap (default collapsed). Mirrors iOS.
     var synthesisExpanded by remember { mutableStateOf(false) }
     // S5: the Key Metrics grid caps at the first METRICS_COLLAPSED_CAP tiles behind a "Show all metrics"
@@ -938,6 +909,8 @@ fun TodayScreen(
         )
     }
 
+    // The scaffold and the floating + share a Box so the + (and its scrim) sit over the scrolling content.
+    Box(Modifier.fillMaxSize()) {
     LazyScreenScaffold(
         modifier = daySwipeModifier,
         // title = null suppresses the big scaffold header (the nullable-title path); the compact
@@ -950,28 +923,15 @@ fun TodayScreen(
         // rhythm rather than the app-wide 20dp row gap, so the whole screen reads as compact/slick as iOS.
         // Scoped to this scaffold — no other screen's rhythm changes.
         rowSpacing = 12.dp,
-        // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the time-of-day liquid sky sits
-        // behind the WHOLE top region, the liquid header + wordmark AND the hero vessels, full-bleed (full-width, up
-        // behind the status bar via the scaffold's topBackground plumbing), top-aligned, settling into the
-        // flat canvas over its lower half so the cards float OVER it on the theme surface. This is the
-        // Android equivalent of the iOS `ScreenScaffold(topBackground: liquidScaffoldSky())`: it replaces
-        // the classic day-cycle SceneScreenBackground with the liquid day-of-sky (LiquidSkyStatic — no
-        // per-frame cost on this scroll-heavy screen). The other liquid screens drop in the SAME
-        // LiquidScreenSky() slot verbatim.
-        // #698, gated on the "Day-cycle background" setting (default ON). Off passes null, so the scaffold
-        // paints the plain dark surface canvas instead, mirroring iOS's `showDayCycleBackground ? ... : nil`.
-        topBackground = if (showDayCycleBackground) { { LiquidScreenSky() } } else null,
     ) {
         item {
-        // LIQUID Today header (iOS LiquidTodayView.scene parity), a full structural rebuild to mirror the
-        // iOS liquid Today element-for-element (NOT the old numeric-date + recording-light + bell header):
-        //   LEFT  — a tappable title block: the big rounded-bold day title ("Today" / "Yesterday" / the
-        //           weekday) over a human date line ("Friday, 3 July"). Tap opens the day picker.
-        //   RIGHT — exactly the iOS four controls, in order: a filled HEART (→ Support), the PROFILE
-        //           AVATAR (→ Settings), a "+" ADD button (→ quick actions), and the strap BATTERY RING.
-        // The recording-status light and the notifications BELL are GONE from the header (iOS has neither);
-        // the Updates inbox is relocated into the "+" quick-actions sheet (AppRoot), so the feature stays one
-        // tap away without sitting in the Today header. Staggered in as the first section (index 0).
+        // LEFT  — a tappable title block: the big rounded-bold day title ("Today" / "Yesterday" / the weekday)
+        // over a human date line ("Friday, 3 July"). Tap opens the day picker. RIGHT — exactly the iOS four
+        // controls, in order: a filled HEART (→ Support), the PROFILE AVATAR (→ Settings), a "+" ADD button (→
+        // quick actions), and the strap BATTERY RING. The recording-status light and the notifications BELL are
+        // GONE from the header (iOS has neither); the Updates inbox is relocated into the "+" quick-actions sheet
+        // (AppRoot), so the feature stays one tap away without sitting in the Today header. Staggered in as the
+        // first section (index 0).
         val dayTitle = when (selectedDayOffset) {
             0 -> "Today"
             1 -> "Yesterday"
@@ -1002,9 +962,8 @@ fun TodayScreen(
         }
         }
 
-        // WORDMARK, a subtle centred "N O O P" on the sky between the header and the hero (iOS LiquidWordmark
-        // parity). White @ ~50% opacity, letter-spaced, perfectly centred; a tap plays a small random wiggle
-        // easter egg. The old Android Today had NO wordmark; this adds it. Staggered in just after the header.
+        // White @ ~50% opacity, letter-spaced, perfectly centred; a tap plays a small random wiggle easter egg.
+        // The old Android Today had NO wordmark; this adds it. Staggered in just after the header.
         item {
             Box(modifier = Modifier.fillMaxWidth().staggeredAppear(0)) {
                 LiquidWordmark()
@@ -1111,31 +1070,18 @@ fun TodayScreen(
 
         if (alert != null) item { IllnessBanner(alert!!) }
 
-        // HERO, the three Charge / Effort / Rest score rings, Charge centred + enlarged, floating on a
-        // scenic Charge-tinted backdrop (the WHOOP-style hero, #23). The old big gold RecoveryRing hero and
-        // the "At a glance" header are gone: recovery now reads as the enlarged Charge ring, the Support
-        // heart moved to the scaffold's compact top bar, and the Synthesis card + HRV/RHR/Respiratory rows
-        // re-home below. iOS/macOS parity (TodayView.heroSection). The Effort gauge prefers the live
-        // in-progress strain for today, falling back to the stored value (#402).
-        // Staggered in as the rings hero (index 1, after the header). The ring numbers themselves tick up
-        // via GlowRing's built-in count-up (the Android equivalent of iOS GlowRing's animated `value`).
-        // The day-cycle SCENE now sits at SCREEN level (the scaffold's `topBackground`, behind the header +
-        // these rings + bled full-width up behind the status bar), so the rings float DIRECTLY on the scene
-        // rather than in a card-clipped scene of their own, mirroring iOS, where TodayView moved the scene
-        // to a screen-level `SceneScreenBackground` and the hero dropped `.sceneHeroBackground()`. No
-        // in-card scene here, and no rounded clip (a flat hero on the screen-level backdrop). The Charge
-        // ring value reads WHITE (GlowRing's centre label) with a charge-green arc, matching the iOS source.
+        // The old big gold RecoveryRing hero and the "At a glance" header are gone: recovery now reads as the
+        // enlarged Charge ring, the Support heart moved to the scaffold's compact top bar, and the Synthesis card
+        // + HRV/RHR/Respiratory rows re-home below. iOS/macOS parity (TodayView.heroSection). The Effort gauge
+        // prefers the live in-progress strain for today, falling back to the stored value (#402). Staggered in as
+        // the rings hero (index 1, after the header). The ring numbers themselves tick up via GlowRing's built-in
+        // count-up (the Android equivalent of iOS GlowRing's animated `value`). The Charge ring value reads WHITE
+        // (GlowRing's centre label) with a charge-green arc, matching the iOS source.
         item {
-        // The liquid hero CARD: a translucent near-black that floats over the day-of-sky so the vessels +
-        // white count-up numbers stay crisp — the card does the contrast work, not a muted sky. A rounded
-        // 26 corner + a faint white hairline give it the frosted-glass edge of the iOS liquid heroCard
-        // (heroFill = rgba(13,14,20,.80), stroke white@0.11). Mirrors the iOS LiquidTodayView heroCard.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(LIQUID_HERO_RADIUS))
-                .background(LIQUID_HERO_FILL)
-                .border(1.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(LIQUID_HERO_RADIUS))
+                .frostedCardSurface()
                 .staggeredAppear(1),
         ) {
             ScoreHeroRow(
@@ -1153,29 +1099,8 @@ fun TodayScreen(
         }
         }
 
-        // LIVE SESSIONS (beta): the compact "Start session · BETA" entry, directly under the hero. Today
-        // only (offset 0 — a session is a now-thing), gated on the Settings beta flag; a RUNNING session
-        // keeps the card visible regardless (it is the designed way back into the dismissed session dialog,
-        // see LiveSessionRunner's lifetime note). The card swaps itself to "Session running" / "Session
-        // ended" (it scopes the runner's per-second snapshot internally, like WorkoutInProgressCard's clock).
-        if (selectedDayOffset == 0 && (liveSessionsEnabled || activeLiveSession != null)) {
-            item {
-                LiveSessionEntryCard(
-                    onOpen = {
-                        // Only BEGIN when nothing is in flight: an active runner (running, or ended and
-                        // holding its unseen summary) is simply re-presented, never displaced — so a tap
-                        // can't silently discard a running session or a summary awaiting its "Done".
-                        if (LiveSessionRunner.active.value == null) {
-                            startOrResumeLiveSession(viewModel, context)
-                        }
-                        showLiveSession = true
-                    },
-                )
-            }
-        }
-
         // HEART RATE, the live HR thread / trend card, directly under the hero — the SAME order as the iOS
-        // liquid Today (scene → heartRateSection → yourCardsSection). It carries its own live-HR thread + the
+        // liquid Today (hero → heartRateSection → yourCardsSection). It carries its own live-HR thread + the
         // banked 5-minute fallback + the "connect your strap" empty state, all self-contained (its own data
         // loads), so moving it up here is a pure re-order that preserves every binding. Mirrors iOS
         // heartRateSection sitting first after the hero.
@@ -1393,6 +1318,9 @@ fun TodayScreen(
             )
         }
     }
+    // WHOOP-style floating + : Start Activity / Strength Trainer / Add Activity.
+    ActivityFab(vm = viewModel)
+    }
 
     // Scoring guide sheet, full-screen Dialog, mirroring Settings' What's-new presentation. Opened
     // by the per-score ⓘ (deep-linked via guideSection) and the first-run card (guideSection = null).
@@ -1401,7 +1329,7 @@ fun TodayScreen(
             onDismissRequest = { showGuide = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
-            Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+            SkinSurface {
                 ScoringGuideScreen(
                     onClose = { showGuide = false },
                     initialSection = guideSection,
@@ -1433,20 +1361,6 @@ fun TodayScreen(
                     openGuide(ScoreSection.CHARGE)
                 },
             )
-        }
-    }
-
-    // LIVE SESSIONS (beta): the full-screen session dialog — the same presentation the live-workout
-    // overlay uses on Live (Dialog, usePlatformDefaultWidth = false). Dismissing it only HIDES the
-    // screen: the runner (held in LiveSessionRunner.active, ticking on the app-wide viewModelScope)
-    // keeps guarding, and the entry card above re-opens the same session. Only "End session" + the
-    // summary's "Done" (inside the screen) actually finish and clear it.
-    if (showLiveSession) {
-        Dialog(
-            onDismissRequest = { showLiveSession = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            LiveSessionScreen(vm = viewModel, onClose = { showLiveSession = false })
         }
     }
 
@@ -1578,85 +1492,6 @@ private fun WorkoutInProgressCard(
 }
 
 /**
- * The compact Live Sessions entry under the hero ("Start session · BETA"). Three honest states off the
- * process-wide [LiveSessionRunner.active]: no session → start affordance; session running → the way back
- * into the dismissed session dialog (with a live elapsed clock); session ended but its summary not yet
- * Done-dismissed → "See the summary". The runner's 1 Hz snapshot is collected INSIDE this card only, so
- * the per-second tick recomposes this card, never the Today body (the WorkoutInProgressCard idiom).
- * The whole card is one tap target; [onOpen] begins/re-presents the session dialog.
- */
-@Composable
-private fun LiveSessionEntryCard(onOpen: () -> Unit) {
-    val active by LiveSessionRunner.active.collectAsStateWithLifecycle()
-    val runner = active
-    var running = false
-    var summaryWaiting = false
-    var elapsed = ""
-    if (runner != null) {
-        val snap by runner.snapshot.collectAsStateWithLifecycle()
-        running = !snap.ended
-        summaryWaiting = snap.ended
-        elapsed = elapsedClock(snap.elapsedSec.toLong())
-    }
-    val teal = Palette.metricCyan
-    val title = when {
-        running -> "Session running"
-        summaryWaiting -> "Session ended"
-        else -> "Start session"
-    }
-    val detail = when {
-        running -> "Guarding — silence means you're on track."
-        summaryWaiting -> "See the summary of your last session."
-        else -> "Strap-guided effort session. It only buzzes when you drift off today's band."
-    }
-
-    // liquidPress on the whole tappable card (same interactionSource on clickable + press), matching the
-    // workout-in-progress card above. Merged semantics so TalkBack reads one Button, not four stops.
-    val interaction = remember { MutableInteractionSource() }
-    NoopCard(
-        tint = teal,
-        modifier = Modifier
-            .liquidPress(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onOpen)
-            .semantics(mergeDescendants = true) {
-                contentDescription = "$title, beta. $detail"
-            },
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Metrics.space12),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(
-                Icons.Filled.TrackChanges,
-                contentDescription = null,
-                tint = teal,
-                modifier = Modifier.size(20.dp),
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Metrics.space8),
-                ) {
-                    Text(title, style = NoopType.headline, color = Palette.textPrimary)
-                    StatePill("BETA", tone = StrandTone.Accent, showsDot = false)
-                }
-                Text(detail, style = NoopType.footnote, color = Palette.textTertiary)
-            }
-            if (running) {
-                Text(elapsed, style = NoopType.number(15f), color = Palette.textPrimary)
-            }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = Palette.textTertiary,
-                modifier = Modifier.size(Metrics.iconSmall),
-            )
-        }
-    }
-}
-
-/**
  * A small top-trailing × for a Today info-card that has no built-in dismiss control (the shared
  * [DataPendingNote]). Matches the "New here?" card's × styling. Dismisses the card into the inbox.
  */
@@ -1686,8 +1521,7 @@ private fun QuickActionDisc(onClick: () -> Unit) {
             .size(34.dp)
             .liquidPress(interaction)
             .clip(CircleShape)
-            // A translucent-white disc so the + reads on the day-of-sky like the rest of the liquid cluster,
-            // with a crisp white glyph. Mirrors iOS LiquidAddButton (a "plus" on Circle().fill(.white@0.16)).
+            // Mirrors iOS LiquidAddButton (a "plus" on Circle().fill(.white@0.16)).
             .background(Color.White.copy(alpha = 0.16f))
             .clickable(
                 interactionSource = interaction,
@@ -1914,17 +1748,16 @@ private fun LiquidTodayHeader(
         ) {
             Text(
                 dayTitle,
-                // ~28sp Bold rounded, matching iOS `StrandFont.rounded(28)`. A soft shadow so it reads on the
-                // day-of-sky. NoopType.number is the house tabular sans; Bold at 28 is the display day title.
-                style = NoopType.number(28f, weight = FontWeight.Bold)
-                    .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.4f), offset = Offset(0f, 1f), blurRadius = 10f)),
+                // ~28sp Bold rounded, matching iOS `StrandFont.rounded(28)`. NoopType.number is the house tabular
+                // sans; Bold at 28 is the display day title.
+                style = NoopType.number(28f, weight = FontWeight.Bold),
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 humanDate,
-                style = NoopType.caption.copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.35f), offset = Offset(0f, 1f), blurRadius = 8f)),
+                style = NoopType.caption,
                 color = Color.White.copy(alpha = 0.78f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1963,7 +1796,7 @@ private fun LiquidTodayHeader(
 }
 
 /** The header Support heart (iOS `heart.fill` → showSupport): a filled heart in the charge-green tint on a
- *  34dp tap target, with a soft shadow so it reads on the day-of-sky. NOOP is free forever; a tap opens the
+ *  34dp tap target. NOOP is free forever; a tap opens the
  *  optional Support sheet. Mirrors the iOS liquid header heart. */
 @Composable
 private fun HeaderHeartButton(onSupport: () -> Unit) {
@@ -2004,8 +1837,7 @@ private fun LiquidBatteryRing(batteryPct: Double?, onClick: () -> Unit) {
             .size(34.dp)
             .liquidPress(interaction)
             .clip(CircleShape)
-            // A translucent near-black disc + faint white rim, matching iOS (rgba(10,11,16,.5) + white@.15).
-            .background(Color(red = 10f / 255f, green = 11f / 255f, blue = 16f / 255f, alpha = 0.5f))
+            .background(Color.White.copy(alpha = 0.16f))
             .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
             .clickable(
                 interactionSource = interaction,
@@ -2065,9 +1897,8 @@ private fun LiquidBatteryRing(batteryPct: Double?, onClick: () -> Unit) {
 
 // MARK: - NOOP wordmark (iOS LiquidWordmark parity — centred, with a tap easter egg)
 //
-// The subtle "N O O P" wordmark that sits on the sky between the header and the hero. Built as a row of
-// letters (not one tracked string, which adds a trailing gap after the last glyph and pushes the word
-// off-centre), so it sits DEAD centre, white @ ~50% opacity. A tap plays one of several random one-shot
+// Built as a row of letters (not one tracked string, which adds a trailing gap after the last glyph and pushes the
+// word off-centre), so it sits DEAD centre, white @ ~50% opacity. A tap plays one of several random one-shot
 // animations — wiggle / shake / flip / spin / bounce / jelly squash. Mirrors iOS LiquidWordmark.
 
 @Composable
@@ -2122,8 +1953,7 @@ private fun LiquidWordmark() {
         "NOOP".forEach { ch ->
             Text(
                 ch.toString(),
-                style = NoopType.number(16f, weight = FontWeight.Bold)
-                    .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.25f), offset = Offset(0f, 1f), blurRadius = 6f)),
+                style = NoopType.number(16f, weight = FontWeight.Bold),
                 color = Color.White.copy(alpha = 0.5f),
             )
         }
@@ -2180,13 +2010,10 @@ private fun SupportRow(onSupport: () -> Unit) {
 
 // MARK: - Score hero row, three Charge / Effort / Rest score rings, Charge centred + enlarged
 //
-// The WHOOP-style Today hero (#23): the three daily scores as animated [GlowRing]s floating on a
-// Charge-tinted [ScenicHeroBackground], the Charge (recovery) ring centred and ENLARGED as the hero
-// and smaller Rest / Effort rings flanking it, bottom-aligned so all three share a baseline. A tappable
-// UPPERCASE label + chevron sits beneath each ring and opens that score's scoring-guide section. Honest
-// empty / calibrating overlays when a score is null. Mirrors iOS TodayView.scoreHeroRow (order Rest ·
-// Charge · Effort; centre = min(150, max(110, (w-12)/2.3)); side = centre × 0.66; lineWidth = diameter
-// × 0.085). Data wiring is unchanged, presentation only.
+// A tappable UPPERCASE label + chevron sits beneath each ring and opens that score's scoring-guide section. Honest
+// empty / calibrating overlays when a score is null. Mirrors iOS TodayView.scoreHeroRow (order Rest · Charge ·
+// Effort; centre = min(150, max(110, (w-12)/2.3)); side = centre × 0.66; lineWidth = diameter × 0.085). Data
+// wiring is unchanged, presentation only.
 
 @Composable
 private fun ScoreHeroRow(
@@ -2220,11 +2047,8 @@ private fun ScoreHeroRow(
     val effortOutOf = if (effortScale == EffortScale.WHOOP) 21.0 else 100.0
     val effortVal = strain?.let { UnitFormatter.effortValue(it, effortScale) } ?: 0.0
 
-    // The vessels run LIVE (per-frame slosh + tilt) once the row has any real score to show; a wholly
-    // empty/calibrating hero poses them static so a brand-new user's launch churn isn't fighting live
-    // canvases (the Android equivalent of the iOS `dataLoaded` gate on HeroScoreCell). LiquidVessel + the
-    // count-up both honour Reduce Motion internally, so this is purely a "don't animate an empty hero" cost
-    // gate. A carried Charge counts as data (its dimmed vessel should slosh like the Rest one).
+    // LiquidVessel + the count-up both honour Reduce Motion internally, so this is purely a "don't animate an
+    // empty hero" cost gate.
     val animated = recovery != null || strain != null || restScore != null || lastScoredCharge != null
 
     Box(
@@ -2232,10 +2056,6 @@ private fun ScoreHeroRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(Metrics.cardRadius)),
     ) {
-        // iOS parity: the hero rings float DIRECTLY on the SCREEN-level day-cycle scene (the scaffold's
-        // topBackground), not on any per-hero atmosphere or the old scenic indigo gradient, matching
-        // TodayView, which moved the scene to a screen-level SceneScreenBackground and dropped the
-        // per-hero scene/ScenicHeroBackground.
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2373,8 +2193,6 @@ private fun HeroRingColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (onRingTap != null) {
-            // liquidPress on the tappable Charge vessel so it settles inward on press (the vessel itself
-            // also splashes via LiquidVessel's own tap). Same interactionSource on the clickable + press.
             val ringInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
@@ -2492,14 +2310,12 @@ private fun HeroScoreVessel(
             modifier = Modifier.size(diameter),
         )
         if (showsValue) {
-            // Count-up number over the vessel — white, tabular, a soft shadow for legibility, hit-transparent
-            // so the tap reaches the vessel (splash). Size ≈ diameter × 0.27 (iOS 96→26 ratio), capped.
+            // Size ≈ diameter × 0.27 (iOS 96→26 ratio), capped.
             val numberSp = (diameter.value * 0.27f).coerceIn(20f, 30f)
             CountUpText(
                 value = value,
                 format = format,
-                style = NoopType.number(numberSp, weight = FontWeight.Bold)
-                    .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.5f), offset = Offset(0f, 1f), blurRadius = 6f)),
+                style = NoopType.number(numberSp, weight = FontWeight.Bold),
                 color = Color.White,
                 modifier = Modifier.clearAndSetSemantics {},
             )
@@ -2961,7 +2777,7 @@ private fun dashboardCardTint(card: DashboardCard): Color = when (card) {
     DashboardCard.STRESS -> Palette.accent
     DashboardCard.FITNESS_AGE -> Palette.chargeColor
     // iOS vitality → liquidPurple (#9b7bff).
-    DashboardCard.VITALITY -> LIQUID_PURPLE
+    DashboardCard.VITALITY -> Palette.restColor
     // iOS hrv → metricCyan (this theme's metricPurple is a blue, cyan reads as the iOS HRV teal).
     DashboardCard.HRV -> Palette.metricCyan
     DashboardCard.RESTING_HR -> Palette.metricRose
@@ -3369,7 +3185,7 @@ internal fun ChargeBreakdownSheet(
     onClose: () -> Unit,
     onHowCalculated: () -> Unit,
 ) {
-    Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+    SkinSurface {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier
@@ -3646,7 +3462,6 @@ private fun ContributorBar(label: String, readout: String, fraction: Double?, co
             frac = fillFrac,
             tint = color,
             height = Metrics.progressHeight,
-            animated = false,
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { contentDescription = "$label $readout" },
@@ -4361,7 +4176,6 @@ private fun LiquidKeyTile(data: KeyTileData, modifier: Modifier = Modifier) {
             frac = data.frac ?: 0.0,
             tint = data.tint,
             height = 8.dp,
-            animated = false,
             modifier = Modifier.fillMaxWidth(),
         )
     }

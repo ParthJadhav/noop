@@ -69,6 +69,9 @@ object ActiveWorkoutPersistence {
         val avgHr: Int,
         val peakHr: Int,
         val liveStrain: Double,
+        /** Strength Trainer log, and the plan it is working through. Empty for every other workout. */
+        val sets: List<StrengthSet> = emptyList(),
+        val plan: List<StrengthSet> = emptyList(),
     )
 
     /** Encode a snapshot to the compact line format. */
@@ -86,6 +89,14 @@ object ActiveWorkoutPersistence {
             .append(sanitize(s.deviceId))
         for (hr in s.samples) {
             sb.append(LINE).append(hr.ts).append(',').append(hr.bpm)
+        }
+        // Strength sets ride as their own tagged lines: S = logged, P = planned. The name goes last, as
+        // above. A build from before these lines reads them as torn HR lines and skips them.
+        for ((tag, list) in listOf(SET to s.sets, PLAN to s.plan)) {
+            for (set in list) {
+                sb.append(LINE).append(tag).append(FIELD).append(set.reps).append(FIELD)
+                    .append(set.weight).append(FIELD).append(sanitize(set.exercise))
+            }
         }
         return sb.toString()
     }
@@ -107,7 +118,17 @@ object ActiveWorkoutPersistence {
         val deviceId = header[6]
         if (deviceId.isBlank()) return null
         val samples = ArrayList<HrSample>(lines.size - 1)
+        val sets = ArrayList<StrengthSet>()
+        val plan = ArrayList<StrengthSet>()
         for (i in 1 until lines.size) {
+            val tagged = lines[i].split(FIELD)
+            if (tagged.size == 4 && (tagged[0] == SET || tagged[0] == PLAN)) {
+                val reps = tagged[1].toIntOrNull() ?: continue
+                val weight = tagged[2].toDoubleOrNull() ?: continue
+                if (reps <= 0 || !weight.isFinite() || weight < 0) continue
+                (if (tagged[0] == SET) sets else plan).add(StrengthSet(tagged[3], reps, weight))
+                continue
+            }
             val parts = lines[i].split(',')
             if (parts.size != 2) continue   // tolerate a torn final line — skip it, don't fail
             val ts = parts[0].toLongOrNull() ?: continue
@@ -125,6 +146,8 @@ object ActiveWorkoutPersistence {
             avgHr = avgHr.coerceAtLeast(0),
             peakHr = peakHr.coerceAtLeast(0),
             liveStrain = if (liveStrain.isFinite()) liveStrain.coerceAtLeast(0.0) else 0.0,
+            sets = sets,
+            plan = plan,
         )
     }
 
@@ -133,5 +156,105 @@ object ActiveWorkoutPersistence {
 
     // Delimiters chosen to never appear in a sport name or device id: a unit/record separator pair.
     private const val FIELD = "\u001F"   // field separator (ASCII unit separator) within the header
+    private const val SET = "S"
+    private const val PLAN = "P"
     private const val LINE = "\u001E"    // record separator (ASCII record separator) between header and each sample
+}
+
+/**
+ * One strength set (Strength Trainer), planned or logged. [weight] is in the unit the user had selected
+ * when they set it; 0 means bodyweight.
+ */
+// ponytail: sets are saved as readable text in WorkoutRow.notes, not their own table. Add a strength-set
+// table (both platforms) when per-exercise history or volume charts are wanted.
+data class StrengthSet(val exercise: String, val reps: Int, val weight: Double) {
+
+    /** "8 × 60 kg", or just "8 reps" for bodyweight. */
+    fun label(unit: String): String =
+        if (weight > 0) "$reps × ${weightText(weight)} $unit" else "$reps reps"
+
+    companion object {
+        /** A weight with at most one decimal: 60, 62.5. */
+        fun weightText(weight: Double): String =
+            if (weight % 1.0 == 0.0) weight.toLong().toString() else String.format(java.util.Locale.US, "%.1f", weight)
+
+        /** The saved workout's notes: one line per exercise, in the order each was first logged. */
+        fun notes(sets: List<StrengthSet>, unit: String): String? {
+            if (sets.isEmpty()) return null
+            val lines = LinkedHashMap<String, MutableList<String>>()
+            for (s in sets) lines.getOrPut(s.exercise) { mutableListOf() }.add(s.label(unit))
+            return lines.entries.joinToString("\n") { (name, labels) -> "$name: ${labels.joinToString(", ")}" }
+        }
+
+        /** Runs of consecutive sets of the same exercise, as index ranges: the exercise blocks of a workout. */
+        fun runs(sets: List<StrengthSet>): List<IntRange> {
+            val runs = ArrayList<IntRange>()
+            for (i in sets.indices) {
+                val last = runs.lastOrNull()
+                if (last != null && sets[last.first].exercise == sets[i].exercise) {
+                    runs[runs.size - 1] = last.first..i
+                } else {
+                    runs.add(i..i)
+                }
+            }
+            return runs
+        }
+
+        /** Three sets for each newly picked exercise, copied from its latest set in [history] when there is one. */
+        fun starter(names: List<String>, history: List<StrengthSet>, weight: Double): List<StrengthSet> =
+            names.flatMap { name ->
+                val set = history.lastOrNull { it.exercise == name } ?: StrengthSet(name, 8, weight)
+                List(3) { set }
+            }
+
+        /** Sports that get the set log (the Live Workout / Log split). */
+        fun isStrength(sport: String): Boolean =
+            sport.lowercase() in setOf("strength", "bodybuilding", "weightlifting")
+    }
+}
+
+/** A saved strength workout: its sets in order (WHOOP's Workout Library). */
+// ponytail: routines live in SharedPreferences as JSON, on this device only. Move them to the database
+// when they should sync or ride along in a backup.
+data class StrengthRoutine(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val name: String,
+    val sets: List<StrengthSet>,
+) {
+    companion object {
+        const val PREFS_KEY = "strength.routines"
+
+        /** Anything unreadable decodes to no routines; a broken set is dropped, not the whole list. */
+        fun decode(raw: String?): List<StrengthRoutine> = runCatching {
+            val array = org.json.JSONArray(raw ?: return emptyList())
+            (0 until array.length()).mapNotNull { i ->
+                val o = array.optJSONObject(i) ?: return@mapNotNull null
+                val sets = o.optJSONArray("sets") ?: org.json.JSONArray()
+                StrengthRoutine(
+                    id = o.optString("id").ifEmpty { return@mapNotNull null },
+                    name = o.optString("name"),
+                    sets = (0 until sets.length()).mapNotNull { j ->
+                        val s = sets.optJSONObject(j) ?: return@mapNotNull null
+                        val reps = s.optInt("reps")
+                        val weight = s.optDouble("weight", 0.0)
+                        if (reps <= 0 || !weight.isFinite() || weight < 0) null
+                        else StrengthSet(s.optString("exercise"), reps, weight)
+                    },
+                )
+            }
+        }.getOrDefault(emptyList())
+
+        fun encode(routines: List<StrengthRoutine>): String = org.json.JSONArray().apply {
+            for (r in routines) put(
+                org.json.JSONObject().put("id", r.id).put("name", r.name).put(
+                    "sets",
+                    org.json.JSONArray().apply {
+                        for (s in r.sets) put(
+                            org.json.JSONObject().put("exercise", s.exercise).put("reps", s.reps).put("weight", s.weight),
+                        )
+                    },
+                ),
+            )
+        }.toString()
+    }
 }

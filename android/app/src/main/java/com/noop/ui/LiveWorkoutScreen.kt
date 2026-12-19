@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,14 +16,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,18 +36,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.noop.analytics.HrZones
 import com.noop.ble.StandardHrSource
 import kotlinx.coroutines.delay
 
 /**
- * Live workout mode (#238) — the in-exercise screen: a big live heart rate, the current HR zone,
- * elapsed time, and live effort building, all from the SAME live feed and scorers the rest of the
- * app uses (no invented numbers). Shown full-screen while a manual workout is active, entered from
- * the Start-workout control. End stops the workout and dismisses.
+ * Live workout mode (#238) — the in-exercise screen, on one screen with no scrolling: the sport and
+ * elapsed time, live heart rate on the dial with its zone, the zone rail and three stat tiles, all from
+ * the SAME live feed and scorers the rest of the app uses (no invented numbers). A strength workout
+ * swaps the dial for the Strength Trainer's set card and adds a Log tab. Shown full-screen while a manual workout is active, entered from
+ * the Start-workout control. Finish asks whether to save or discard, then dismisses.
  *
  * Live HR is the smoothed [AppViewModel.bpm]; the zone is derived from the user's HR-max via the
  * shared [HrZones] model; elapsed time ticks from the workout's start; effort is the running
@@ -98,31 +108,36 @@ fun LiveWorkoutScreen(vm: AppViewModel, onClose: () -> Unit) {
         while (true) { nowMs = System.currentTimeMillis(); delay(1000) }
     }
     val elapsedS = ((nowMs - w.startMs) / 1000).coerceAtLeast(0)
+    var confirmFinish by remember { mutableStateOf(false) }
 
-    // A scenic Effort-tinted backdrop behind the whole in-exercise screen — the live workout reads as
-    // an Effort-world hero, not a flat panel.
-    Box(modifier = Modifier.fillMaxSize().background(Palette.surfaceBase)) {
-        ScenicHeroBackground(modifier = Modifier.matchParentSize(), domain = DomainTheme.Effort)
-        // #845: the in-exercise content is fixed-height (HR hero + effort gauge + zone rail + stat row +
-        // End button). On a tall, content-dense screen it ran PAST the available height: the old layout was a
-        // plain fillMaxSize Column with a weighted Spacer pushing End down, so when content overflowed the
-        // Spacer collapsed to nothing and the bottom Avg/Peak/Effort stat row got squeezed against the edge
-        // with its values clipped. Make the column scrollable so the whole stack stays fully readable when it
-        // doesn't fit, and add navigationBarsPadding so the bottom row/button clear the Android 15 gesture
-        // inset. When everything DOES fit there's nothing to scroll, so it looks unchanged.
+    // Strength sports get two tabs: the set in hand, and the log (WHOOP's Live Workout / Log split).
+    val isStrength = StrengthSet.isStrength(w.sport.name)
+    var showLog by remember { mutableStateOf(false) }
+    // When the strength rest timer runs out (epoch ms). Held here, not in the set card, so it keeps
+    // counting (and still buzzes) while the Log tab is showing.
+    var restEndsMs by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(restEndsMs) {
+        val end = restEndsMs ?: return@LaunchedEffect
+        delay((end - System.currentTimeMillis()).coerceAtLeast(0))
+        vm.buzz(1)   // rest over: one buzz on the wrist, so the phone can stay face down
+        restEndsMs = null
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(SkinSheet)) {
+        // One screen, no scrolling: the dial (or the set card) takes the height the rest leaves. This
+        // replaces the scrolling stack of #845, whose fixed-height cards ran past a short screen.
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(28.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                .padding(horizontal = Metrics.screenPadding, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Header — sport + elapsed clock.
+            // Header: sport + elapsed clock.
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Overline("Recording workout", color = Palette.effortColor)
-                    Text(w.sport.name, style = NoopType.title1, color = Palette.textPrimary)
+                    Overline("Recording workout", color = Palette.metricRose)
+                    Text(w.sport.name, style = NoopType.title1, color = Palette.textPrimary, maxLines = 1)
                 }
                 Text(
                     String.format("%d:%02d", elapsedS / 60, elapsedS % 60),
@@ -130,43 +145,135 @@ fun LiveWorkoutScreen(vm: AppViewModel, onClose: () -> Unit) {
                 )
             }
 
-            // The hero — big live HR, tinted to the current zone.
-            HeroHeartRate(bpm = bpm, zone = zone)
-
-            // The accumulating Effort on the shared layered StrainGauge — liveStrain is on NOOP's 0–100
-            // Effort axis, mapped to the gauge's 0–21 span (mirrors the Today effort hero). Display-only.
-            EffortGauge(liveStrain = w.liveStrain, effortScale = effortScale)
-
-            // Zone rail — five segments, the active one lit.
-            ZoneRail(zone = zone, zoneSet = zoneSet)
-
-            // Live stats grid — avg / peak / effort, from the captured window.
-            Row(horizontalArrangement = Arrangement.spacedBy(Metrics.gap), modifier = Modifier.fillMaxWidth()) {
-                StatTile(modifier = Modifier.weight(1f), label = "Avg", value = if (w.avgHr > 0) "${w.avgHr}" else "—",
-                    accent = if (w.avgHr > 0) Palette.metricRose else Palette.textPrimary)
-                StatTile(modifier = Modifier.weight(1f), label = "Peak", value = if (w.peakHr > 0) "${w.peakHr}" else "—",
-                    accent = if (w.peakHr > 0) Palette.metricRose else Palette.textPrimary)
-                StatTile(modifier = Modifier.weight(1f), label = "Effort", value = UnitFormatter.effortDisplay(w.liveStrain, effortScale),
-                    accent = Palette.strainColor(w.liveStrain))
+            if (isStrength) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    WorkoutTab("Live Workout", selected = !showLog, modifier = Modifier.weight(1f)) { showLog = false }
+                    WorkoutTab("Log", selected = showLog, modifier = Modifier.weight(1f)) { showLog = true }
+                }
             }
 
-            // Additive sensor readout — only renders when a connected standard fitness sensor is feeding.
-            SensorRow(sensor)
+            if (isStrength && showLog) {
+                StrengthLog(vm = vm, workout = w, modifier = Modifier.weight(1f))
+            } else {
+                if (isStrength) {
+                    StrengthRunner(
+                        vm = vm, workout = w, restEndsMs = restEndsMs, onRest = { restEndsMs = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    // Live heart rate on the dial, the zone named beneath. Effort is the tile below, not a
+                    // second gauge, so the whole screen fits without scrolling.
+                    HeartDial(bpm = bpm, hrMax = profile.hrMax, modifier = Modifier.weight(1f).fillMaxWidth())
+                    Text(
+                        if (zone >= 1) "Zone $zone · ${zoneName(zone)}" else "Below Zone 1",
+                        style = NoopType.captionNumber,
+                        color = if (zone >= 1) Palette.hrZoneColor(zone) else Palette.textSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    ZoneRail(zone = zone, zoneSet = zoneSet)
+                }
 
-            // #845: a fixed gap before End instead of a weighted Spacer. A weight needs a bounded height to
-            // share out, but the column is now scrollable (unbounded), so a weighted Spacer can't size and
-            // the End button would no longer be separated from the stats. A constant gap keeps the spacing
-            // and the button stays reachable by scrolling when the content overflows.
-            Spacer(Modifier.height(12.dp))
+                // Live stats: avg / peak / effort, from the captured window. The strength screen has no
+                // dial, so the live reading takes the first tile there.
+                Row(horizontalArrangement = Arrangement.spacedBy(Metrics.gap), modifier = Modifier.fillMaxWidth()) {
+                    if (isStrength) {
+                        StatTile(modifier = Modifier.weight(1f), label = "HR", value = bpm?.toString() ?: "—",
+                            accent = if (zone >= 1) Palette.hrZoneColor(zone) else Palette.textPrimary)
+                    } else {
+                        StatTile(modifier = Modifier.weight(1f), label = "Avg", value = if (w.avgHr > 0) "${w.avgHr}" else "—",
+                            accent = if (w.avgHr > 0) Palette.metricRose else Palette.textPrimary)
+                    }
+                    StatTile(modifier = Modifier.weight(1f), label = "Peak", value = if (w.peakHr > 0) "${w.peakHr}" else "—",
+                        accent = if (w.peakHr > 0) Palette.metricRose else Palette.textPrimary)
+                    StatTile(modifier = Modifier.weight(1f), label = "Effort", value = UnitFormatter.effortDisplay(w.liveStrain, effortScale),
+                        accent = Palette.strainColor(w.liveStrain))
+                }
 
+                // Additive sensor readout — only renders when a connected standard fitness sensor is feeding.
+                SensorRow(sensor)
+            }
+
+            // Finish asks first: save, discard, or carry on.
             Button(
-                onClick = { vm.endWorkout(); onClose() },
+                onClick = { confirmFinish = true },
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(vertical = 14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Palette.statusCritical, contentColor = Palette.surfaceBase,
                 ),
-            ) { Text("End workout", style = NoopType.headline) }
+            ) { Text("Finish", style = NoopType.headline) }
+        }
+    }
+
+    if (confirmFinish) {
+        AlertDialog(
+            onDismissRequest = { confirmFinish = false },
+            title = { Text("Do you want to save or discard this workout?") },
+            confirmButton = {
+                TextButton(onClick = { vm.endWorkout(); onClose() }) { Text("Save") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { confirmFinish = false }) { Text("Resume") }
+                    TextButton(onClick = { vm.discardWorkout(); onClose() }) {
+                        Text("Discard", color = Palette.statusCritical)
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun WorkoutTab(title: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(if (selected) Palette.accent else Palette.surfaceRaised)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(vertical = 9.dp),
+    ) {
+        Text(title, style = NoopType.subhead, color = if (selected) Palette.goldDeepText else Palette.textSecondary)
+    }
+}
+
+/**
+ * Live heart rate on the dial: the marks fill toward max heart rate, lit in the current zone's colour,
+ * with the reading centred (a dash when there is none). Takes the largest square that fits the space it
+ * is given, up to [maxSide], so the screens that use it can let it flex.
+ */
+@Composable
+fun HeartDial(bpm: Int?, hrMax: Int, modifier: Modifier = Modifier, maxSide: Dp = 300.dp) {
+    val zones = remember(hrMax) { HrZones.zones(maxHR = hrMax.toDouble()) }
+    val zone = bpm?.let { zones.zoneNumber(it.toDouble()) } ?: 0
+    BoxWithConstraints(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.clearAndSetSemantics {
+            contentDescription = "Heart rate"
+            stateDescription = bpm?.let { "$it beats per minute" } ?: "No reading"
+        },
+    ) {
+        val side = minOf(maxWidth, maxHeight, maxSide)
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(side)) {
+            SkinDial(
+                fraction = bpm?.let { it.toFloat() / hrMax.coerceAtLeast(1) } ?: 0f,
+                tint = if (zone >= 1) Palette.hrZoneColor(zone) else Palette.textPrimary,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (bpm != null) {
+                    Text("$bpm", style = NoopType.number(side.value * 0.3f), color = Palette.textPrimary)
+                } else {
+                    // A thin dash: the house face draws its dash as a heavy bar at this size.
+                    Text(
+                        "–", fontSize = (side.value * 0.3f).sp, fontWeight = FontWeight.Light,
+                        color = Palette.textTertiary,
+                    )
+                }
+                Overline("BPM")
+            }
         }
     }
 }
@@ -202,72 +309,20 @@ private fun SensorRow(sensor: StandardHrSource.SensorMetrics) {
 }
 
 @Composable
-private fun EffortGauge(liveStrain: Double, effortScale: EffortScale) {
-    NoopCard(padding = 18.dp, tint = Palette.effortColor) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Overline("Effort building", color = Palette.effortColor)
-            StrainGauge(
-                strain = UnitFormatter.effortValue(liveStrain, effortScale),
-                outOf = if (effortScale == EffortScale.WHOOP) 21.0 else 100.0,
-                valueText = UnitFormatter.effortDisplay(liveStrain, effortScale),
-                diameter = 150.dp,
-                lineWidth = 14.dp,
-            )
-        }
-    }
-}
-
-@Composable
-private fun HeroHeartRate(bpm: Int?, zone: Int) {
-    val tint = when {
-        bpm == null -> Palette.textSecondary
-        zone >= 1 -> Palette.hrZoneColor(zone)
-        else -> Palette.effortColor
-    }
-    NoopCard(padding = 24.dp, tint = Palette.effortColor) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Overline("Heart rate")
-            Box(contentAlignment = Alignment.Center) {
-                // Soft zone-tinted halo behind the numeral — the Bevel glow.
-                Box(
-                    modifier = Modifier
-                        .size(132.dp)
-                        .clip(CircleShape)
-                        .background(tint.copy(alpha = if (bpm == null) 0f else 0.14f)),
-                )
-                Text(bpm?.toString() ?: "—", style = NoopType.number(80f), color = tint)
-            }
-            Text("bpm", style = NoopType.subhead, color = Palette.textSecondary)
-            Text(
-                if (zone >= 1) "Zone $zone · ${zoneName(zone)}" else "Below Zone 1",
-                style = NoopType.captionNumber,
-                color = tint,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Composable
 private fun ZoneRail(zone: Int, zoneSet: com.noop.analytics.HrZoneSet) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Overline("HR zone")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             (1..5).forEach { z ->
                 val active = z == zone
                 val color = Palette.hrZoneColor(z)
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(if (active) 44.dp else 34.dp)
+                        .height(if (active) 38.dp else 30.dp)
                         .background(
                             if (active) color else color.copy(alpha = 0.18f),
                             RoundedCornerShape(8.dp),
@@ -282,7 +337,7 @@ private fun ZoneRail(zone: Int, zoneSet: com.noop.analytics.HrZoneSet) {
                     Text(
                         "Z$z",
                         style = NoopType.captionNumber,
-                        color = if (active) Palette.surfaceBase else Palette.textTertiary,
+                        color = if (active) Palette.goldDeepText else Palette.textTertiary,
                     )
                 }
             }
@@ -292,7 +347,7 @@ private fun ZoneRail(zone: Int, zoneSet: com.noop.analytics.HrZoneSet) {
         Text(
             if (band != null)
                 "Zone $zone: ${band.lower.toInt()} - ${band.upper.toInt()} bpm (${(band.lowerPct * 100).toInt()} - ${(band.upperPct * 100).toInt()}% max HR)"
-            else "Warming up - keep moving to climb into Zone 1.",
+            else "Warming up. Keep moving to climb into Zone 1.",
             style = NoopType.footnote,
             color = Palette.textTertiary,
         )

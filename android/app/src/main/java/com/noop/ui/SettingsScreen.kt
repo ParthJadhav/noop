@@ -1,11 +1,9 @@
 package com.noop.ui
 
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,7 +21,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -64,7 +61,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -102,6 +98,7 @@ import com.noop.update.UpdateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // MARK: - Settings (ported from Strand/Screens/SettingsView.swift)
@@ -117,8 +114,8 @@ import kotlin.math.roundToInt
 //    Android equivalent is SharedPreferences; this screen owns the only profile
 //    store in the app, so HealthScreen's age-agnostic HR-max default can later read
 //    from it. Values persist immediately on every change.
-//  - macOS used native +/- Steppers; Compose has no Stepper, so each numeric field
-//    is a tabular value flanked by round −/+ buttons (same intent, same ranges).
+//  - macOS used native +/- Steppers; here each bounded numeric field is a label and
+//    value over the mark slider (SliderField), with the same ranges.
 //  - The strap "Re-scan / Disconnect" controls map to the ViewModel's connect() /
 //    disconnect() pass-throughs.
 //  - Backup export/import run through SAF (CreateDocument / OpenDocument); the macOS
@@ -279,7 +276,7 @@ class ProfileStore(private val prefs: SharedPreferences) {
         private const val STEP_SCALE_MAX = 30.0
 
         /**
-         * Variable step for the calibration stepper so high values stay reachable: fine near the
+         * Variable step for the calibration so high values stay reachable: fine near the
          * 1.0 default (where most people land), coarse up at the 20s+ a 5/MG needs. A flat 0.1 step
          * from 0.5 to 30 would be ~295 taps — unusable. Mirrors macOS `ProfileStore.stepScaleIncrement`.
          *  - `< 2.0` → 0.1   (precision around the default)
@@ -303,6 +300,10 @@ class ProfileStore(private val prefs: SharedPreferences) {
             val next = Math.round((value + if (up) delta else -delta) / delta) * delta
             return next.coerceIn(STEP_SCALE_MIN, STEP_SCALE_MAX)
         }
+
+        /** Every value the calibration can take, low to high: the grid [steppedStepScale] walks. */
+        val stepScaleGrid: List<Double> =
+            generateSequence(STEP_SCALE_MIN) { v -> steppedStepScale(v, up = true).takeIf { it > v } }.toList()
 
         fun from(context: Context): ProfileStore =
             ProfileStore(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
@@ -425,9 +426,6 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
     var workoutKeepScreenOn by remember {
         mutableStateOf(NoopPrefs.of(context).getBoolean("workoutKeepScreenOn", false))
     }
-    // Live Sessions (beta) — gates the Today "Start session" entry. Unlike its section-mates this is a
-    // BETA feature flag, default ON (`live_sessions_beta`, see LiveSessionPrefs); off hides the entry.
-    var liveSessionsBeta by remember { mutableStateOf(LiveSessionPrefs.enabled(context)) }
 
     // Scheduled debug export (#510) — the daily auto-export toggle + time-of-day. The settings object is
     // its own SharedPreferences store; SharedPreferences isn't reactive, so the Switch + TimeChip mirror
@@ -448,18 +446,8 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
     // Display-only; the stored value never changes. Mirrors into local state like the toggles above.
     var effortScale by remember { mutableStateOf(UnitPrefs.effortScale(context)) }
 
-    // App icon (v3 "Titanium & Gold") — machined-titanium (.IconDefault) or blued-titanium (.IconNavy).
-    // SharedPreferences isn't reactive, so the segmented control drives this local mirror; flipping it
-    // enables exactly one launcher alias via PackageManager (see setAppIcon below).
-    var appIconNavy by remember { mutableStateOf(NoopPrefs.appIconNavy(context)) }
-
-    // Theme (System / Light / Dark) — drives NoopTheme; AppearancePrefs mirrors it in snapshot state.
-    var themeMode by remember { mutableStateOf(AppearancePrefs.mode) }
-    // Chart colours (Titanium / Classic) — re-colours gauges + charts; ChartStylePrefs mirrors it live.
+    // Chart colours (Default / Classic) — re-colours gauges + charts; ChartStylePrefs mirrors it live.
     var chartStyle by remember { mutableStateOf(ChartStylePrefs.style) }
-    // Day-cycle background (#698) — the time-of-day scene behind Today. Default ON. SharedPreferences
-    // isn't reactive, so the Switch mirrors into local state; TodayScreen reads the same pref on entry.
-    var showDayCycleBackground by remember { mutableStateOf(NoopPrefs.showDayCycleBackground(context)) }
 
     // SAF launchers — CreateDocument for export, OpenDocument for import.
     val exportLauncher = rememberLauncherForActivityResult(
@@ -553,12 +541,6 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
     ScreenScaffold(
         title = "Settings",
         subtitle = "Your numbers, your strap, and how NOOP works. All on this phone.",
-        // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the static time-of-day sky settles
-        // into the theme canvas behind the top of the list, exactly like the liquid Today. This is a long,
-        // scroll-heavy list with NO hero gauge, so the liquid finish here is just the sky + liquidPress on
-        // the tappable rows. Gated on the same day-cycle background pref Today reads, so turning that off
-        // returns Settings to the plain dark canvas too.
-        topBackground = if (showDayCycleBackground) { { LiquidScreenSky() } } else null,
     ) {
         // Read the revision counter so every profile write recomposes this subtree
         // (SharedPreferences is not observable; `mutate` bumps `rev` after each write).
@@ -616,17 +598,20 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
             blurb = "These power your heart-rate zones, calorie estimates and recovery baselines. Keep them accurate.",
         ) {
             Column {
-                FormRow(label = "Age") {
-                    StepperField(
-                        value = profile.age.toString(),
-                        accessibility = "Age, ${profile.age} years",
-                        // Bound to 13..100 to match iOS — and, since v4, age feeds the Fitness Age + Vitality
-                        // engines which gate on age > 0, an unbounded stepper let an Android user drive age to
-                        // 0/negative and silently switch both cards off with no explanation (code review).
-                        onMinus = { mutate { profile.age = (profile.age - 1).coerceIn(13, 100) } },
-                        onPlus = { mutate { profile.age = (profile.age + 1).coerceIn(13, 100) } },
-                    )
-                }
+                // Bounded numbers are a label and value over the mark slider. Ranges and steps are the same
+                // ones the old +/- buttons had; ProfileStore still clamps every write.
+                val field = Modifier.padding(vertical = 6.dp)
+                SliderField(
+                    label = "Age",
+                    valueText = "${profile.age} yrs",
+                    spokenValue = "${profile.age} years",
+                    value = profile.age,
+                    // Bound to 13..100 to match iOS. Age feeds the Fitness Age + Vitality engines, which gate
+                    // on age > 0, so it must never reach 0 or below.
+                    range = 13..100,
+                    onValueChange = { mutate { profile.age = it } },
+                    modifier = field,
+                )
                 RowDivider()
                 FormRow(label = "Sex") {
                     SegmentedPillControl(
@@ -637,134 +622,138 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     )
                 }
                 RowDivider()
-                FormRow(label = "Weight") {
-                    // Imperial mode steps in whole pounds and stores the kg equivalent; metric steps in
-                    // 0.5 kg. The profile is always SI — only the entry unit changes.
-                    if (unitSystem == UnitSystem.IMPERIAL) {
-                        val lb = UnitFormatter.kgToPounds(profile.weightKg)
-                        StepperField(
-                            value = "%.0f".format(lb),
-                            unit = "lb",
-                            accessibility = "Weight, ${lb.roundToInt()} pounds",
-                            onMinus = { mutate { profile.weightKg = (lb - 1) / UnitFormatter.POUNDS_PER_KILOGRAM } },
-                            onPlus = { mutate { profile.weightKg = (lb + 1) / UnitFormatter.POUNDS_PER_KILOGRAM } },
-                        )
-                    } else {
-                        StepperField(
-                            value = "%.1f".format(profile.weightKg),
-                            unit = "kg",
-                            accessibility = "Weight in kilograms",
-                            onMinus = { mutate { profile.weightKg -= 0.5 } },
-                            onPlus = { mutate { profile.weightKg += 0.5 } },
-                        )
-                    }
+                // Imperial mode slides in whole pounds and stores the kg equivalent; metric slides in
+                // 0.5 kg. The profile is always SI (30..250 kg), only the entry unit changes.
+                if (unitSystem == UnitSystem.IMPERIAL) {
+                    val lb = UnitFormatter.kgToPounds(profile.weightKg).roundToInt()
+                    SliderField(
+                        label = "Weight",
+                        valueText = "$lb lb",
+                        spokenValue = "$lb pounds",
+                        value = lb,
+                        range = UnitFormatter.kgToPounds(30.0).roundToInt()..UnitFormatter.kgToPounds(250.0).roundToInt(),
+                        onValueChange = { mutate { profile.weightKg = it / UnitFormatter.POUNDS_PER_KILOGRAM } },
+                        modifier = field,
+                    )
+                } else {
+                    SliderField(
+                        label = "Weight",
+                        valueText = "%.1f kg".format(profile.weightKg),
+                        spokenValue = "%.1f kilograms".format(profile.weightKg),
+                        value = profile.weightKg,
+                        range = 30.0..250.0,
+                        step = 0.5,
+                        onValueChange = { mutate { profile.weightKg = it } },
+                        modifier = field,
+                    )
                 }
                 RowDivider()
-                FormRow(label = "Height") {
-                    // Imperial mode steps in whole inches and stores the cm equivalent; metric steps in cm.
-                    if (unitSystem == UnitSystem.IMPERIAL) {
-                        val (ft, inch) = UnitFormatter.cmToFeetInches(profile.heightCm)
-                        val totalInches = UnitFormatter.cmToInches(profile.heightCm).roundToInt()
-                        StepperField(
-                            value = "$ft′ $inch″",
-                            accessibility = "Height, $ft feet $inch inches",
-                            onMinus = { mutate { profile.heightCm = (totalInches - 1) * UnitFormatter.CENTIMETERS_PER_INCH } },
-                            onPlus = { mutate { profile.heightCm = (totalInches + 1) * UnitFormatter.CENTIMETERS_PER_INCH } },
-                        )
-                    } else {
-                        StepperField(
-                            value = "%.0f".format(profile.heightCm),
-                            unit = "cm",
-                            accessibility = "Height in centimetres",
-                            onMinus = { mutate { profile.heightCm -= 1 } },
-                            onPlus = { mutate { profile.heightCm += 1 } },
-                        )
-                    }
+                // Imperial mode slides in whole inches and stores the cm equivalent; metric slides in cm.
+                // The profile is always SI (120..230 cm).
+                if (unitSystem == UnitSystem.IMPERIAL) {
+                    val (ft, inch) = UnitFormatter.cmToFeetInches(profile.heightCm)
+                    SliderField(
+                        label = "Height",
+                        valueText = "$ft′ $inch″",
+                        spokenValue = "$ft feet $inch inches",
+                        value = UnitFormatter.cmToInches(profile.heightCm).roundToInt(),
+                        range = UnitFormatter.cmToInches(120.0).roundToInt()..UnitFormatter.cmToInches(230.0).roundToInt(),
+                        onValueChange = { mutate { profile.heightCm = it * UnitFormatter.CENTIMETERS_PER_INCH } },
+                        modifier = field,
+                    )
+                } else {
+                    val cm = profile.heightCm.roundToInt()
+                    SliderField(
+                        label = "Height",
+                        valueText = "$cm cm",
+                        spokenValue = "$cm centimetres",
+                        value = cm,
+                        range = 120..230,
+                        onValueChange = { mutate { profile.heightCm = it.toDouble() } },
+                        modifier = field,
+                    )
                 }
                 RowDivider()
                 // Waist (optional): the one extra body measure that unlocks the Fitness Age VO₂max
-                // estimate. Unset (0) by design — the headline Fitness Age never needs it — so it shows
-                // "Add" until entered, then steps like Height (inches in imperial, cm in metric).
-                // First tap from unset seeds a typical adult waist rather than 1 cm.
-                FormRow(label = "Waist (optional)") {
-                    Column(horizontalAlignment = Alignment.End) {
-                        val hasWaist = profile.waistCm > 0.0
-                        if (unitSystem == UnitSystem.IMPERIAL) {
-                            val totalInches = UnitFormatter.cmToInches(profile.waistCm).roundToInt()
-                            StepperField(
-                                value = if (hasWaist) "%d″".format(totalInches) else "Add",
-                                accessibility = if (hasWaist) {
-                                    "Waist, $totalInches inches"
-                                } else {
-                                    "Waist, not set. Optional: adds your VO₂max estimate"
-                                },
-                                valueColor = if (hasWaist) Palette.textPrimary else Palette.textTertiary,
-                                onMinus = { mutate { profile.waistCm = waistInchesStep(profile.waistCm, up = false) } },
-                                onPlus = { mutate { profile.waistCm = waistInchesStep(profile.waistCm, up = true) } },
-                            )
-                        } else {
-                            StepperField(
-                                value = if (hasWaist) "%.0f".format(profile.waistCm) else "Add",
-                                unit = if (hasWaist) "cm" else null,
-                                accessibility = if (hasWaist) {
-                                    "Waist in centimetres"
-                                } else {
-                                    "Waist, not set. Optional: adds your VO₂max estimate"
-                                },
-                                valueColor = if (hasWaist) Palette.textPrimary else Palette.textTertiary,
-                                onMinus = { mutate { profile.waistCm = waistCmStep(profile.waistCm, up = false) } },
-                                onPlus = { mutate { profile.waistCm = waistCmStep(profile.waistCm, up = true) } },
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = if (hasWaist) "Adds your VO₂max estimate" else "Optional · adds your VO₂max estimate",
-                            style = NoopType.footnote,
-                            color = if (hasWaist) Palette.accent else Palette.textTertiary,
+                // estimate. Unset (0) by design, since the headline Fitness Age never needs it, so it
+                // shows "Add" until entered, then slides like Height (inches in imperial, cm in metric).
+                // Unset rests half a step under a typical adult waist: any touch registers, a drag starts
+                // from the seed, and the floor keeps it from ever sliding back to the unset sentinel.
+                Column(modifier = field, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val hasWaist = profile.waistCm > 0.0
+                    val waistColor = if (hasWaist) Palette.textPrimary else Palette.textTertiary
+                    val waistTint = if (hasWaist) Palette.accent else Palette.textTertiary
+                    if (unitSystem == UnitSystem.IMPERIAL) {
+                        val inches = UnitFormatter.cmToInches(profile.waistCm).roundToInt()
+                        SliderField(
+                            label = "Waist (optional)",
+                            valueText = if (hasWaist) "$inches″" else "Add",
+                            spokenValue = if (hasWaist) "$inches inches" else "Not set",
+                            value = if (hasWaist) inches.toDouble() else UnitFormatter.cmToInches(WAIST_SEED_CM).roundToInt() - 0.5,
+                            range = UnitFormatter.cmToInches(WAIST_MIN_CM).roundToInt().toDouble()..
+                                UnitFormatter.cmToInches(WAIST_MAX_CM).roundToInt().toDouble(),
+                            tint = waistTint,
+                            valueColor = waistColor,
+                            onValueChange = {
+                                mutate { profile.waistCm = (it * UnitFormatter.CENTIMETERS_PER_INCH).coerceAtLeast(WAIST_MIN_CM) }
+                            },
+                        )
+                    } else {
+                        SliderField(
+                            label = "Waist (optional)",
+                            valueText = if (hasWaist) "%.0f cm".format(profile.waistCm) else "Add",
+                            spokenValue = if (hasWaist) "%.0f centimetres".format(profile.waistCm) else "Not set",
+                            value = if (hasWaist) profile.waistCm else WAIST_SEED_CM - 0.5,
+                            range = WAIST_MIN_CM..WAIST_MAX_CM,
+                            tint = waistTint,
+                            valueColor = waistColor,
+                            onValueChange = { mutate { profile.waistCm = it } },
                         )
                     }
+                    Text(
+                        text = if (hasWaist) "Adds your VO₂max estimate" else "Optional · adds your VO₂max estimate",
+                        style = NoopType.footnote,
+                        color = if (hasWaist) Palette.accent else Palette.textTertiary,
+                    )
                 }
                 RowDivider()
-                FormRow(label = "Max heart rate") {
-                    Column(horizontalAlignment = Alignment.End) {
-                        StepperField(
-                            value = if (profile.hrMaxOverride > 0) profile.hrMaxOverride.toString() else "Auto",
-                            unit = "bpm",
-                            accessibility = if (profile.hrMaxOverride == 0) {
-                                "Max heart rate override, automatic"
-                            } else {
-                                "Max heart rate override, ${profile.hrMaxOverride} bpm"
-                            },
-                            valueColor = if (profile.hrMaxOverride > 0) Palette.textPrimary else Palette.textTertiary,
-                            onMinus = { mutate { profile.hrMaxOverride -= 1 } },
-                            onPlus = { mutate { profile.hrMaxOverride += 1 } },
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = if (profile.hrMaxOverride > 0) {
-                                "Manual override"
-                            } else {
-                                "Auto · ${profile.hrMaxAuto} bpm (Tanaka)"
-                            },
-                            style = NoopType.footnote,
-                            color = if (profile.hrMaxOverride > 0) Palette.accent else Palette.textTertiary,
-                        )
-                    }
+                // 0 is the automatic (Tanaka) estimate, at the far left; the store clamps to 0..230.
+                Column(modifier = field, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val manual = profile.hrMaxOverride > 0
+                    SliderField(
+                        label = "Max heart rate",
+                        valueText = if (manual) "${profile.hrMaxOverride} bpm" else "Auto",
+                        spokenValue = if (manual) "${profile.hrMaxOverride} beats per minute" else "Automatic",
+                        value = profile.hrMaxOverride,
+                        range = 0..230,
+                        valueColor = if (manual) Palette.textPrimary else Palette.textTertiary,
+                        onValueChange = { mutate { profile.hrMaxOverride = it } },
+                    )
+                    Text(
+                        text = if (manual) {
+                            "Manual override. Slide fully left for auto."
+                        } else {
+                            "Auto · ${profile.hrMaxAuto} bpm (Tanaka)"
+                        },
+                        style = NoopType.footnote,
+                        color = if (manual) Palette.accent else Palette.textTertiary,
+                    )
                 }
                 RowDivider()
                 // Step calibration (#139/#132): daily steps = @57 counter ticks ÷ this divisor.
                 // 1.0 = raw pass-through until the true 5/MG tick rate is known. The divisor goes
-                // up to 30 because a 5/MG motion counter can overcount by ~24×; the stepper uses a
-                // variable increment (fine near 1.0, coarse up top) so high values stay reachable.
-                FormRow(label = "Step calibration") {
-                    StepperField(
-                        value = "%.1f".format(profile.stepTicksPerStep),
-                        accessibility = "Step calibration, %.1f counter ticks per step"
-                            .format(profile.stepTicksPerStep),
-                        onMinus = { mutate { profile.stepTicksPerStep = ProfileStore.steppedStepScale(profile.stepTicksPerStep, up = false) } },
-                        onPlus = { mutate { profile.stepTicksPerStep = ProfileStore.steppedStepScale(profile.stepTicksPerStep, up = true) } },
-                    )
-                }
+                // up to 30 because a 5/MG motion counter can overcount by ~24×, so the slider moves along
+                // the same uneven grid the buttons stepped through (fine near 1.0, coarse up top).
+                val stepGrid = ProfileStore.stepScaleGrid
+                SliderField(
+                    label = "Step calibration",
+                    valueText = "%.1f".format(profile.stepTicksPerStep),
+                    spokenValue = "%.1f counter ticks per step".format(profile.stepTicksPerStep),
+                    value = stepGrid.indices.minBy { abs(stepGrid[it] - profile.stepTicksPerStep) },
+                    range = 0..stepGrid.lastIndex,
+                    onValueChange = { mutate { profile.stepTicksPerStep = stepGrid[it] } },
+                    modifier = field,
+                )
                 Text(
                     "Counter ticks per step. Leave at 1.0 unless your steps run high. On a WHOOP 5/MG they can run very high (10× or more), so this goes up to 30. Walk a known 1,000 steps and divide NOOP's count by the real count to get your value.",
                     style = NoopType.footnote,
@@ -879,26 +868,15 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
             }
         }
 
-        // --- Appearance (Theme) ---
+        // --- Appearance ---
         SettingsSection(
             icon = Icons.Filled.Brightness6,
             title = "Appearance",
-            blurb = "Choose Light, Dark, or follow your system. Dark is the signature near-black; Light keeps the same clean look on a bright canvas.",
+            blurb = "Choose how gauges and charts are coloured.",
         ) {
-            FormRow(label = "Theme") {
-                SegmentedPillControl(
-                    items = listOf(AppearanceMode.SYSTEM, AppearanceMode.LIGHT, AppearanceMode.DARK),
-                    selection = themeMode,
-                    label = { it.label },
-                    onSelect = { mode ->
-                        themeMode = mode
-                        AppearancePrefs.set(context, mode)
-                    },
-                )
-            }
             FormRow(label = "Chart colours") {
-                // Titanium = brand gold/amber/blue ramps; Classic = throwback red→green readiness scale
-                // (cool→hot zones, green→red stress). Re-colours every gauge/chart, in both schemes.
+                // Classic = throwback red→green readiness scale (cool→hot zones, green→red stress).
+                // Re-colours every gauge/chart.
                 SegmentedPillControl(
                     items = listOf(ChartStyle.TITANIUM, ChartStyle.CLASSIC),
                     selection = chartStyle,
@@ -906,64 +884,6 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     onSelect = { style ->
                         chartStyle = style
                         ChartStylePrefs.set(context, style)
-                    },
-                )
-            }
-
-            // Day-cycle background (#698): the time-of-day scene behind Today. On by default. Off swaps it
-            // for a plain dark canvas for people who find the moving scene distracting. Takes effect next
-            // time Today is opened (the pref is read once on entry, like the other Today-screen toggles).
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Day-cycle background",
-                        style = NoopType.subhead,
-                        color = Palette.textPrimary,
-                    )
-                    Text(
-                        "Shows a soft sunrise, day, dusk and night scene behind the Today screen. Turn it off for a plain dark canvas. Your cards stay exactly as readable.",
-                        style = NoopType.footnote,
-                        color = Palette.textTertiary,
-                    )
-                }
-                Switch(
-                    checked = showDayCycleBackground,
-                    onCheckedChange = {
-                        showDayCycleBackground = it
-                        NoopPrefs.setShowDayCycleBackground(context, it)
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Palette.surfaceBase,
-                        checkedTrackColor = Palette.accent,
-                        uncheckedThumbColor = Palette.textSecondary,
-                        uncheckedTrackColor = Palette.surfaceInset,
-                        uncheckedBorderColor = Palette.hairline,
-                    ),
-                )
-            }
-        }
-
-        // --- App icon (v3 "Titanium & Gold") ---
-        // Two staged launcher icons — machined titanium (default) and blued/dark-blue titanium. The
-        // swap is done by enabling exactly one <activity-alias> (.IconDefault / .IconNavy) at runtime;
-        // the launcher may take a beat (or briefly disappear/redraw) while it re-reads the icon.
-        SettingsSection(
-            icon = Icons.Filled.Palette,
-            title = "App icon",
-            blurb = "Choose how NOOP looks on your home screen. The launcher may take a moment to refresh the icon after you change it.",
-        ) {
-            FormRow(label = "Icon") {
-                SegmentedPillControl(
-                    items = listOf(false, true),
-                    selection = appIconNavy,
-                    label = { if (it) "Blue Titanium" else "Titanium" },
-                    onSelect = { navy ->
-                        appIconNavy = navy
-                        setAppIcon(context, navy)
                     },
                 )
             }
@@ -1737,18 +1657,6 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                     },
                 )
                 RowDivider()
-                // BETA + default ON (the one exception to this section's off-by-default rule): the flag
-                // gates the Today entry so anyone can wave the beta away here with one flip.
-                ToggleRow(
-                    title = "Live Sessions (beta)",
-                    detail = "Silence-first strap coaching during workouts.",
-                    checked = liveSessionsBeta,
-                    onCheckedChange = {
-                        liveSessionsBeta = it
-                        LiveSessionPrefs.setEnabled(context, it)
-                    },
-                )
-                RowDivider()
                 ToggleRow(
                     title = "Stress check-ins (haptic)",
                     detail = "Lets NOOP notice a fresh HRV dip while you're still and offer a minute to breathe. \"Stress\" here is an autonomic proxy from your own baseline, never a diagnosis. The strap gives one light confirming buzz; no push notification.",
@@ -2326,7 +2234,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 onDismissRequest = { showWhatsNew = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+                SkinSurface {
                     WhatsNewSheet(onClose = { showWhatsNew = false })
                 }
             }
@@ -2338,7 +2246,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 onDismissRequest = { showScoringGuide = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+                SkinSurface {
                     ScoringGuideScreen(onClose = { showScoringGuide = false })
                 }
             }
@@ -2350,7 +2258,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 onDismissRequest = { showHowNoopWorks = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+                SkinSurface {
                     HowNoopWorksScreen(onClose = { showHowNoopWorks = false })
                 }
             }
@@ -2362,7 +2270,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 onDismissRequest = { showModelComparison = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+                SkinSurface {
                     WhoopModelComparisonScreen(onClose = { showModelComparison = false })
                 }
             }
@@ -2376,7 +2284,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
                 onDismissRequest = { showStepsCalibration = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false),
             ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+                SkinSurface {
                     StepsCalibrationScreen(
                         vm = vm,
                         profile = profile,
@@ -2391,61 +2299,16 @@ fun SettingsScreen(vm: AppViewModel, onOpenTestCentre: () -> Unit = {}) {
 
 private const val SUPPORT_EMAIL = "thenoopapp@gmail.com"
 
-// MARK: - App icon swap (v3 "Titanium & Gold")
+// MARK: - Waist slider (optional VO₂max input)
 
-/**
- * The two launcher-icon aliases declared in AndroidManifest.xml. Exactly one is ever enabled — the
- * enabled one is the app's home-screen entry point and supplies the launcher icon.
- */
-private const val ALIAS_DEFAULT = "com.noop.IconDefault" // machined titanium
-private const val ALIAS_NAVY = "com.noop.IconNavy"       // blued / dark-blue titanium
-
-/**
- * Persist the chosen launcher icon and flip the manifest aliases so exactly one is enabled:
- * [navy] true enables `.IconNavy` and disables `.IconDefault`, false does the inverse. We use
- * DONT_KILL_APP so the toggle doesn't tear down our own process. The home launcher may briefly hide
- * and redraw the icon (or take a few seconds) while it re-reads the component state — that's expected
- * and is the only user-visible side effect.
- */
-private fun setAppIcon(context: Context, navy: Boolean) {
-    NoopPrefs.setAppIconNavy(context, navy)
-    val pm = context.packageManager
-    pm.setComponentEnabledSetting(
-        ComponentName(context, ALIAS_NAVY),
-        if (navy) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-        PackageManager.DONT_KILL_APP,
-    )
-    pm.setComponentEnabledSetting(
-        ComponentName(context, ALIAS_DEFAULT),
-        if (navy) PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        else PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-        PackageManager.DONT_KILL_APP,
-    )
-}
-
-// MARK: - Waist stepper (optional VO₂max input)
-
-/** A typical adult waist (cm) used as the first value when stepping up from "unset" (0), so the field
- *  jumps to a sensible starting point rather than 1 cm. ~34" — the rough population midpoint. */
+/** A typical adult waist (cm), where the slider rests while the waist is unset (0), so the first drag
+ *  starts from a sensible value. ~34", the rough population midpoint. */
 private const val WAIST_SEED_CM = 86.0
 
-/** Step the waist by one centimetre, seeding [WAIST_SEED_CM] when starting from unset (0). Stepping
- *  down from the seed cannot go below the seed (it never silently re-enters the "unset" sentinel). */
-private fun waistCmStep(current: Double, up: Boolean): Double {
-    if (current <= 0.0) return if (up) WAIST_SEED_CM else 0.0
-    return (current + if (up) 1.0 else -1.0).coerceAtLeast(WAIST_SEED_CM - 30.0)
-}
-
-/** Step the waist by one inch (entry unit in imperial; stored as cm), seeding [WAIST_SEED_CM] from
- *  unset. Snaps to whole inches so the up/down sequence is symmetric, mirroring the Height field. */
-private fun waistInchesStep(current: Double, up: Boolean): Double {
-    if (current <= 0.0) return if (up) WAIST_SEED_CM else 0.0
-    val inches = UnitFormatter.cmToInches(current).roundToInt()
-    val nextInches = (inches + if (up) 1 else -1)
-    val nextCm = nextInches * UnitFormatter.CENTIMETERS_PER_INCH
-    return nextCm.coerceAtLeast(WAIST_SEED_CM - 30.0)
-}
+/** The slider's floor and ceiling in cm. The floor keeps a set waist from re-entering the "unset"
+ *  sentinel (0); the ceiling is the one ProfileStore clamps to. */
+private const val WAIST_MIN_CM = WAIST_SEED_CM - 30.0
+private const val WAIST_MAX_CM = 200.0
 
 // MARK: - Strap status helpers (mirror SettingsView's computed properties)
 

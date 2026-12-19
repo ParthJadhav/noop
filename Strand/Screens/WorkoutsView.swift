@@ -129,10 +129,7 @@ struct WorkoutsView: View {
                        // zones card, and a row-per-session table). On a large imported history the eager
                        // VStack built every section + the whole table up-front; the LazyVStack path (which
                        // is byte-identical layout) builds the off-screen sections/rows on demand instead.
-                       lazy: true,
-                       // The day-of-sky liquid backdrop, matching Today / Health / Sleep / Trends: a fixed,
-                       // full-bleed time-of-day sky behind the scroll content (it does not scroll).
-                       topBackground: liquidScaffoldSky()) {
+                       lazy: true) {
             if allRows.isEmpty {
                 VStack(alignment: .leading, spacing: NoopMetrics.space4) {
                     ComingSoon(what: loaded
@@ -641,7 +638,6 @@ struct WorkoutsView: View {
                             font: StrandFont.rounded(46),
                             color: StrandPalette.textPrimary
                         )
-                        .shadow(color: .black.opacity(0.5), radius: 6, y: 1)
                         Text(effortScale == .whoop ? "of 21" : "of 100")
                             .font(StrandFont.caption)
                             .foregroundStyle(StrandPalette.textSecondary)
@@ -1151,9 +1147,9 @@ struct WorkoutsView: View {
             .frame(width: ColWidth.sport, alignment: .leading)
 
             cell(durationLabel(row.durationS), width: ColWidth.duration)
-            cell(row.avgHr.map { "\($0)" } ?? "–", width: ColWidth.hr,
+            cell(row.avgHr.map { "\($0)" } ?? "—", width: ColWidth.hr,
                  color: row.avgHr != nil ? StrandPalette.metricRose : nil)
-            cell(row.energyKcal.map { grouped($0) } ?? "–", width: ColWidth.kcal,
+            cell(row.energyKcal.map { grouped($0) } ?? "—", width: ColWidth.kcal,
                  color: row.energyKcal != nil ? StrandPalette.metricAmber : nil)
             cell(distanceLabel(row.distanceM), width: ColWidth.dist)
             // #796 - per-session Effort, on the user's scale, tinted the Effort colour when present.
@@ -1368,16 +1364,16 @@ struct WorkoutsView: View {
 
     /// #796 - the per-session Effort cell label: the stored 0-100 strain mapped to the user's Effort scale
     /// (the SAME `UnitFormatter.effortDisplay` every other Effort read-out routes through, so the toggle and
-    /// rounding stay consistent), or "–" when the session has no captured strain. Pure + unit-testable.
+    /// rounding stay consistent), or "—" when the session has no captured strain. Pure + unit-testable.
     static func effortCellLabel(strain: Double?, scale: EffortScale) -> String {
-        guard let strain else { return "–" }
+        guard let strain else { return "—" }
         return UnitFormatter.effortDisplay(strain, scale: scale)
     }
 
     private func cell(_ text: String, width: CGFloat, color: Color? = nil) -> some View {
         Text(text)
             .font(StrandFont.number(13, weight: .regular))
-            .foregroundStyle(color ?? (text == "–" ? StrandPalette.textTertiary : StrandPalette.textPrimary))
+            .foregroundStyle(color ?? (text == "—" ? StrandPalette.textTertiary : StrandPalette.textPrimary))
             .frame(width: width, alignment: .trailing)
     }
 
@@ -1439,7 +1435,7 @@ struct WorkoutsView: View {
 
     /// The most-frequent sport (modal), derived from the already-built groups.
     private func modalSport(from groups: [SportGroup]) -> (sport: String, count: Int) {
-        guard let top = groups.first else { return ("–", 0) }
+        guard let top = groups.first else { return ("—", 0) }
         return (top.sport, top.count)
     }
 
@@ -1525,7 +1521,7 @@ struct WorkoutsView: View {
     }
 
     private func durationLabel(_ s: Double?) -> String {
-        guard let s, s > 0 else { return "–" }
+        guard let s, s > 0 else { return "—" }
         let total = Int(s.rounded())
         let h = total / 3600
         let m = (total % 3600) / 60
@@ -1534,14 +1530,14 @@ struct WorkoutsView: View {
     }
 
     /// #64: the duration label, or nil when there's no duration to show — so the compact row's summary
-    /// line can omit the field entirely rather than printing a bare "–".
+    /// line can omit the field entirely rather than printing a bare "—".
     private func durationLabelOrNil(_ s: Double?) -> String? {
         guard let s, s > 0 else { return nil }
         return durationLabel(s)
     }
 
     private func distanceLabel(_ m: Double?) -> String {
-        guard let m, m > 0 else { return "–" }
+        guard let m, m > 0 else { return "—" }
         return UnitFormatter.distanceFromMeters(m, system: unitSystem)
     }
 

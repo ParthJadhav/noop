@@ -22,7 +22,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -99,7 +98,7 @@ private val CAPABILITIES: List<CapabilityRow> = listOf(
 @Composable
 fun WhoopModelComparisonScreen(onClose: () -> Unit) {
     val scroll = rememberScrollState()
-    Surface(modifier = Modifier.fillMaxSize(), color = Palette.surfaceBase) {
+    SkinSurface {
         Column(modifier = Modifier.fillMaxSize()) {
             Header(onClose)
             Hairline()

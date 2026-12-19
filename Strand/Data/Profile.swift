@@ -131,28 +131,4 @@ final class ProfileStore: ObservableObject {
     /// Allowed range for the step-calibration divisor (#132). 5/MG straps overcount by
     /// up to ~24×, so the old 4.0 ceiling could never reach the truth.
     static let stepScaleRange: ClosedRange<Double> = 0.5...30.0
-
-    /// Variable step for the calibration stepper so high values stay reachable: fine near
-    /// the 1.0 default (where most people land), coarse up at the 20s+ a 5/MG needs. A flat
-    /// 0.1 step from 0.5 to 30 would be ~295 taps — unusable.
-    /// - `< 2.0` → 0.1   (precision around the default)
-    /// - `2.0–5.0` → 0.5
-    /// - `≥ 5.0` → 1.0   (ballpark the ~24× overcount in ~19 taps)
-    static func stepScaleIncrement(for value: Double) -> Double {
-        switch value {
-        case ..<2.0: return 0.1
-        case ..<5.0: return 0.5
-        default: return 1.0
-        }
-    }
-
-    /// One increment/decrement of the calibration divisor, snapped to the increment grid and
-    /// clamped to ``stepScaleRange``. Decrement uses the increment for the *target* band so the
-    /// up/down sequence is symmetric at the band boundaries (e.g. 5.0 −1 → 4.0, 4.0 +0.5 → 4.5).
-    static func steppedStepScale(_ value: Double, up: Bool) -> Double {
-        let delta = up ? stepScaleIncrement(for: value)
-                       : stepScaleIncrement(for: value - 0.0001)
-        let next = ((value + (up ? delta : -delta)) / delta).rounded() * delta
-        return min(max(next, stepScaleRange.lowerBound), stepScaleRange.upperBound)
-    }
 }
